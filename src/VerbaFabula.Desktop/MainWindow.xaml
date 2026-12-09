@@ -19,6 +19,8 @@
                     </Viewbox>
                     <TextBlock Text="VerbaFabula" FontFamily="{StaticResource Serif}" FontSize="26" Foreground="{StaticResource Ink}"/>
                 </StackPanel>
+                <Button x:Name="AgentSettingsButton" DockPanel.Dock="Right" Content="_Impostazioni IA"
+                        Style="{StaticResource NavButton}" Click="AgentSettingsClick" Margin="8,0,0,0"/>
                 <StackPanel x:Name="GameNav" Orientation="Horizontal" DockPanel.Dock="Right" Visibility="Collapsed">
                     <Button x:Name="PlayNav" Style="{StaticResource NavButton}" Content="_Gioca" Click="PlayNavClick"/>
                     <Button x:Name="JournalNav" Style="{StaticResource NavButton}" Content="_Diario" Click="JournalNavClick" Margin="4,0"/>

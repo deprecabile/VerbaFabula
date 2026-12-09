@@ -1,6 +1,5 @@
 using System.IO;
 using System.Windows;
-using System.Text.Json;
 using VerbaFabula.Codex;
 using VerbaFabula.Core;
 
@@ -30,9 +29,17 @@ public partial class App : Application
             else
             {
                 SettingDistribution.Validate(settings);
-                using var config = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "codex.settings.json")));
-                if (string.IsNullOrWhiteSpace(config.RootElement.GetProperty("executable").GetString()))
-                    throw new InvalidDataException("Configurazione Codex incompleta.");
+                var scratch = Directory.CreateTempSubdirectory("verbafabula-install-");
+                try
+                {
+                    var preferences = new AgentPreferencesStore(root, scratch.FullName);
+                    var defaults = preferences.Load();
+                    preferences.Save(defaults with { Active = CliProvider.Antigravity });
+                    if (preferences.Load().Active != CliProvider.Antigravity)
+                        throw new InvalidDataException("Configurazione IA incompleta.");
+                    new AgentSettingsWindow(preferences).ApplyTemplate();
+                }
+                finally { scratch.Delete(recursive: true); }
                 var window = CreateMainWindow();
                 window.ApplyTemplate();
             }
@@ -51,9 +58,8 @@ public partial class App : Application
         var settings = Path.Combine(root, "ambientazioni");
         var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         var store = new CampaignStore(settings, Path.Combine(local, "VerbaFabula"), Path.Combine(local, "fantasy_cli"));
-        var localConfig = Path.Combine(root, "codex.settings.local.json");
-        var config = File.Exists(localConfig) ? localConfig : Path.Combine(root, "codex.settings.json");
-        return new MainWindow(settings, store, new GameEngine(store, new CodexAgentRunner(config)));
+        var preferences = new AgentPreferencesStore(root, Path.Combine(local, "VerbaFabula"));
+        return new MainWindow(settings, store, new GameEngine(store, new ConfiguredAgentRunner(preferences)), preferences);
     }
 
     private static string FindContentRoot()

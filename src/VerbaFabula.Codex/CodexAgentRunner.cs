@@ -1,6 +1,4 @@
-using System.ComponentModel;
 using System.Diagnostics;
-using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using VerbaFabula.Core;
@@ -13,10 +11,12 @@ public sealed class CodexAgentRunner(string configPath) : IAgentRunner
     private static readonly UTF8Encoding Utf8 = new(false);
     private readonly string _configPath = Path.GetFullPath(configPath);
 
-    public async Task<AgentResult> RunAsync(AgentRequest request, CancellationToken ct)
+    public Task<AgentResult> RunAsync(AgentRequest request, CancellationToken ct) =>
+        RunAsync(CliProfile.LoadLegacy(_configPath), request, ct);
+
+    internal static async Task<AgentResult> RunAsync(CliProfile options, AgentRequest request, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        var options = CodexOptions.Load(_configPath);
         var work = Directory.CreateTempSubdirectory("verbafabula-");
         try
         {
@@ -85,25 +85,11 @@ public sealed class CodexAgentRunner(string configPath) : IAgentRunner
         throw new InvalidDataException("Impossibile identificare la sessione del Game Master.");
     }
 
-    private ProcessStartInfo BuildStartInfo(string work, CodexOptions options, AgentRequest request,
+    private static ProcessStartInfo BuildStartInfo(string work, CliProfile options, AgentRequest request,
         string instructions, string schema, string response, Guid? resume)
     {
         var settings = options.Roles[request.Role];
-        var executable = settings.Executable ?? options.Executable;
-        if (executable.IndexOfAny(['/', '\\']) >= 0)
-            executable = Path.GetFullPath(executable, Path.GetDirectoryName(_configPath)!);
-        var start = new ProcessStartInfo(executable)
-        {
-            WorkingDirectory = work,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            StandardInputEncoding = Utf8,
-            StandardOutputEncoding = Utf8,
-            StandardErrorEncoding = Utf8
-        };
+        var start = CliProcess.StartInfo(options.Executable, work);
         void Add(params string[] values)
         {
             foreach (var value in values)
@@ -127,10 +113,7 @@ public sealed class CodexAgentRunner(string configPath) : IAgentRunner
         Add("--enable", "skip_host_skill_discovery");
         if (request.WorkspacePath is { } view)
         {
-            var host = Environment.ProcessPath ?? throw new InvalidOperationException("Eseguibile del gioco non disponibile.");
-            var serverArgs = new List<string>();
-            if (Path.GetFileNameWithoutExtension(host).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
-                serverArgs.Add(Assembly.GetEntryAssembly()!.Location);
+            var (host, serverArgs) = CliProcess.CampaignServer();
             serverArgs.AddRange(["--campaign-files", Path.GetFullPath(view), request.Role.ToString()]);
             Add("-c", "mcp_servers.campagna.command=" + JsonSerializer.Serialize(host),
                 "-c", "mcp_servers.campagna.args=" + JsonSerializer.Serialize(serverArgs),
@@ -148,50 +131,18 @@ public sealed class CodexAgentRunner(string configPath) : IAgentRunner
 
     private static async Task<string?> ExecuteAsync(ProcessStartInfo start, string context, Guid? resume, CancellationToken ct)
     {
-        using var process = new Process { StartInfo = start };
-        try { process.Start(); }
-        catch (Win32Exception error)
+        var result = await CliProcess.RunAsync(start, context, ct).ConfigureAwait(false);
+        if (result.ExitCode != 0)
         {
-            throw new InvalidOperationException($"Impossibile avviare {start.FileName}. Controlla il percorso dell’eseguibile in codex.settings.json.", error);
-        }
-        using var cancellation = ct.Register(() =>
-        {
-            try { process.Kill(entireProcessTree: true); }
-            catch (Exception e) when (e is InvalidOperationException or Win32Exception) { }
-        });
-        var stdout = process.StandardOutput.ReadToEndAsync();
-        var stderr = process.StandardError.ReadToEndAsync();
-        try
-        {
-            try
-            {
-                await process.StandardInput.WriteAsync(context.AsMemory(), ct).ConfigureAwait(false);
-                await process.StandardInput.FlushAsync(ct).ConfigureAwait(false);
-            }
-            catch (IOException) { /* An early CLI exit is diagnosed below using its exit code. */ }
-            finally
-            {
-                try { process.StandardInput.Close(); } catch (IOException) { }
-            }
-            await process.WaitForExitAsync(ct).ConfigureAwait(false);
-        }
-        finally
-        {
-            // Drain both streams before disposing the process, including after cancellation.
-            await Task.WhenAll(stdout, stderr).ConfigureAwait(false);
-        }
-        ct.ThrowIfCancellationRequested();
-        if (process.ExitCode != 0)
-        {
-            var error = await stderr.ConfigureAwait(false);
+            var error = result.Error;
             // Only a failed lookup of this exact ID is safe to retry as a new conversation.
             if (resume.HasValue && error.Split('\n').Any(line => line.StartsWith("Error: thread/resume:", StringComparison.Ordinal)
                 && line.Contains($"no rollout found for thread id {resume:D}", StringComparison.OrdinalIgnoreCase)))
                 return null;
-            var diagnostic = (await stdout.ConfigureAwait(false)) + error;
-            throw new InvalidOperationException(DescribeFailure(process.ExitCode, diagnostic));
+            var diagnostic = result.Output + error;
+            throw new InvalidOperationException(DescribeFailure(result.ExitCode, diagnostic));
         }
-        return await stdout.ConfigureAwait(false);
+        return result.Output;
     }
 
     private static string DescribeFailure(int exitCode, string diagnostic)

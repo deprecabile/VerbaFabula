@@ -65,6 +65,11 @@ internal static class ProviderChecks
         var view = serverArgs[^2];
         if (view == Directory.GetCurrentDirectory() || !args.Contains("mcp_servers.campagna.required=true") ||
             serverArgs[^3] != "--campaign-files") throw new Exception("Vista CLI non isolata.");
+        await CheckServerAsync(host, serverArgs, resumed);
+    }
+
+    internal static async Task CheckServerAsync(string host, string[] serverArgs, bool? resumed)
+    {
         var start = new ProcessStartInfo(host)
         {
             UseShellExecute = false, CreateNoWindow = true,
@@ -90,16 +95,18 @@ internal static class ProviderChecks
             throw new Exception("Catalogo degli strumenti errato per il ruolo.");
         var index = new { path = "wiki/pubblica/indice.md" };
         var info = await Call("read_file", index);
-        if (Text(info) != (resumed ? "seconda vista" : "prima vista") ||
-            !Text(await Call("search_files", new { query = "vista" })).Contains(index.path) ||
-            !Error(await Call("read_file", new { path = "../esterno.md" })))
+        if (Error(info) || !Error(await Call("read_file", new { path = "../esterno.md" })))
             throw new Exception("Lettura della vista errata.");
         var newPage = "wiki/pubblica/pagine/appunti.md";
         const string notes = "wiki/pubblica/registro.md";
-        if (!Text(await Call("search_files", new { path = notes, query = "giorno" })).Contains("offset=40") ||
+        if (resumed.HasValue && (Text(info) != (resumed.Value ? "seconda vista" : "prima vista") ||
+            !Text(await Call("search_files", new { query = "vista" })).Contains(index.path) ||
+            !Text(await Call("search_files", new { path = notes, query = "giorno" })).Contains("offset=40") ||
             !Text(await Call("search_files", new { path = notes, query = "giorno", offset = 40 })).Contains("giorno 41") ||
-            Text(await Call("read_file", new { path = notes, line = 41 })) != "giorno 41")
+            Text(await Call("read_file", new { path = notes, line = 41 })) != "giorno 41"))
             throw new Exception("Le corrispondenze successive alla prima pagina devono essere leggibili.");
+        if (!resumed.HasValue && Error(await Call("read_file", new { path = "wiki/privata/indice.md" })) != (serverArgs[^1] == "Advisor"))
+            throw new Exception("Visibilità della wiki privata errata.");
         var write = await Call("write_page", new { path = newPage, text = "# Appunti" });
         if (Error(write) == gm || !Error(await Call("write_page", new { path = "stato.json", text = "{}" })))
             throw new Exception("Scrittura imprevista.");

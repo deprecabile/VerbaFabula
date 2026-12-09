@@ -2,6 +2,7 @@ using VerbaFabula.Codex;
 using VerbaFabula.Core;
 
 if (CampaignFileServer.TryRun(args)) return;
+if (await SwitchingChecks.TryRunFakeAsync(args)) return;
 if (await ProviderChecks.TryRunFakeAsync(args)) return;
 var repo = new DirectoryInfo(AppContext.BaseDirectory);
 while (repo is not null && !File.Exists(Path.Combine(repo.FullName, "VerbaFabula.slnx"))) repo = repo.Parent;
@@ -10,7 +11,11 @@ var settings = Path.Combine(repo.FullName, "ambientazioni");
 var scratch = Directory.CreateTempSubdirectory("verbafabula-checks-");
 try
 {
-    if (args.Contains("--live-wiki"))
+    if (args.Contains("--live-antigravity"))
+    {
+        await SwitchingChecks.CheckLiveAsync(scratch.FullName, repo.FullName);
+    }
+    else if (args.Contains("--live-wiki"))
     {
         await LongCampaignChecks.RunAsync(scratch.FullName, settings, Path.Combine(repo.FullName, "codex.settings.json"));
     }
@@ -60,6 +65,7 @@ try
         await EngineChecks.RunAsync(scratch.FullName, settings);
         await LongCampaignChecks.RunAsync(scratch.FullName, settings);
         await ProviderChecks.RunAsync(scratch.FullName);
+        await SwitchingChecks.RunAsync(scratch.FullName, repo.FullName);
         Console.WriteLine("OK cataloghi, salvataggi, gioco, segreti e processo CLI.");
     }
 }

@@ -7,6 +7,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using VerbaFabula.Core;
+using VerbaFabula.Codex;
 
 namespace VerbaFabula.Desktop;
 
@@ -14,18 +15,20 @@ public partial class MainWindow : Window
 {
     private readonly CampaignStore store;
     private readonly GameEngine engine;
+    private readonly AgentPreferencesStore preferences;
     private readonly string settingsRoot;
     private CancellationTokenSource? activeRequest;
     private CampaignView? campaign;
     private bool initialized;
     private bool closeWhenFinished;
 
-    public MainWindow(string settingsRoot, CampaignStore store, GameEngine engine)
+    public MainWindow(string settingsRoot, CampaignStore store, GameEngine engine, AgentPreferencesStore preferences)
     {
         InitializeComponent();
         this.settingsRoot = settingsRoot;
         this.store = store;
         this.engine = engine;
+        this.preferences = preferences;
         GameMaster.Configure("Game Master", "Le tue azioni fanno avanzare la storia.",
             "La scena iniziale comparirà qui.", "Invia azione", "Azione per il Game Master");
         Advisor.Configure("Consulente", "Ragiona sugli indizi a tempo fermo.",
@@ -69,6 +72,13 @@ public partial class MainWindow : Window
     }
 
     private void RefreshClick(object sender, RoutedEventArgs e) => ScanCatalogs();
+
+    private void AgentSettingsClick(object sender, RoutedEventArgs e)
+    {
+        if (activeRequest != null) return;
+        try { new AgentSettingsWindow(preferences) { Owner = this }.ShowDialog(); }
+        catch (Exception ex) { SetStatus(ex.Message); }
+    }
 
     private void ScanCatalogs()
     {
@@ -276,7 +286,7 @@ public partial class MainWindow : Window
     {
         if (!initialized) return;
         var idle = activeRequest is null;
-        MenuArea.IsEnabled = MenuNav.IsEnabled = idle;
+        MenuArea.IsEnabled = MenuNav.IsEnabled = AgentSettingsButton.IsEnabled = idle;
         CreateButton.IsEnabled = SettingsList.SelectedItem is SettingInfo
             && (Custom.IsChecked != true || !string.IsNullOrWhiteSpace(CharacterBox.Text));
         LoadButton.IsEnabled = SavesList.SelectedItem is CampaignInfo;

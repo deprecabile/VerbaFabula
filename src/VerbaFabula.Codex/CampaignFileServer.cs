@@ -4,7 +4,7 @@ using VerbaFabula.Core;
 
 namespace VerbaFabula.Codex;
 
-// Each Codex invocation opens its own stdio MCP server over a materialized role view.
+// Each CLI invocation opens its own stdio MCP server over a materialized role view.
 // The only mutations the server exposes are Markdown page operations inside its wiki.
 public sealed class CampaignFileServer
 {
@@ -20,6 +20,8 @@ public sealed class CampaignFileServer
 
     public static bool TryRun(string[] args)
     {
+        if (args is ["--campaign-files-current", var currentRole])
+            args = ["--campaign-files", Environment.GetEnvironmentVariable(AntigravityAgentRunner.WorkspaceVariable) ?? "", currentRole];
         if (args is not ["--campaign-files", var directory, var roleName]) return false;
         if (!Enum.TryParse<AgentRole>(roleName, out var role) || !Enum.IsDefined(role)
             || !Path.IsPathFullyQualified(directory) || !Directory.Exists(directory))

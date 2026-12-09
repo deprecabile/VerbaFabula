@@ -4,7 +4,9 @@ Gioco di ruolo narrativo per Windows, in italiano. Scrivi al Game Master per agi
 
 ## Avvio
 
-Il pacchetto per Windows x64 include il runtime desktop .NET 11. Per giocare serve la CLI OpenAI Codex disponibile come `codex.exe` nel PATH. Accedi con il tuo account tramite `codex login` e verifica con `codex login status`. Il gioco usa la CLI autenticata per inviare al servizio il contesto narrativo necessario a ogni ruolo. La versione della CLI usata per il collaudo è 0.174.0.
+Il pacchetto per Windows x64 include il runtime desktop .NET 11. Per giocare, accedi alla CLI che vuoi usare. Per OpenAI Codex esegui `codex login` e verifica con `codex login status`. Per Google Antigravity avvia `agy` e accedi al tuo account Google. Il gioco invia alla CLI selezionata il contesto narrativo del ruolo.
+
+Apri **Impostazioni IA** dal menu o tra due azioni. Scegli la CLI, poi il modello e il livello di ragionamento per Game Master, Consulente e Autore. **Aggiorna modelli** rilegge il catalogo della CLI. Per esempio, se Antigravity elenca Gemini 4 Neon, puoi assegnarlo al Game Master. **Predefinito della CLI** lascia la scelta alla CLI. **Salva** applica le preferenze a tutte le campagne dalla prossima azione. Puoi continuare una partita iniziata con Codex usando Antigravity, e viceversa. Il nuovo GM riparte dal turno salvato con personaggio, trame e scene recenti, e può consultare lo storico e la wiki.
 
 Con il pacchetto compilato, estrai l'intera cartella e avvia **VerbaFabula.exe**. Per avviare dai sorgenti, installa l'SDK .NET 11 ed esegui dalla radice del progetto:
 
@@ -30,7 +32,7 @@ Il GM riprende la conversazione associata alla campagna anche dopo aver chiuso i
 
 - **Ambientazioni** — il menu scansiona le cartelle sotto `ambientazioni/` alla radice del progetto. Nel pacchetto distribuito cerca la stessa cartella accanto all'eseguibile. Il pulsante di aggiornamento rilegge l'elenco.
 - **Campagne** — ogni nuova campagna viene salvata in `%LOCALAPPDATA%\VerbaFabula\<id-ambientazione>\campagna_<numero>\`. Ogni salvataggio include una copia del pacchetto, il personaggio, la narrazione, il diario, i colloqui, le trame private e la wiki. Per un backup, a gioco chiuso copia l'intera cartella. Per trasferirla su un altro PC, ripristinala sotto la stessa ambientazione in uno slot libero.
-- **Configurazione personale** — copia `codex.settings.json` in `codex.settings.local.json` accanto all'originale. L'app preferisce la copia locale. Puoi indicare il percorso dell'eseguibile, il timeout in secondi, il modello e il livello di ragionamento dei tre ruoli. Con `model` a `null` il gioco omette `--model`. Poiché avvia Codex con `--ignore-user-config`, la CLI sceglie il proprio modello predefinito ignorando quello impostato nel `config.toml` personale. L'accesso resta nel profilo Codex di ciascun giocatore.
+- **Configurazione personale** — le impostazioni IA vengono salvate in `%LOCALAPPDATA%\VerbaFabula\agenti.json`. Ogni profilo indica un solo eseguibile e il timeout. Per ciascun ruolo scegli un modello dal catalogo di quella CLI e il suo livello di ragionamento. Alla prima configurazione il gioco importa le preferenze Codex da `codex.settings.local.json` accanto al file distribuito, oppure da `codex.settings.json`. Il profilo Antigravity usa inizialmente i valori predefiniti della CLI.
 
 ### Consultare la wiki di campagna
 
@@ -78,6 +80,12 @@ Il collaudo offline comprende anche una campagna lunga, ripetuta nel fantasy dis
 
 ```powershell
 dotnet run --project tests/VerbaFabula.Checks -- --live-wiki
+```
+
+Il collaudo facoltativo di Antigravity usa due richieste sintetiche con Gemini 4 Neon per verificare la lettura della vista di campagna, il formato JSON e la ripresa della conversazione.
+
+```powershell
+dotnet run --project tests/VerbaFabula.Checks -- --live-antigravity
 ```
 
 ## Licenza
