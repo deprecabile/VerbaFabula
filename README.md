@@ -1,0 +1,87 @@
+# VerbaFabula
+
+Gioco di ruolo narrativo per Windows, in italiano. Scrivi al Game Master per agire e al Consulente per ragionare a tempo fermo. Nelle **Terre delle Sette Maree** inizi al guado di Veyra, con una corriera già pronta oppure con un protagonista di tua invenzione. Le missioni emergono attraverso gli incontri e le scelte.
+
+## Avvio
+
+Il pacchetto per Windows x64 include il runtime desktop .NET 11. Per giocare serve la CLI OpenAI Codex disponibile come `codex.exe` nel PATH. Accedi con il tuo account tramite `codex login` e verifica con `codex login status`. Il gioco usa la CLI autenticata per inviare al servizio il contesto narrativo necessario a ogni ruolo. La versione della CLI usata per il collaudo è 0.174.0.
+
+Con il pacchetto compilato, estrai l'intera cartella e avvia **VerbaFabula.exe**. Per avviare dai sorgenti, installa l'SDK .NET 11 ed esegui dalla radice del progetto:
+
+```powershell
+dotnet run --project src/VerbaFabula.Desktop
+```
+
+Per compilare, eseguire i test offline e creare una release:
+
+```powershell
+.\build_release.ps1
+```
+
+Lo script genera `release\VerbaFabula.exe` e `release\VerbaFabula-win-x64.zip`, prova l'avvio del pacchetto estratto e stampa l'hash SHA256. Per impostazione predefinita include le ambientazioni presenti sotto `ambientazioni/` che hanno un manifesto, con i soli documenti dichiarati (compresi i retroscena del GM). Per preparare un archivio da condividere con le sole ambientazioni ufficiali, esegui `.\build_release.ps1 --publicOnly`. Le altre opzioni sono `--testOnly`, `--skipTest`, `--skipZip` e `--help`. La release precedente resta disponibile se compilazione o collaudo falliscono.
+
+Scegli **Nuova campagna**, seleziona l'ambientazione e crea il personaggio. Dopo la preparazione, la finestra del Game Master mostra la scena iniziale. Il diario raccoglie la scheda e le scoperte. Puoi chiudere dopo qualsiasi turno e ritrovare la partita con **Carica campagna**. Se una chiamata fallisce dopo un viaggio, **Riprendi preparazione** completa le missioni del nuovo luogo senza ripetere l'azione.
+
+## Dove sono i dati
+
+Ogni cartella di campagna contiene `storico.json`. Puoi aprirlo con un editor di testo per rileggere l’avventura offline. Per ogni turno trovi gli scambi nell’ordine in cui sono avvenuti, con il messaggio del giocatore e la risposta del GM o del Consulente. La scena iniziale può contenere solo il messaggio del GM. I chiarimenti e i consigli restano nel turno in corso. Il gioco aggiorna il file in locale durante il salvataggio, senza chiamate aggiuntive al modello. Quando riapri la campagna, entrambe le chat vengono ricostruite dallo storico. Usa **Cerca nella chat** nel pannello che vuoi consultare.
+
+Il GM riprende la conversazione associata alla campagna anche dopo aver chiuso il gioco. A ogni ripresa riceve la nuova azione e lo stato aggiornato. Se trasferisci la partita su un PC dove manca la conversazione, il GM ne apre una nuova con gli ultimi 16 messaggi di gioco e può ritrovare episodi precedenti consultando la wiki e lo storico delle scene.
+
+- **Ambientazioni** — il menu scansiona le cartelle sotto `ambientazioni/` alla radice del progetto. Nel pacchetto distribuito cerca la stessa cartella accanto all'eseguibile. Il pulsante di aggiornamento rilegge l'elenco.
+- **Campagne** — ogni nuova campagna viene salvata in `%LOCALAPPDATA%\VerbaFabula\<id-ambientazione>\campagna_<numero>\`. Ogni salvataggio include una copia del pacchetto, il personaggio, la narrazione, il diario, i colloqui, le trame private e la wiki. Per un backup, a gioco chiuso copia l'intera cartella. Per trasferirla su un altro PC, ripristinala sotto la stessa ambientazione in uno slot libero.
+- **Configurazione personale** — copia `codex.settings.json` in `codex.settings.local.json` accanto all'originale. L'app preferisce la copia locale. Puoi indicare il percorso dell'eseguibile, il timeout in secondi, il modello e il livello di ragionamento dei tre ruoli. Con `model` a `null` il gioco omette `--model`. Poiché avvia Codex con `--ignore-user-config`, la CLI sceglie il proprio modello predefinito ignorando quello impostato nel `config.toml` personale. L'accesso resta nel profilo Codex di ciascun giocatore.
+
+### Consultare la wiki di campagna
+
+Per ritrovare una persona, un accordo o un luogo, chiedi al Consulente. Può leggere la wiki pubblica e cercare la scena in cui il protagonista ha appreso un fatto. Puoi anche aprire i Markdown con un editor. In `campagna.json` il campo `folder` indica la revisione corrente. All'interno apri `wiki/pubblica/indice.md` e segui i collegamenti alle pagine di persone e gruppi, luoghi, impegni e questioni aperte.
+
+Il GM organizza gli appunti mentre gioca. Annota il turno di origine dei fatti importanti, conserva gli accordi ancora aperti e può creare pagine dedicate man mano che una vicenda si sviluppa. In `wiki/privata/indice.md` il GM e l'Autore trovano anche retroscena e conseguenze ancora nascoste al protagonista. Questa sezione contiene spoiler.
+
+Il GM lavora su una copia temporanea dei Markdown. Il gioco pubblica la wiki insieme alla scena risolta. Un chiarimento, un annullamento o un errore lasciano a disposizione gli appunti dell'ultimo turno completato. La wiki è disponibile per le campagne create con questo formato. Per giocare con la wiki a partire da un salvataggio del formato precedente occorre iniziare una nuova campagna.
+
+## Creare un'ambientazione
+
+Per esempio, crea `ambientazioni/cyberpunk/` e aggiungi un manifesto `ambientazione.json` con questa struttura:
+
+```json
+{
+  "title": "Città orbitale",
+  "description": "Un porto artificiale sull'orlo dello sciopero.",
+  "startLocation": "porto-orbitale",
+  "defaultCharacter": "Ada",
+  "publicDocuments": ["mondo.md", "regole.md", "partenza.md"],
+  "privateDocuments": ["retroscena.md"]
+}
+```
+
+Crea i documenti elencati usando percorsi relativi al pacchetto. In `partenza.md` descrivi il protagonista pronto, le risorse e la situazione iniziale. Per `startLocation` usa lettere minuscole ASCII e numeri, con eventuali trattini fra parole. Il nome della cartella identifica l'ambientazione nei salvataggi. Il gioco crea la stessa ossatura della wiki per ogni ambientazione e il GM la popola a partire dalla scena iniziale.
+
+Il Consulente riceve i documenti pubblici e le informazioni apprese dal protagonista. Il GM e l'autore delle missioni ricevono anche i retroscena. Nelle prime scene l'autore prepara un arco generale e alcune opportunità locali. In seguito interviene quando occorre preparare un nuovo luogo importante o sostituire un arco concluso. Scheda, diario e conversazioni sono visibili dall'interfaccia, mentre i file delle trame contengono spoiler.
+
+Le cartelle di ambientazione personali, le configurazioni locali, i file di accesso e le build sono esclusi da Git. Puoi anche installare un mondo dopo la distribuzione copiandone la cartella sotto `ambientazioni/` sul PC di destinazione.
+
+## Verifica
+
+```powershell
+dotnet build VerbaFabula.slnx -c Release
+dotnet run --project tests/VerbaFabula.Checks
+```
+
+Il collaudo predefinito usa partite temporanee e un provider simulato. Copre i cataloghi, la numerazione concorrente, la copia dell'ambientazione, i turni, la scoperta delle missioni e gli errori della CLI. Il comando seguente usa i dati sintetici di una biblioteca immaginaria e l'account Codex autenticato per verificare una partita reale fino al ricaricamento:
+
+```powershell
+dotnet run --project tests/VerbaFabula.Checks -- --live
+```
+
+Il collaudo offline comprende anche una campagna lunga, ripetuta nel fantasy distribuito e in un quartiere contemporaneo sintetico. Per verificare la wiki con la CLI autenticata, il comando seguente prepara cinquanta turni simulati nel solo quartiere sintetico. Poi interroga il Consulente, apre una sessione GM nuova per un ritorno a casa e la riprende per verificare la scrittura di un impegno nei Markdown.
+
+```powershell
+dotnet run --project tests/VerbaFabula.Checks -- --live-wiki
+```
+
+## Licenza
+
+Copyright © 2026 deprecabile.
+
+VerbaFabula è distribuito con la GNU General Public License, versione 3 (`GPL-3.0-only`). Il testo integrale è nel file [LICENSE](LICENSE).

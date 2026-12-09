@@ -1,0 +1,66 @@
+using VerbaFabula.Codex;
+using VerbaFabula.Core;
+
+if (CampaignFileServer.TryRun(args)) return;
+if (await ProviderChecks.TryRunFakeAsync(args)) return;
+var repo = new DirectoryInfo(AppContext.BaseDirectory);
+while (repo is not null && !File.Exists(Path.Combine(repo.FullName, "VerbaFabula.slnx"))) repo = repo.Parent;
+if (repo is null) throw new InvalidOperationException("Progetto non trovato.");
+var settings = Path.Combine(repo.FullName, "ambientazioni");
+var scratch = Directory.CreateTempSubdirectory("verbafabula-checks-");
+try
+{
+    if (args.Contains("--live-wiki"))
+    {
+        await LongCampaignChecks.RunAsync(scratch.FullName, settings, Path.Combine(repo.FullName, "codex.settings.json"));
+    }
+    else if (args.Contains("--live"))
+    {
+        // Live verification uses only public synthetic input, independent of installed worlds and user saves.
+        var fixture = Path.Combine(scratch.FullName, "demo", "esempio");
+        Directory.CreateDirectory(fixture);
+        File.WriteAllText(Path.Combine(fixture, "ambientazione.json"), """
+            {"title":"Prova pubblica","description":"Dati sintetici per il collaudo","startLocation":"isola","defaultCharacter":"Ada","publicDocuments":["demo.md"],"privateDocuments":[]}
+            """);
+        File.WriteAllText(Path.Combine(fixture, "demo.md"), """
+            Esempio narrativo pubblico per il collaudo. Ada ha una borsa e una moneta. Parte la mattina al banco dei libri di un'isola immaginaria.
+            La bibliotecaria Lia cerca un aiutante per ritrovare un volume preso in prestito. Una seconda occasione riguarda l'allestimento
+            della sala di lettura. Usa queste opportunità per le trame locali. Un festival del libro può diventare l'arco lungo.
+            """);
+        var syntheticSettings = Path.GetDirectoryName(fixture)!;
+        var syntheticSaves = Path.Combine(scratch.FullName, "partite-demo");
+        var store = new CampaignStore(syntheticSettings, syntheticSaves);
+        var runner = new CodexAgentRunner(Path.Combine(repo.FullName, "codex.settings.json"));
+        var engine = new GameEngine(store, runner);
+        var game = await engine.CreateAsync(store.ListSettings().Single(), null, default);
+        if (game.NeedsPreparation) throw new InvalidOperationException(game.Notice);
+        Console.WriteLine($"Apertura: {game.Info.CharacterName}, {game.LocationName}, turno {game.Turn}.");
+        var advice = await engine.AdviseAsync(game.Info.Path, "Chi potrei incontrare in biblioteca?", default);
+        if (advice.Turn != game.Turn || advice.AdvisorChat.Count != 2) throw new InvalidDataException("Consulenza non registrata.");
+        string[] actions = [
+            "Chiedo alla bibliotecaria Lia se serve aiuto per recuperare un libro. Ascolto la risposta.",
+            "Mi offro di recuperare il volume. Chiedo a chi è stato prestato e dove posso trovarlo.",
+            "Mi presento in sala di lettura e chiedo a chi allestisce il festival di raccontarmi cosa posso fare."
+        ];
+        foreach (var action in actions)
+        {
+            game = await engine.ActAsync(game.Info.Path, action, default);
+            if (game.NeedsPreparation) throw new InvalidOperationException(game.Notice);
+            if (store.Read(game.Info.Path).FollowedPlots.Count > 0) break;
+        }
+        var reopened = new CampaignStore(syntheticSettings, syntheticSaves);
+        var loaded = reopened.LoadView(reopened.ListCampaigns().Single().Path);
+        if (loaded.Turn != game.Turn || loaded.Journal != game.Journal || reopened.Read(loaded.Info.Path).FollowedPlots.Count == 0)
+            throw new InvalidDataException("Scoperta o ripresa della missione non confermata.");
+        Console.WriteLine($"OK Codex reale: consiglio, scoperta e ripresa al turno {loaded.Turn}.");
+    }
+    else
+    {
+        await StoreChecks.RunAsync(scratch.FullName, settings);
+        await EngineChecks.RunAsync(scratch.FullName, settings);
+        await LongCampaignChecks.RunAsync(scratch.FullName, settings);
+        await ProviderChecks.RunAsync(scratch.FullName);
+        Console.WriteLine("OK cataloghi, salvataggi, gioco, segreti e processo CLI.");
+    }
+}
+finally { scratch.Delete(recursive: true); }

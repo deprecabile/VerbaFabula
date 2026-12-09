@@ -1,0 +1,33 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+<DrawingImage x:Key="BookIcon">
+    <DrawingImage.Drawing>
+        <DrawingGroup>
+            <GeometryDrawing Brush="#141F25" Geometry="M0,0 H32 V32 H0 Z"/>
+            <GeometryDrawing Geometry="M3,7 Q10,5 16,10 Q22,5 29,7 V25 Q22,22 16,27 Q10,22 3,25 Z M16,10 V27">
+                <GeometryDrawing.Pen><Pen Brush="#E9C387" Thickness="2"/></GeometryDrawing.Pen>
+            </GeometryDrawing>
+        </DrawingGroup>
+    </DrawingImage.Drawing>
+</DrawingImage>
+<DrawingImage x:Key="FieldChart">
+    <DrawingImage.Drawing>
+        <DrawingGroup>
+            <!-- A field chart in the margin of the campaign register. -->
+            <GeometryDrawing Brush="Transparent" Geometry="M0,0 H390 V112 H0 Z"/>
+            <GeometryDrawing Geometry="M4,90 C28,77 38,89 61,66 S96,65 113,51 S155,56 163,33 S177,19 206,11 M12,99 C41,81 48,96 67,75 S102,73 122,59 S159,65 173,39 S193,25 216,15 M36,105 C51,89 59,102 75,85 S110,82 132,69 S167,72 182,49 S199,37 224,24 M122,109 C142,90 175,95 185,77 S195,56 224,48 M214,95 C223,77 242,77 252,61 M310,111 C326,99 333,104 344,94 S373,91 388,78">
+                <GeometryDrawing.Pen><Pen Brush="#3D555A" Thickness="1.25"/></GeometryDrawing.Pen>
+            </GeometryDrawing>
+            <GeometryDrawing Geometry="M121,82 Q167,52 219,67 T294,53">
+                <GeometryDrawing.Pen><Pen Brush="#8A9B89" Thickness="1"><Pen.DashStyle><DashStyle Dashes="3 5"/></Pen.DashStyle></Pen></GeometryDrawing.Pen>
+            </GeometryDrawing>
+            <GeometryDrawing Brush="#D4B781" Geometry="M120,78 l4,4 -4,4 -4,-4 z M208,63 l3,3 -3,3 -3,-3 z"/>
+            <GeometryDrawing Geometry="M291,15 a40,40 0 1 1 0,80 a40,40 0 1 1 0,-80 M291,22 a33,33 0 1 1 0,66 a33,33 0 1 1 0,-66 M239,55 H343 M291,6 V104 M258,22 L324,88 M258,88 L324,22">
+                <GeometryDrawing.Pen><Pen Brush="#536A6E" Thickness=".9"/></GeometryDrawing.Pen>
+            </GeometryDrawing>
+            <GeometryDrawing Brush="#A58B61" Geometry="M291,8 L296,49 339,55 297,60 291,102 285,61 243,55 285,50 Z"/>
+            <GeometryDrawing Brush="#EAD09D" Geometry="M291,8 L291,55 285,50 Z M339,55 L291,55 296,49 Z M291,102 L291,55 297,60 Z M243,55 L291,55 285,61 Z"/>
+            <GeometryDrawing Brush="#28393C" Geometry="M291,48 A7,7 0 1 1 290.99,48"/>
+        </DrawingGroup>
+    </DrawingImage.Drawing>
+</DrawingImage>
+</ResourceDictionary>

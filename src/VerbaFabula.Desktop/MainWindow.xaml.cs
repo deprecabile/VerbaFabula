@@ -1,0 +1,291 @@
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using VerbaFabula.Core;
+
+namespace VerbaFabula.Desktop;
+
+public partial class MainWindow : Window
+{
+    private readonly CampaignStore store;
+    private readonly GameEngine engine;
+    private readonly string settingsRoot;
+    private CancellationTokenSource? activeRequest;
+    private CampaignView? campaign;
+    private bool initialized;
+    private bool closeWhenFinished;
+
+    public MainWindow(string settingsRoot, CampaignStore store, GameEngine engine)
+    {
+        InitializeComponent();
+        this.settingsRoot = settingsRoot;
+        this.store = store;
+        this.engine = engine;
+        GameMaster.Configure("Game Master", "Le tue azioni fanno avanzare la storia.",
+            "La scena iniziale comparirà qui.", "Invia azione", "Azione per il Game Master");
+        Advisor.Configure("Consulente", "Ragiona sugli indizi a tempo fermo.",
+            "Puoi chiedere consiglio sugli eventi o sul tuo equipaggiamento.", "Chiedi consiglio", "Domanda per il Consulente");
+        GameMaster.Submitted += async (_, _) => await SendAsync(GameMaster);
+        Advisor.Submitted += async (_, _) => await SendAsync(Advisor);
+        initialized = true;
+    }
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        if (SystemParameters.HighContrast) return;
+        var handle = new WindowInteropHelper(this).Handle;
+        int dark = 1;
+        int background = 0x251F14; // COLORREF in BGR order, matching the toolbar.
+        int foreground = 0xE7F0F3;
+        DwmSetWindowAttribute(handle, 20, ref dark, sizeof(int));
+        DwmSetWindowAttribute(handle, 35, ref background, sizeof(int));
+        DwmSetWindowAttribute(handle, 36, ref foreground, sizeof(int));
+    }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
+
+    private void WindowLoaded(object sender, RoutedEventArgs e) => OpenMenu();
+    private void MenuNavClick(object sender, RoutedEventArgs e) => OpenMenu();
+
+    private void OpenMenu()
+    {
+        campaign = null;
+        GameMaster.ClearDraft();
+        Advisor.ClearDraft();
+        Title = "VerbaFabula";
+        GameNav.Visibility = SessionArea.Visibility = Visibility.Collapsed;
+        MenuArea.Visibility = Visibility.Visible;
+        SetStatus(null);
+        ScanCatalogs();
+    }
+
+    private void RefreshClick(object sender, RoutedEventArgs e) => ScanCatalogs();
+
+    private void ScanCatalogs()
+    {
+        var previousSetting = (SettingsList.SelectedItem as SettingInfo)?.Id;
+        var previousSave = (SavesList.SelectedItem as CampaignInfo)?.Path;
+        SetStatus(null);
+        try
+        {
+            var settings = store.ListSettings();
+            SettingsList.ItemsSource = settings;
+            SettingsList.SelectedItem = settings.FirstOrDefault(x => x.Id == previousSetting) ?? settings.FirstOrDefault();
+            UpdateSetting();
+        }
+        catch (Exception ex)
+        {
+            SettingsList.ItemsSource = null;
+            UpdateSetting();
+            SetStatus($"Impossibile leggere le ambientazioni. {ex.Message}");
+        }
+        try
+        {
+            var saves = store.ListCampaigns().Select(info => info with { UpdatedAt = info.UpdatedAt.ToLocalTime() }).ToList();
+            var view = new ListCollectionView(saves);
+            view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(CampaignInfo.SettingId)));
+            SavesList.ItemsSource = view;
+            SavesList.SelectedItem = saves.FirstOrDefault(x => x.Path == previousSave) ?? saves.FirstOrDefault();
+            NoSaves.Visibility = saves.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            SavesList.Visibility = saves.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        }
+        catch (Exception ex)
+        {
+            SavesList.ItemsSource = null;
+            NoSaves.Visibility = Visibility.Collapsed;
+            SetStatus($"Impossibile leggere le campagne salvate. {ex.Message}");
+        }
+        UpdateControls();
+    }
+
+    private void SettingChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (initialized) UpdateSetting();
+    }
+
+    private void UpdateSetting()
+    {
+        var setting = SettingsList.SelectedItem as SettingInfo;
+        SettingDescription.Text = setting?.Description ?? $"Nessuna ambientazione disponibile. Aggiungi un pacchetto in {settingsRoot} e aggiorna l’elenco.";
+        PresetName.Text = setting?.DefaultCharacter ?? "";
+        UpdateControls();
+    }
+
+    private void SaveChanged(object sender, SelectionChangedEventArgs e) => UpdateControls();
+    private void CharacterTextChanged(object sender, TextChangedEventArgs e) => UpdateControls();
+
+    private void CharacterChoiceChanged(object sender, RoutedEventArgs e)
+    {
+        if (!initialized) return;
+        bool custom = Custom.IsChecked == true;
+        CharacterBox.Visibility = CharacterHint.Visibility = custom ? Visibility.Visible : Visibility.Collapsed;
+        PresetName.Visibility = custom ? Visibility.Collapsed : Visibility.Visible;
+        if (custom) CharacterBox.Focus();
+        UpdateControls();
+    }
+
+    private async void CreateClick(object sender, RoutedEventArgs e)
+    {
+        if (SettingsList.SelectedItem is not SettingInfo setting) return;
+        string? character = Custom.IsChecked == true ? CharacterBox.Text.Trim() : null;
+        await RunGameRequestAsync("Preparazione della campagna e della scena iniziale…",
+            ct => engine.CreateAsync(setting, character, ct));
+    }
+
+    private async void LoadClick(object sender, RoutedEventArgs e) => await LoadSelectionAsync();
+    private async void SaveDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is DependencyObject source && ItemsControl.ContainerFromElement(SavesList, source) is ListBoxItem)
+            await LoadSelectionAsync();
+    }
+
+    private async Task LoadSelectionAsync()
+    {
+        if (activeRequest is not null || SavesList.SelectedItem is not CampaignInfo selected) return;
+        await RunGameRequestAsync("Caricamento della campagna…", ct =>
+        {
+            var saved = store.LoadView(selected.Path);
+            ct.ThrowIfCancellationRequested();
+            return Task.FromResult(saved);
+        });
+    }
+
+    private void ShowCampaign(CampaignView next)
+    {
+        var changing = campaign?.Info.Path != next.Info.Path;
+        campaign = next;
+        Title = $"{next.Info.SettingTitle} • Campagna {next.Info.Number} | VerbaFabula";
+        CampaignHeader.Text = $"{next.Info.CharacterName}  ·  {next.Info.SettingTitle}";
+        TurnHeader.Text = $"Campagna {next.Info.Number}  ·  Turno {next.Turn}";
+        SceneHeader.Text = string.Join("  ·  ", new[] { next.LocationName, next.WorldTime }.Where(value => !string.IsNullOrWhiteSpace(value)));
+        if (changing)
+        {
+            GameMaster.ClearSearch();
+            Advisor.ClearSearch();
+        }
+        GameMaster.ShowHistory(next.GameChat);
+        Advisor.ShowHistory(next.AdvisorChat);
+        SheetText.Text = string.IsNullOrWhiteSpace(next.Sheet) ? "La scheda sarà disponibile con la prima scena." : next.Sheet;
+        JournalText.Text = string.IsNullOrWhiteSpace(next.Journal) ? "Qui troverai le tue scoperte e le missioni emerse durante la storia." : next.Journal;
+        MenuArea.Visibility = Visibility.Collapsed;
+        GameNav.Visibility = SessionArea.Visibility = Visibility.Visible;
+        if (changing) SelectPage(showJournal: false);
+        UpdateControls();
+    }
+
+    private void PlayNavClick(object sender, RoutedEventArgs e) => SelectPage(showJournal: false);
+    private void JournalNavClick(object sender, RoutedEventArgs e) => SelectPage(showJournal: true);
+
+    private void SelectPage(bool showJournal)
+    {
+        JournalArea.Visibility = showJournal ? Visibility.Visible : Visibility.Collapsed;
+        PlayArea.Visibility = showJournal ? Visibility.Collapsed : Visibility.Visible;
+        var selected = (Brush)FindResource("Selected");
+        JournalNav.Background = showJournal ? selected : Brushes.Transparent;
+        PlayNav.Background = showJournal ? Brushes.Transparent : selected;
+    }
+
+    private async void RetryClick(object sender, RoutedEventArgs e)
+    {
+        if (campaign is null) return;
+        var path = campaign.Info.Path;
+        await RunGameRequestAsync("Preparazione della scena…", ct => engine.PrepareAsync(path, ct));
+    }
+
+    private async Task SendAsync(ChatPanel panel)
+    {
+        if (activeRequest is not null || campaign is null || panel.Draft.Length == 0) return;
+        bool gm = panel == GameMaster;
+        var path = campaign.Info.Path;
+        var message = panel.Draft;
+        int previousLength = gm ? campaign.GameChat.Count : campaign.AdvisorChat.Count;
+        await RunGameRequestAsync(gm ? "Il Game Master sta risolvendo la tua azione…" : "Il Consulente sta rispondendo…",
+            ct => gm ? engine.ActAsync(path, message, ct) : engine.AdviseAsync(path, message, ct));
+        if (campaign is not null)
+        {
+            var chat = gm ? campaign.GameChat : campaign.AdvisorChat;
+            if (chat.Skip(previousLength).Any(line => line.Speaker == "Giocatore" && line.Text == message))
+                panel.ClearDraft();
+            if (!closeWhenFinished && PlayArea.IsVisible) panel.FocusDraft();
+        }
+    }
+
+    private async Task RunGameRequestAsync(string activity, Func<CancellationToken, Task<CampaignView>> run)
+    {
+        if (activeRequest is not null) return;
+        using var request = new CancellationTokenSource();
+        activeRequest = request;
+        UpdateControls();
+        SetStatus(activity);
+        try
+        {
+            // Store operations are synchronous. Disk and CLI activity both stay off the UI thread.
+            var result = await Task.Run(() => run(request.Token));
+            ShowCampaign(result);
+            SetStatus(result.Notice ?? (result.NeedsPreparation ? "La preparazione della campagna è in sospeso." : null));
+        }
+        catch (Exception ex)
+        {
+            var message = ex is OperationCanceledException ? "Operazione annullata." : ex.Message;
+            if (campaign is not null)
+            {
+                try { ShowCampaign(store.LoadView(campaign.Info.Path)); }
+                catch (Exception reloadError) { message += $" Impossibile rileggere il salvataggio. {reloadError.Message}"; }
+            }
+            else ScanCatalogs();
+            SetStatus(message);
+        }
+        finally
+        {
+            activeRequest = null;
+            UpdateControls();
+            if (closeWhenFinished) Close();
+        }
+    }
+
+    private void SetStatus(string? text)
+    {
+        StatusText.Text = text ?? "";
+        StatusArea.Visibility = string.IsNullOrWhiteSpace(text) && activeRequest is null && campaign?.NeedsPreparation != true
+            ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void UpdateControls()
+    {
+        if (!initialized) return;
+        var idle = activeRequest is null;
+        MenuArea.IsEnabled = MenuNav.IsEnabled = idle;
+        CreateButton.IsEnabled = SettingsList.SelectedItem is SettingInfo
+            && (Custom.IsChecked != true || !string.IsNullOrWhiteSpace(CharacterBox.Text));
+        LoadButton.IsEnabled = SavesList.SelectedItem is CampaignInfo;
+        GameMaster.AllowSending(idle && campaign is { NeedsPreparation: false });
+        Advisor.AllowSending(idle && campaign is not null);
+        RetryButton.Visibility = idle && campaign is { NeedsPreparation: true } ? Visibility.Visible : Visibility.Collapsed;
+        BusyBar.Visibility = CancelButton.Visibility = idle ? Visibility.Collapsed : Visibility.Visible;
+        CancelButton.IsEnabled = activeRequest?.IsCancellationRequested == false;
+        SetStatus(StatusText.Text);
+    }
+
+    private void CancelClick(object sender, RoutedEventArgs e)
+    {
+        activeRequest?.Cancel();
+        CancelButton.IsEnabled = false;
+        SetStatus("Annullamento in corso…");
+    }
+
+    private void WindowClosing(object? sender, CancelEventArgs e)
+    {
+        if (activeRequest is null) return;
+        e.Cancel = true;
+        closeWhenFinished = true;
+        activeRequest.Cancel();
+        SetStatus("Chiusura della campagna in corso…");
+    }
+}
