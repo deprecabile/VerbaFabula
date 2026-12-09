@@ -14,6 +14,14 @@ internal sealed record CampaignHistory(List<HistoryTurn> Turni)
         return new(turns);
     }
 
+    internal CampaignHistory ClearAdvisorChat()
+    {
+        var turns = Turni.Select(turn => new HistoryTurn(turn.Turno,
+            turn.Scambi.Where(exchange => exchange.MessaggioGm is not null)
+                .Select(exchange => exchange with { MessaggioConsulente = null }).ToList()));
+        return new(turns.Where(turn => turn.Scambi.Count > 0).ToList());
+    }
+
     internal List<ChatLine> Chat(bool advisor)
     {
         List<ChatLine> lines = [];

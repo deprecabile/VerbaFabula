@@ -99,6 +99,12 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot, string?
 
     public CampaignView LoadView(string path) => View(Read(path));
 
+    public CampaignView ClearAdvisorChat(string path, CancellationToken ct)
+    {
+        var data = Read(path);
+        return View(Save(data with { History = data.History.ClearAdvisorChat() }, ct));
+    }
+
     public static CampaignView View(CampaignData data) => new(
         new CampaignInfo(data.Path, data.Setting.Id, data.Setting.Title, data.Number, data.CharacterName, data.UpdatedAt),
         data.Turn, data.WorldTime, data.LocationName, data.Sheet, data.Journal, data.GameChat, data.AdvisorChat,

@@ -32,6 +32,8 @@ public partial class MainWindow : Window
             "Puoi chiedere consiglio sugli eventi o sul tuo equipaggiamento.", "Chiedi consiglio", "Domanda per il Consulente");
         GameMaster.Submitted += async (_, _) => await SendAsync(GameMaster);
         Advisor.Submitted += async (_, _) => await SendAsync(Advisor);
+        Advisor.ClearChatButton.Visibility = Visibility.Visible;
+        Advisor.ClearChatButton.Click += ClearAdvisorClick;
         initialized = true;
     }
 
@@ -199,6 +201,19 @@ public partial class MainWindow : Window
         await RunGameRequestAsync("Preparazione della scena…", ct => engine.PrepareAsync(path, ct));
     }
 
+    private async void ClearAdvisorClick(object sender, RoutedEventArgs e)
+    {
+        if (activeRequest is not null || campaign is null) return;
+        var path = campaign.Info.Path;
+        await RunGameRequestAsync("Pulizia della chat del Consulente…",
+            ct => Task.FromResult(store.ClearAdvisorChat(path, ct)));
+        if (campaign.AdvisorChat.Count == 0)
+        {
+            Advisor.ClearSearch();
+            if (!closeWhenFinished && PlayArea.IsVisible) Advisor.FocusDraft();
+        }
+    }
+
     private async Task SendAsync(ChatPanel panel)
     {
         if (activeRequest is not null || campaign is null || panel.Draft.Length == 0) return;
@@ -267,6 +282,7 @@ public partial class MainWindow : Window
         LoadButton.IsEnabled = SavesList.SelectedItem is CampaignInfo;
         GameMaster.AllowSending(idle && campaign is { NeedsPreparation: false });
         Advisor.AllowSending(idle && campaign is not null);
+        Advisor.ClearChatButton.IsEnabled = idle && campaign is { AdvisorChat.Count: > 0 };
         RetryButton.Visibility = idle && campaign is { NeedsPreparation: true } ? Visibility.Visible : Visibility.Collapsed;
         BusyBar.Visibility = CancelButton.Visibility = idle ? Visibility.Collapsed : Visibility.Visible;
         CancelButton.IsEnabled = activeRequest?.IsCancellationRequested == false;

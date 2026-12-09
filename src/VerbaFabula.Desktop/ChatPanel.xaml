@@ -6,7 +6,12 @@
         </Grid.RowDefinitions>
         <Border BorderBrush="{StaticResource Rule}" BorderThickness="0,0,0,1" Padding="20,14">
             <StackPanel>
-                <TextBlock x:Name="TitleBlock" Style="{StaticResource Heading}" FontSize="26" Foreground="{Binding Tag, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+                <WrapPanel>
+                    <TextBlock x:Name="TitleBlock" Style="{StaticResource Heading}" FontSize="26" Foreground="{Binding Tag, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+                    <Button x:Name="ClearChatButton" Content="Svuota chat" Margin="8,0,0,0"
+                            VerticalAlignment="Center" Visibility="Collapsed"
+                            ToolTip="Cancella le domande e le risposte precedenti"/>
+                </WrapPanel>
                 <TextBlock x:Name="PurposeBlock" Style="{StaticResource Hint}" Margin="0,2,0,0"/>
                 <DockPanel Margin="0,8,0,0">
                     <Label Content="Cerca nella chat" Target="{Binding ElementName=SearchBox}"

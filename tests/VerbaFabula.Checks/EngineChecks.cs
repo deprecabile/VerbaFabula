@@ -102,6 +102,18 @@ internal static class EngineChecks
         catch (InvalidDataException) { rejected = true; }
         Check(rejected && store.Read(path).Revision == closed.Revision, "turno invalido senza effetti");
 
+        await engine.AdviseAsync(path, "Quali indizi ho raccolto?", ct);
+        Check(runner.AdvisorContextLines == 2 && runner.AdvisorSourceTurns == 1, "il Consulente ritrova il primo scambio");
+        store.ClearAdvisorChat(path, ct);
+        var cleared = store.LoadView(path);
+        Check(cleared.AdvisorChat.Count == 0 && cleared.GameChat.SequenceEqual(closed.GameChat)
+            && cleared.Turn == closed.Turn && cleared.Journal == closed.Journal
+            && store.Read(path).GameMasterSession == closed.GameMasterSession, "pulizia persistente delle sole consulenze");
+        const string freshQuestion = "Che cosa porto con me?";
+        var fresh = await engine.AdviseAsync(path, freshQuestion, ct);
+        Check(runner.AdvisorContextLines == 0 && runner.AdvisorSourceTurns == 0 &&
+            fresh.AdvisorChat.Count == 2 && fresh.AdvisorChat[0].Text == freshQuestion, "nuova consulenza con contesto pulito");
+
         runner.FailAuthorOnce = true;
         var pending = await engine.CreateAsync(setting, null, ct);
         Check(pending.Turn == 0 && pending.NeedsPreparation, "nuova partita riprendibile");
@@ -172,6 +184,8 @@ internal static class EngineChecks
         public int AuthorCalls { get; private set; }
         public bool FailAuthorOnce { get; set; }
         public string? AdvisorLore { get; private set; }
+        public int AdvisorContextLines { get; private set; }
+        public int AdvisorSourceTurns { get; private set; }
         public AgentConversation? LastConversation { get; private set; }
         public AgentSession? Unavailable { get; init; }
         public bool ClarifyOpeningOnce { get; set; }
@@ -223,7 +237,7 @@ internal static class EngineChecks
             return new AgentResult(request.Role switch
             {
                 AgentRole.Author => WritePlots(context),
-                AgentRole.Advisor => Advise(request.Context),
+                AgentRole.Advisor => Advise(request.Context, work),
                 _ => throw new ArgumentOutOfRangeException()
             });
         }
@@ -247,9 +261,12 @@ internal static class EngineChecks
             return JsonSerializer.Serialize(new { plots });
         }
 
-        private string Advise(string context)
+        private string Advise(string context, string work)
         {
-            AdvisorLore = (string)JsonNode.Parse(context)!["publicLore"]!;
+            var prompt = JsonNode.Parse(context)!;
+            AdvisorLore = (string)prompt["publicLore"]!;
+            AdvisorContextLines = prompt["conversation"]!.AsArray().Count;
+            AdvisorSourceTurns = JsonNode.Parse(File.ReadAllText(Path.Combine(work, "fonti", "consulenze.json")))!.AsArray().Count;
             Check(!context.Contains("SEGRETO") && !context.Contains("plotIndex")
                 && !context.Contains("scenePlots"), "isolamento Consulente");
             return """{"reply":"Potresti chiedere al molo."}""";
