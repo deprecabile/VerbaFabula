@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>VerbaFabula</AssemblyName>
+    <ApplicationIcon>Theme/VerbaFabula.ico</ApplicationIcon>
     <RootNamespace>VerbaFabula.Desktop</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
