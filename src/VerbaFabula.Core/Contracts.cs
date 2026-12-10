@@ -2,7 +2,10 @@ using System.Text.Json.Serialization;
 
 namespace VerbaFabula.Core;
 
-public enum AgentRole { GameMaster, Advisor, Author }
+public enum AgentRole { GameMaster, Advisor, Author, WikiCurator }
+
+[JsonConverter(typeof(JsonStringEnumConverter<CampaignPhase>))]
+public enum CampaignPhase { Character, AwaitingAnswer, Opening, Playing }
 
 public sealed record AgentSession(string Provider, string Id);
 // A conversation requests persistence even on its first turn, when Previous is null.
@@ -16,23 +19,36 @@ public interface IAgentRunner
 }
 
 public sealed record SettingInfo(string Id, string Title, string Description, string Path, string StartLocation,
-    string DefaultCharacter, string? Calendar = null, int? StartYear = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? DefaultCharacter,
+    string? Calendar = null, int? StartYear = null);
 public sealed record SceneState(string LocationId, string LocationName, int Day, string Month, int Year,
     string Time, int TemperatureC, string Weather);
-public sealed record CampaignInfo(string Path, string SettingId, string SettingTitle, int Number, string CharacterName, DateTimeOffset UpdatedAt);
+public sealed record CampaignInfo(string Path, string SettingId, string SettingTitle, int Number, string CharacterName, DateTimeOffset UpdatedAt)
+{
+    public bool IsCompatible { get; init; } = true;
+}
 public sealed record ChatLine(string Speaker, string Text);
 public sealed record Plot(string Id, string Title, string Kind, string LocationId, string Status, string Notes);
 
-public sealed record CampaignView(CampaignInfo Info, int Turn, string? WorldTime, string LocationName, string Sheet, string Journal,
+public sealed record CharacterSection(string Path, string Title, string Markdown, bool HasContent);
+
+public sealed record CampaignView(CampaignInfo Info, int Turn, string LocationName, string Journal,
     IReadOnlyList<ChatLine> GameChat, IReadOnlyList<ChatLine> AdvisorChat, bool NeedsPreparation, SceneState? Scene = null)
 {
+    [JsonIgnore]
+    public required IReadOnlyList<CharacterSection> CharacterSections { get; init; }
     public string? Notice { get; init; }
+    public CampaignPhase Phase { get; init; }
+    public bool PendingWikiReview { get; init; }
 }
 
 public sealed record CampaignData
 {
     public required string Path { get; init; }
     public required SettingInfo Setting { get; init; }
+    public required Guid CampaignId { get; init; }
+    [JsonRequired]
+    public CampaignPhase Phase { get; init; }
     public int Number { get; init; }
     public int Revision { get; init; }
     public DateTimeOffset UpdatedAt { get; init; }
@@ -40,26 +56,23 @@ public sealed record CampaignData
     public string CharacterName { get; init; } = "";
     public SceneState? Scene { get; init; }
 
-    // Preserve the original fields until the first resolved scene of an older campaign.
-    [JsonInclude, JsonPropertyName("locationId"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    internal string? LegacyLocationId { get; init; }
-    [JsonInclude, JsonPropertyName("locationName"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    internal string? LegacyLocationName { get; init; }
-    [JsonInclude, JsonPropertyName("worldTime"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    internal string? LegacyWorldTime { get; init; }
+    public int LastWikiReviewTurn { get; init; }
+    public List<string> ReviewedArcIds { get; init; } = [];
+    public bool PendingWikiReview { get; init; }
     [JsonIgnore]
-    public string LocationId => Scene?.LocationId ?? LegacyLocationId ?? Setting.StartLocation;
+    internal string? ReviewWarning { get; init; }
     [JsonIgnore]
-    public string LocationName => Scene?.LocationName ?? LegacyLocationName ?? LocationId;
+    public string LocationId => Scene?.LocationId ?? Setting.StartLocation;
     [JsonIgnore]
-    public string? WorldTime => Scene is null ? LegacyWorldTime : null;
-    public string Sheet { get; init; } = "";
+    public string LocationName => Scene?.LocationName ?? LocationId;
     public string Journal { get; init; } = "";
     [JsonIgnore]
-    public IReadOnlyDictionary<string, string> Wiki { get; init; } = WikiSeed.Pages;
+    public IReadOnlyDictionary<string, string> Wiki { get; init; } = new Dictionary<string, string>();
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AgentSession? PreparationSession { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public AgentSession? GameMasterSession { get; init; }
     public int Turn { get; init; }
-    public bool NeedsOpening { get; init; } = true;
     public bool NeedsLocation { get; init; } = true;
     public List<string> PreparedLocations { get; init; } = [];
     public List<string> FollowedPlots { get; init; } = [];

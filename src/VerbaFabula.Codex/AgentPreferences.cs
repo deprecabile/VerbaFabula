@@ -28,8 +28,11 @@ public sealed class AgentPreferencesStore(string contentRoot, string userDirecto
             if (File.Exists(path))
             {
                 var saved = JsonSerializer.Deserialize<AgentPreferences>(File.ReadAllText(path), Json);
-                if (saved?.Codex?.IsValid != true || saved.Antigravity?.IsValid != true) throw new JsonException();
-                return saved;
+                var codexProfile = saved?.Codex?.WithLegacyCurator();
+                var antigravityProfile = saved?.Antigravity?.WithLegacyCurator();
+                if (saved == null || codexProfile?.IsValid != true || antigravityProfile?.IsValid != true)
+                    throw new JsonException();
+                return saved with { Codex = codexProfile, Antigravity = antigravityProfile };
             }
 
             var local = Path.Combine(contentRoot, "codex.settings.local.json");

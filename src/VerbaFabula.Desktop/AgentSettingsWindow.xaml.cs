@@ -23,7 +23,13 @@ public partial class AgentSettingsWindow : Window
         this.store = store;
         draft = store.Load();
         InitializeComponent();
-        foreach (var (role, label) in new[] { (AgentRole.GameMaster, "Game Master"), (AgentRole.Advisor, "Consulente"), (AgentRole.Author, "Autore") })
+        foreach (var (role, label) in new[]
+        {
+            (AgentRole.GameMaster, "Game Master"),
+            (AgentRole.Advisor, "Consulente"),
+            (AgentRole.Author, "Autore"),
+            (AgentRole.WikiCurator, "Curatore")
+        })
         {
             var model = Selector("Modello del ruolo " + label);
             var effort = Selector("Ragionamento del ruolo " + label);

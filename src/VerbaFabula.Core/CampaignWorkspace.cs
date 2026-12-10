@@ -35,12 +35,13 @@ internal sealed class CampaignWorkspace : IDisposable
     {
         bool advisor = role == AgentRole.Advisor;
         CampaignWiki.Write(WikiRoot, data.Wiki, publicOnly: advisor);
-        var lore = SettingPackage.Open(data.Setting.Path);
-        lore.CopyLore(data.Setting.Path, System.IO.Path.Combine(Path, "ambientazione"), includePrivate: !advisor);
+        if (!advisor)
+        {
+            SettingPackage.CopyTo(data.Setting.Path, System.IO.Path.Combine(Path, "ambientazione"), data.CharacterInput);
+        }
         var sources = root.CreateSubdirectory("fonti").FullName;
         void Write(string name, string content) => File.WriteAllText(System.IO.Path.Combine(sources, name), content);
 
-        Write("scheda.md", data.Sheet);
         Write("diario.md", data.Journal);
         Write("scene.json", Transcript(data.History, advisor: false));
         if (advisor) Write("consulenze.json", Transcript(data.History, advisor: true));
@@ -49,9 +50,10 @@ internal sealed class CampaignWorkspace : IDisposable
 
     private static string Transcript(CampaignHistory history, bool advisor)
     {
-        var turns = history.Turni.Select(turn => turn with
+        // Turn zero remains in the player's transcript, outside the playable conversation.
+        var turns = history.Turni.Where(turn => turn.Turno > 0).Select(turn => turn with
         {
-            Scambi = turn.Scambi.Where(s => advisor ? s.MessaggioConsulente != null : s.MessaggioGm != null).ToList()
+            Scambi = turn.Scambi.Where(s => advisor == (s.MessaggioConsulente != null)).ToList()
         }).Where(t => t.Scambi.Count > 0);
         return JsonSerializer.Serialize(turns, SourceJson);
     }

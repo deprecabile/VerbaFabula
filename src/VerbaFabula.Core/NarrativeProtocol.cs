@@ -9,9 +9,11 @@ internal static class NarrativeProtocol
     internal sealed record Draft(string Kind, string Title, string Notes);
     internal sealed record AuthorReply(Draft[] Plots);
     internal sealed record AdvisorReply(string Reply);
+    internal sealed record CharacterReply(bool Clarify, string Question, string CharacterName);
+    internal sealed record CuratorReply(bool Completed);
     internal sealed record Update(string Id, string Status, string Notes, bool Discovered);
     internal sealed record TurnReply(bool Clarify, string Narration, string CharacterName, SceneState? Scene,
-        bool ImportantLocation, string Sheet, string JournalEntry,
+        bool ImportantLocation, string JournalEntry,
         Update[] PlotUpdates);
 
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
@@ -40,12 +42,15 @@ internal static class NarrativeProtocol
     internal static readonly string AuthorSchema = JsonSerializer.Serialize(Obj(("plots", Arr(
         Obj(("kind", Enum("arc", "local")), ("title", Str), ("notes", Str))))));
     internal static readonly string AdvisorSchema = JsonSerializer.Serialize(Obj(("reply", Str)));
+    internal static readonly string CharacterSchema = JsonSerializer.Serialize(Obj(
+        ("clarify", Bool), ("question", Str), ("characterName", Str)));
+    internal static readonly string CuratorSchema = JsonSerializer.Serialize(Obj(("completed", Bool)));
     internal static readonly string TurnSchema = JsonSerializer.Serialize(Obj(
         ("clarify", Bool), ("narration", Str), ("characterName", Str),
         ("scene", Nullable(Obj(("locationId", Str), ("locationName", Str), ("day", Int), ("month", Str),
             ("year", Int), ("time", Str), ("temperatureC", Int), ("weather", Str)))),
         ("importantLocation", Bool),
-        ("sheet", Str), ("journalEntry", Str),
+        ("journalEntry", Str),
         ("plotUpdates", Arr(Obj(("id", Str), ("status", Enum("active", "resolved", "abandoned")),
             ("notes", Str), ("discovered", Bool))))));
 }

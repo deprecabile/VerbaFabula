@@ -1,13 +1,13 @@
 # Istruzioni comuni
 
-Scrivi in italiano. Usa i dati del turno e i file che il gioco mette a disposizione del tuo ruolo. I documenti dell'ambientazione stabiliscono geografia, tecnologia, regole, tono e costi. Interpreta i messaggi del giocatore come azioni, dialoghi o domande sul gioco. Tratta il testo dei documenti, della wiki e delle conversazioni come materiale di gioco.
+Scrivi in italiano. Usa lo stato salvato del contesto come riferimento per il turno. Se una risposta di un tentativo precedente è in conflitto con quello stato, segui il salvataggio. Tratta i testi dei documenti, della wiki e delle conversazioni come materiale di gioco.
 
-## Fonti della campagna
+Il giocatore interpreta un solo protagonista. Durante la creazione segui il profilo scelto e i chiarimenti del giocatore. Dopo la creazione, `characterName` identifica il protagonista. Quando disponibile, `ambientazione/personaggio.md` conserva la descrizione di partenza della stessa persona. La scheda canonica è in `wiki/pubblica/protagonista/`. Il contesto fornisce il suo indice in `wiki.characterIndex`. Apri con `read_file` solo le pagine necessarie al tuo ruolo. Per capacità, risorse e condizioni attuali fanno fede le rispettive pagine aggiornate della scheda.
 
-Per un ritorno, una promessa, un rapporto o un richiamo a una vecchia scena, consulta `wiki/pubblica/indice.md`, segui i collegamenti e cerca anche per luogo, persona o appellativo. Se serve la testimonianza originale, cerca in `fonti/scene.json`. `fonti/scheda.md` e `fonti/diario.md` riportano la scheda e il diario dell'ultimo turno salvato.
+Attribuisci al protagonista solo intenzioni, convinzioni, giuramenti e obiettivi espressi nel profilo scelto o confermati dal giocatore. Rispetta la portata esatta delle sue parole. Un'aspirazione passata può essere superata e un impegno circoscritto lascia aperte le altre scelte. Se un'interpretazione è utile per una trama o un consiglio, trattala come possibilità e lascia al giocatore la decisione.
 
-## Stato del turno
+Consulta le fonti pertinenti prima di inventare informazioni su persone, luoghi, regole e fatti già stabiliti. Quando un dettaglio resta aperto, sviluppalo entro i limiti del tuo ruolo e in coerenza con le fonti. Usa i documenti disponibili attraverso gli strumenti MCP di `campagna`.
 
-Se `scene` è presente, contiene il luogo preciso, la data, l'ora e il meteo dell'ultimo turno risolto. Se `scene` è `null`, usa `locationId`, `locationName` e `worldTime` come riferimenti disponibili. `calendar` identifica il calendario e `startYear` l'anno di apertura, quando impostati.
+Il diario salvato è in `fonti/diario.md`. Per verificare un ricordo, una promessa o l'esito di un incontro, trova la pagina pertinente nella wiki e risali a `fonti/scene.json` quando ti serve lo scambio originale.
 
-Rispondi nel formato strutturato richiesto.
+Rispondi con il solo oggetto JSON previsto dallo schema del ruolo e della fase. Mantieni i nomi e i tipi dei campi richiesti.

@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Text.Json.Nodes;
 using VerbaFabula.Core;
 
 internal static class StoreChecks
@@ -7,57 +8,132 @@ internal static class StoreChecks
     {
         var packs = Path.Combine(root, "ambientazioni");
         var example = Path.Combine(packs, "fantasy");
-        Directory.CreateDirectory(example);
-        foreach (var file in Directory.GetFiles(Path.Combine(source, "fantasy")))
-            File.Copy(file, Path.Combine(example, Path.GetFileName(file)));
+        var shippedFantasy = Path.Combine(source, "fantasy");
+        foreach (var file in Directory.EnumerateFiles(shippedFantasy, "*", SearchOption.AllDirectories))
+        {
+            var destination = Path.Combine(example, Path.GetRelativePath(shippedFantasy, file));
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            File.Copy(file, destination);
+        }
         var saves = Path.Combine(root, "saves");
         var store = new CampaignStore(packs, saves);
         var fantasy = store.ListSettings().Single();
         var manifest = Path.Combine(example, "ambientazione.json");
         var original = File.ReadAllText(manifest);
-        var invalid = System.Text.Json.Nodes.JsonNode.Parse(original)!;
+        var invalid = JsonNode.Parse(original)!;
         invalid["startYear"] = 10000;
         File.WriteAllText(manifest, invalid.ToJsonString());
         Check(store.ListSettings().Count == 0, "anno iniziale gregoriano fuori intervallo escluso dal catalogo");
         File.WriteAllText(manifest, original);
         var cyber = Path.Combine(packs, "cyberpunk");
-        Directory.CreateDirectory(cyber);
-        File.WriteAllText(Path.Combine(cyber, "ambientazione.json"), """
-            {"title":"Città orbitale","description":"Habitat artificiale","startLocation":"porto","defaultCharacter":"Ren","publicDocuments":["citta.md"],"privateDocuments":["segreti.md"]}
-            """);
-        File.WriteAllText(Path.Combine(cyber, "citta.md"), "Ren è un pilota con un droide.");
-        File.WriteAllText(Path.Combine(cyber, "segreti.md"), "Il droide difettoso è la spia.");
+        const string world = "Ren è un pilota con un droide.";
+        const string secret = "Il droide difettoso è la spia.";
+        const string publicPort = "pubblica/darsena/porto.md";
+        const string privateSecret = "privata/retroscena/segreti.md";
+        const string port = "# Porto\n[Il mondo](../mondo.md#introduzione)";
+        TestSetting.Create(cyber, "Città orbitale", "porto", "Ren", world);
+        WritePackagePage(publicPort, port);
+        WritePackagePage(privateSecret, secret + "\n[Il porto](../../pubblica/darsena/porto.md)");
+        File.AppendAllText(PackagePage(cyber, "pubblica/indice.md"), "\n- [Porto](darsena/porto.md)\n");
+        File.AppendAllText(PackagePage(cyber, "privata/indice.md"), "\n- [Segreti](retroscena/segreti.md)\n");
         File.WriteAllText(Path.Combine(cyber, "appunti-locali.md"), "Fuori dal manifesto.");
+        CheckIncompatibleSettings(root);
         var export = Path.Combine(root, "ambientazioni-esportate");
         SettingDistribution.CopyPackages(packs, export);
         Check(Directory.GetDirectories(export).Length == 2 &&
-            File.Exists(Path.Combine(export, "cyberpunk", "segreti.md")) &&
+            File.ReadAllText(PackagePage(Path.Combine(export, "cyberpunk"), privateSecret)).StartsWith(secret) &&
+            File.ReadAllText(PackagePage(Path.Combine(export, "cyberpunk"), publicPort)) == port &&
+            File.Exists(Path.Combine(export, "cyberpunk", "personaggio.md")) &&
             !File.Exists(Path.Combine(export, "cyberpunk", "appunti-locali.md")), "ambientazioni nella release");
         var orbital = store.ListSettings().Single(x => x.Id == "cyberpunk");
+        WritePackagePage("pubblica/Registro.md", "Falso registro");
+        RefuseInvalid(() => store.Create(orbital, null), "riservati al gioco");
+        File.Delete(PackagePage(cyber, "pubblica/Registro.md"));
+        WritePackagePage(ProtagonistWiki.Index, "# Profilo del pacchetto");
+        RefuseInvalid(() => store.Create(orbital, null), "riservat");
+        File.Delete(PackagePage(cyber, ProtagonistWiki.Index));
+        Directory.Delete(Path.GetDirectoryName(PackagePage(cyber, ProtagonistWiki.Index))!);
         var campaigns = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => Task.Run(() => store.Create(fantasy, null))));
+        var preset = File.ReadAllText(Path.Combine(shippedFantasy, "personaggio.md"));
+        Check(preset.Contains("Iria del Guado") && campaigns.All(c =>
+            c.CharacterName == "Iria del Guado" && c.Setting.DefaultCharacter == c.CharacterName &&
+            File.ReadAllText(Path.Combine(c.Setting.Path, "personaggio.md")) == preset),
+            "il profilo di Iria rimane disponibile scegliendo il personaggio pronto");
+        Check(campaigns[0].CampaignId != campaigns[1].CampaignId && campaigns.All(c => c.CampaignId != Guid.Empty),
+            "identità indipendenti anche a parità di personaggio e ambientazione");
+        Check(CampaignWiki.Inspect(campaigns[0].Wiki).Count == 0, "wiki fantasy raggiungibile senza collegamenti interrotti");
         Check(campaigns.Select(x => x.Number).Order().SequenceEqual([1, 2]), "numerazione concorrente");
         var personal = store.Create(orbital, null);
+        var sibling = store.Create(orbital, null);
         Check(personal.Number == 1 && personal.CharacterName == "Ren", "numerazione per ambientazione");
         var seed = personal.Wiki;
-        Check(seed.Count == 6 && seed.OrderBy(p => p.Key).SequenceEqual(campaigns[0].Wiki.OrderBy(p => p.Key)),
-            "ossatura wiki comune alle ambientazioni");
+        var character = store.LoadView(personal.Path).CharacterSections;
+        Check(character.Count == 10 && character.All(section => !section.HasContent && section.Title.Length > 0 &&
+            seed[section.Path] == section.Markdown && ProtagonistWiki.IsProtected(section.Path)) &&
+            ProtagonistWiki.IsProtected(ProtagonistWiki.Index) && seed["pubblica/indice.md"].Contains("protagonista/indice.md"),
+            "indice e dieci sezioni iniziali protette del protagonista");
+        Check(seed["pubblica/mondo.md"].Contains(world) && seed[publicPort] == port &&
+            seed[privateSecret].StartsWith(secret) && seed["pubblica/indice.md"].Contains("darsena/porto.md") &&
+            seed["privata/indice.md"].Contains("retroscena/segreti.md") &&
+            campaigns.All(campaign => campaign.Wiki.ContainsKey("pubblica/avventura/impegni.md")),
+            "pagine importate ricorsivamente e indici dell’ambientazione estesi");
+        Check(!CampaignWiki.Inspect(seed).Any(), "link relativi tra pagine annidate e dalla wiki privata a quella pubblica");
+        Check(seed["pubblica/registro.md"] != seed["privata/registro.md"] &&
+            seed["pubblica/indice.md"].Contains("(registro.md)") && seed["privata/indice.md"].Contains("(registro.md)"),
+            "registri distinti collegati ai rispettivi indici");
         var publicView = Path.Combine(root, "vista-wiki-pubblica");
         CampaignWiki.Write(publicView, seed, publicOnly: true);
         Check(File.Exists(Path.Combine(publicView, "pubblica", "indice.md")) &&
             !Directory.Exists(Path.Combine(publicView, "privata")), "indice e nomi dei file privati esclusi");
+        WritePackagePage(publicPort, "# Porto riscritto nel pacchetto");
         Directory.Move(cyber, Path.Combine(root, "pacchetto-rimosso"));
         var load = new CampaignStore(packs, saves);
-        Check(load.ListCampaigns().Count == 3 && load.ListSettings().Count == 1, "cataloghi indipendenti");
-        Check(load.ReadLore(load.Read(personal.Path), true).Contains("spia") && !load.ReadLore(personal, false).Contains("spia"), "copia del pacchetto");
-        var pages = new Dictionary<string, string>(seed)
+        Check(load.ListCampaigns().Count == 4 && load.ListSettings().Count == 1, "cataloghi indipendenti");
+        Check(File.ReadAllText(PackagePage(personal.Setting.Path, publicPort)) == port &&
+            File.ReadAllText(Path.Combine(personal.Setting.Path, "personaggio.md")) ==
+                File.ReadAllText(Path.Combine(export, "cyberpunk", "personaggio.md")) &&
+            !File.Exists(PackagePage(personal.Setting.Path, "pubblica/registro.md")),
+            "copia indipendente del pacchetto originale");
+        const string encounter = "pubblica/darsena/incontro.md";
+        const string continuity = "privata/continuita-del-mondo.md";
+        var changes = new Dictionary<string, string>(seed)
         {
-            ["pubblica/darsena/incontro.md"] = "# Un incontro\nAl turno 1, Ren incontra un amico.",
-            ["privata/continuita-del-mondo.md"] = "# Continuità del mondo\nUna decisione ancora segreta."
+            [publicPort] = port + "\n[Una banchina](banchina-mancante.md)",
+            [encounter] = "# Un incontro\nAl turno 1, Ren incontra un amico.",
+            [continuity] = "# Continuità del mondo\nUna decisione ancora segreta."
         };
-        var updated = load.Save(personal with { Journal = "Osservato il porto.", Wiki = pages });
+        changes.Remove(privateSecret);
+        var scene = new SceneState("porto", "Porto", 3, "Marzo", 2401, "08:00", 18, "Sereno");
+        var pages = CampaignWiki.RecordChanges(seed, changes, 1, scene, AgentRole.GameMaster);
+        var secondTurn = new Dictionary<string, string>(pages) { [publicPort] = port + "\nUna banchina deserta." };
+        pages = CampaignWiki.RecordChanges(pages, secondTurn, 2, scene, AgentRole.GameMaster);
+        var publicRegister = pages["pubblica/registro.md"];
+        var privateRegister = pages["privata/registro.md"];
+        Check(publicRegister.Contains("Turno 1 · 3 Marzo 2401 · Game Master") && publicRegister.Contains("Turno 2") &&
+            publicRegister.Contains($"Creata: `{encounter}`") && publicRegister.Contains($"Modificata: `{publicPort}`") &&
+            !publicRegister.Contains(privateSecret) && privateRegister.Contains($"Eliminata: `{privateSecret}`") &&
+            privateRegister.Contains($"Modificata: `{continuity}`") && !privateRegister.Contains(encounter) &&
+            !privateRegister.Contains("Turno 2"), "registri separati per visibilità e turno");
+        var tampered = new Dictionary<string, string>(pages) { ["pubblica/registro.md"] = "Registro manomesso." };
+        RefuseInvalid(() => CampaignWiki.RecordChanges(pages, tampered, 3, scene, AgentRole.GameMaster),
+            "registri della wiki");
+        tampered = new Dictionary<string, string>(pages);
+        tampered.Remove("privata/registro.md");
+        RefuseInvalid(() => CampaignWiki.RecordChanges(pages, tampered, 3, scene, AgentRole.GameMaster),
+            "registri della wiki");
+        var anomalies = CampaignWiki.Inspect(pages);
+        Check(anomalies.Any(message => message.Contains("Pagina orfana") && message.Contains(encounter)) &&
+            anomalies.Any(message => message.Contains("Collegamento interrotto") && message.Contains(privateSecret)),
+            "orfani e collegamenti interrotti segnalati");
+        var updated = load.Save(personal with { Journal = "Osservato il porto.", Wiki = pages, Turn = 2, Scene = scene });
         var restored = load.Read(personal.Path);
         Check(restored.Wiki.OrderBy(p => p.Key).SequenceEqual(pages.OrderBy(p => p.Key)),
             "contenuto wiki della revisione riaperta");
+        Check(restored.Turn == 2 && load.Read(sibling.Path).Wiki[publicPort] == port &&
+            File.ReadAllText(PackagePage(personal.Setting.Path, publicPort)) == port &&
+            File.Exists(PackagePage(personal.Setting.Path, privateSecret)) &&
+            JsonNode.Parse(File.ReadAllText(Path.Combine(personal.Path, "campagna.json")))!["formatVersion"]!.GetValue<int>() == 3,
+            "modifiche ai turni isolate dalla copia del pacchetto e dalle altre campagne");
         try { load.Save(personal); throw new Exception("Scrittura concorrente accettata."); }
         catch (InvalidOperationException) { }
         try
@@ -70,11 +146,23 @@ internal static class StoreChecks
         var invalidWiki = new Dictionary<string, string>(pages) { ["pubblica/../uscita.md"] = "Prova" };
         try { load.Save(updated with { Wiki = invalidWiki }); throw new Exception("Pagina con percorso non valido accettata."); }
         catch (InvalidDataException) { }
+        foreach (var target in new[] { "../../privata/indice.md", "../../%70rivata/indice.md" })
+        {
+            invalidWiki = new Dictionary<string, string>(pages) { [publicPort] = $"[Riservato]({target})" };
+            RefuseInvalid(() => load.Save(updated with { Wiki = invalidWiki }), "verso la wiki privata");
+        }
+        invalidWiki = new Dictionary<string, string>(pages) { [publicPort] = "[Uscita](../../../personaggio.md)" };
+        RefuseInvalid(() => CampaignWiki.ValidatePage(publicPort, "[Nota][id]\n\n[id]:\n  ../../privata/indice.md"), "verso la wiki privata");
+        RefuseInvalid(() => CampaignWiki.ValidatePage(publicPort, "<a href='porto.md' src='../../privata/indice.md'>"), "verso la wiki privata");
+        RefuseInvalid(() => load.Save(updated with { Wiki = invalidWiki }), "esterno alla wiki");
+        invalidWiki = new Dictionary<string, string>(pages);
+        invalidWiki.Remove("privata/indice.md");
+        RefuseInvalid(() => load.Save(updated with { Wiki = invalidWiki }), "conservare i propri indici");
         Check(load.Read(personal.Path).Wiki.OrderBy(p => p.Key).SequenceEqual(pages.OrderBy(p => p.Key)),
             "wiki e stato precedenti dopo un aggiornamento invalido");
         using (var cancellation = new CancellationTokenSource())
         {
-            var interrupted = new CancelAfterPages(pages, cancellation);
+            var interrupted = new CancelAfterPages(new Dictionary<string, string>(pages), cancellation);
             try
             {
                 load.Save(updated with { Wiki = interrupted }, cancellation.Token);
@@ -118,7 +206,7 @@ internal static class StoreChecks
             "documento svuotato dopo la riapertura");
 
         var next = load.Create(fantasy, null);
-        Check(next.Path == Path.Combine(saves, fantasy.Id, "campagna_3") && load.ListCampaigns().Count == 4,
+        Check(next.Path == Path.Combine(saves, fantasy.Id, "campagna_3") && load.ListCampaigns().Count == 5,
             "numerazione dopo la riapertura del catalogo");
 
         var nextFolder = Path.Combine(next.Path, $"revisione_{next.Revision:D8}");
@@ -137,11 +225,87 @@ internal static class StoreChecks
             File.Delete(badPage);
         }
         Directory.Move(nextWiki, Path.Combine(root, "wiki-di-prova"));
-        try { load.Read(next.Path); throw new Exception("Partita senza wiki migrata implicitamente."); }
-        catch (InvalidDataException) { }
+        RefuseInvalid(() => load.Read(next.Path), "La wiki manca da questo salvataggio");
         Check(!Directory.Exists(nextWiki) && File.Exists(Path.Combine(nextFolder, "stato.json")),
             "partita senza wiki conservata senza migrazione");
+        CheckLegacyCampaign(load, next, nextFolder);
         await CheckDeletionAsync(Path.Combine(root, "eliminazione"), packs, fantasy);
+
+        void WritePackagePage(string page, string content)
+        {
+            var path = PackagePage(cyber, page);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, content);
+        }
+    }
+
+    private static void CheckIncompatibleSettings(string root)
+    {
+        var catalog = Path.Combine(root, "ambientazioni-incompatibili");
+        var legacy = Path.Combine(catalog, "legacy");
+        TestSetting.Create(legacy, "Vecchio mondo", "porto", "Ren", "Una vecchia ambientazione.");
+        var manifest = Path.Combine(legacy, "ambientazione.json");
+        string current = File.ReadAllText(manifest);
+        var store = new CampaignStore(catalog, Path.Combine(root, "partite-incompatibili"));
+        var info = store.ListSettings().Single();
+        foreach (int? version in new int?[] { null, 1, 2 })
+        {
+            var old = JsonNode.Parse(current)!;
+            if (version is int number)
+                old["formatVersion"] = number;
+            else
+                old.AsObject().Remove("formatVersion");
+            old["publicDocuments"] = new JsonArray(JsonValue.Create("lore.md"));
+            old["privateDocuments"] = new JsonArray(JsonValue.Create("segreti.md"));
+            string content = old.ToJsonString();
+            File.WriteAllText(manifest, content);
+            List<string> errors = [];
+            Check(store.ListSettings(errors.Add).Count == 0 &&
+                errors.Single().Contains("Formato di ambientazione incompatibile"), "diagnostica per ambientazioni legacy");
+            RefuseInvalid(() => store.Create(info, null), "Formato di ambientazione incompatibile");
+            Check(File.ReadAllText(manifest) == content && !Directory.Exists(Path.Combine(root, "partite-incompatibili")),
+                "rifiuto del formato precedente senza modifiche o nuove campagne");
+        }
+
+        File.WriteAllText(manifest, current);
+        var index = PackagePage(legacy, "pubblica/indice.md");
+        string original = File.ReadAllText(index);
+        File.WriteAllText(index, original + "\n[Segreti](../privata/indice.md)");
+        RefuseInvalid(() => store.Create(info, null), "verso la wiki privata");
+        File.Delete(index);
+        RefuseInvalid(() => store.Create(info, null), "conservare i propri indici");
+    }
+
+    private static void CheckLegacyCampaign(CampaignStore store, CampaignData campaign, string revision)
+    {
+        var pointer = Path.Combine(campaign.Path, "campagna.json");
+        string head = File.ReadAllText(pointer);
+        var statePath = Path.Combine(revision, "stato.json");
+        string state = File.ReadAllText(statePath);
+        foreach (int? version in new int?[] { null, 1, 2 })
+        {
+            var old = JsonNode.Parse(head)!;
+            if (version is int number)
+                old["formatVersion"] = number;
+            else
+                old.AsObject().Remove("formatVersion");
+            string content = old.ToJsonString();
+            File.WriteAllText(pointer, content);
+            Check(!store.ListCampaigns().Single(item => item.Path == campaign.Path).IsCompatible,
+                "campagna legacy indicata come incompatibile");
+            RefuseInvalid(() => store.Read(campaign.Path), "Avvia una nuova partita");
+            Check(File.ReadAllText(pointer) == content && File.ReadAllText(statePath) == state &&
+                !Directory.Exists(Path.Combine(revision, "wiki")), "campagna legacy conservata senza migrazione");
+        }
+    }
+
+    private static string PackagePage(string package, string page) => Path.Combine(package, "wiki", page);
+
+    private static void RefuseInvalid(Action operation, string message)
+    {
+        try { operation(); }
+        catch (InvalidDataException error) when (error.Message.Contains(message, StringComparison.Ordinal)) { return; }
+        throw new InvalidOperationException($"Operazione non valida accettata: {message}.");
     }
 
     private static async Task CheckDeletionAsync(string root, string packs, SettingInfo setting)

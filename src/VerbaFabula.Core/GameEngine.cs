@@ -3,9 +3,30 @@ using static VerbaFabula.Core.NarrativeProtocol;
 
 namespace VerbaFabula.Core;
 
-public sealed class GameEngine(CampaignStore store, IAgentRunner runner, NarrativeInstructions? prompts = null)
+public sealed partial class GameEngine(CampaignStore store, IAgentRunner runner, NarrativeInstructions? prompts = null,
+    string? settingsPath = null)
 {
     private readonly NarrativeInstructions instructions = prompts ?? new(Path.Combine(AppContext.BaseDirectory, "prompts"));
+
+    private readonly string configuration = Path.GetFullPath(settingsPath ?? Path.Combine(AppContext.BaseDirectory, "gioco.settings.json"));
+
+    public event Action<string, CampaignView?>? Progress;
+
+    private static object WikiContext(CampaignData data, bool publicOnly = false)
+    {
+        var context = new Dictionary<string, object>
+        {
+            ["publicIndex"] = data.Wiki["pubblica/indice.md"],
+            ["characterIndex"] = data.Wiki[ProtagonistWiki.Index],
+            ["locationPages"] = data.Wiki.Keys
+                .Where(path => !publicOnly || path.StartsWith("pubblica/", StringComparison.Ordinal))
+                .Where(path => path.EndsWith($"/{data.LocationId}.md", StringComparison.OrdinalIgnoreCase) ||
+                    path.EndsWith($"/{data.LocationId}/indice.md", StringComparison.OrdinalIgnoreCase))
+                .Order(StringComparer.Ordinal).Select(path => "wiki/" + path).ToArray()
+        };
+        if (!publicOnly) context["privateIndex"] = data.Wiki["privata/indice.md"];
+        return context;
+    }
 
     public async Task<CampaignView> CreateAsync(SettingInfo setting, string? character, CancellationToken ct)
     {
@@ -14,7 +35,7 @@ public sealed class GameEngine(CampaignStore store, IAgentRunner runner, Narrati
     }
 
     public Task<CampaignView> PrepareAsync(string path, CancellationToken ct) =>
-        PrepareScenesAsync(store.Read(path), ct);
+        PrepareScenesAsync(store.Read(path), ct, resuming: true);
 
     public async Task<CampaignView> AdviseAsync(string path, string question, CancellationToken ct)
     {
@@ -22,10 +43,10 @@ public sealed class GameEngine(CampaignStore store, IAgentRunner runner, Narrati
         var data = store.Read(path);
         var context = new
         {
-            publicLore = store.ReadLore(data, includePrivate: false),
-            data.CharacterName, data.Sheet, data.Scene, data.WorldTime, data.LocationId, data.LocationName,
+            world = data.Setting.Title, wiki = WikiContext(data, publicOnly: true),
+            data.CharacterName, data.Scene, data.LocationId, data.LocationName,
             data.Setting.Calendar, data.Setting.StartYear,
-            recentScenes = data.GameChat.TakeLast(12), conversation = data.AdvisorChat.TakeLast(12), question
+            recentScenes = RecentScenes(data, 12), conversation = data.AdvisorChat.TakeLast(12), question
         };
         using var workspace = CampaignWorkspace.Open(data, AgentRole.Advisor);
         var (answer, _) = await AskAsync<AdvisorReply>(workspace, AgentRole.Advisor, context, AdvisorSchema, ct);
@@ -41,49 +62,153 @@ public sealed class GameEngine(CampaignStore store, IAgentRunner runner, Narrati
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(action);
         var data = store.Read(path);
+        if (data.Phase == CampaignPhase.AwaitingAnswer)
+        {
+            data = await DefineCharacterAsync(data, action, ct);
+            return await PrepareScenesAsync(data, ct);
+        }
         if (CampaignStore.View(data).NeedsPreparation)
         {
             var ready = await PrepareScenesAsync(data, ct);
-            if (ready.NeedsPreparation || ready.Notice is not null)
+            if (ready.NeedsPreparation || ready.Notice is not null || ready.Phase != CampaignPhase.Playing)
                 return ready;
             data = store.Read(path);
         }
+        var beforeTurn = data.Turn;
         data = await PlaySceneAsync(data, action, ct);
-        return await PrepareScenesAsync(data, ct);
+        return data.Turn == beforeTurn ? CampaignStore.View(data) : await PrepareScenesAsync(data, ct);
     }
 
     // Each completed stage is durable. A retry after arriving in a town resumes at its plots.
-    private async Task<CampaignView> PrepareScenesAsync(CampaignData data, CancellationToken ct)
+    private async Task<CampaignView> PrepareScenesAsync(CampaignData data, CancellationToken ct, bool resuming = false)
     {
+        string? notice = data.ReviewWarning;
+        // A failed curator must not permanently block a new arc. On an explicit retry,
+        // use the last committed wiki if the review fails again and leave it pending.
+        bool retryingReview = resuming && data.PendingWikiReview;
         try
         {
-            data = await PreparePlotsAsync(data, ct);
-            if (data.NeedsOpening)
+            if (data.Phase == CampaignPhase.Character)
+                data = await DefineCharacterAsync(data, null, ct);
+            if (data.Phase == CampaignPhase.AwaitingAnswer)
+                return CampaignStore.View(data);
+
+            if (data.Phase == CampaignPhase.Opening)
             {
-                data = await PlaySceneAsync(data, null, ct);
                 data = await PreparePlotsAsync(data, ct);
+                Progress?.Invoke("Il Game Master sta aprendo la prima scena…", null);
+                data = await PlaySceneAsync(data, null, ct);
+                notice = data.ReviewWarning;
             }
-            return CampaignStore.View(data);
+
+            if (data.PendingWikiReview)
+            {
+                Progress?.Invoke("Il Curatore sta aggiornando la wiki…", CampaignStore.View(data));
+                try
+                {
+                    data = await ReviewWikiAsync(data, ct);
+                }
+                catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException or OperationCanceledException))
+                {
+                    notice = JoinNotice(notice, $"Revisione della wiki rinviata. {ex.Message}");
+                    if (!retryingReview && UnreviewedArcs(data.Plots, data).Any())
+                        return CampaignStore.View(data) with { Notice = notice + " Riprendi la preparazione prima del nuovo arco." };
+                }
+            }
+            ct.ThrowIfCancellationRequested();
+            data = await PreparePlotsAsync(data, ct);
+            return CampaignStore.View(data) with { Notice = notice };
         }
         catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))
         {
             var current = CampaignStore.View(store.Read(data.Path));
             var reason = ex is OperationCanceledException ? "Operazione annullata." : ex.Message;
-            return current with { Notice = "Partita salvata. " + reason +
-                (current.NeedsPreparation ? " Puoi riprendere la preparazione." : "") };
+            return current with { Notice = JoinNotice(notice, "Partita salvata. " + reason +
+                (current.NeedsPreparation ? " Puoi riprendere la preparazione." : "")) };
         }
     }
 
-    private async Task<CampaignData> PreparePlotsAsync(CampaignData data, CancellationToken ct)
+    private static string JoinNotice(string? previous, string message) =>
+        previous is null ? message : previous + " " + message;
+
+    private static IEnumerable<ChatLine> RecentScenes(CampaignData data, int count) =>
+        data.History.Chat(advisor: false, includeCharacter: false).TakeLast(count);
+
+    private Task<CampaignData> DefineCharacterAsync(CampaignData data, string? answer, CancellationToken ct)
+    {
+        Progress?.Invoke("Il Game Master sta preparando la scheda del personaggio…", null);
+        return store.UpdateAsync(data, async () =>
+        {
+            using var workspace = CampaignWorkspace.Open(data, AgentRole.GameMaster);
+            var context = new Dictionary<string, object?>
+            {
+                ["phase"] = "character", ["world"] = data.Setting.Title, ["wiki"] = WikiContext(data),
+                ["locationId"] = data.LocationId, ["scene"] = data.Scene, ["turn"] = data.Turn,
+                ["startYear"] = data.Setting.StartYear, ["calendar"] = data.Setting.Calendar,
+                ["characterConversation"] = data.GameChat, ["answer"] = answer
+            };
+            if (data.CharacterInput is { } input)
+                context["characterInput"] = input;
+            else
+                context["defaultProfile"] = File.ReadAllText(Path.Combine(workspace.Path, "ambientazione", SettingPackage.CharacterFile));
+            var session = data.PreparationSession;
+            // One repair request for the entire draft, in the same detached workspace.
+            for (int attempt = 0; ; attempt++)
+            {
+                var (reply, nextSession) = await AskAsync<CharacterReply>(workspace, AgentRole.GameMaster,
+                    context, CharacterSchema, ct, new AgentConversation(session), instructions.ReadCharacterCreation());
+                ct.ThrowIfCancellationRequested();
+                session = nextSession;
+                if (reply.Clarify)
+                {
+                    RequireText(reply.Question, "chiarimento sul personaggio");
+                    return data with
+                    {
+                        Phase = CampaignPhase.AwaitingAnswer, PreparationSession = session,
+                        History = data.History.Append(0, new(answer, MessaggioGm: reply.Question))
+                    };
+                }
+                var pages = CampaignWiki.Read(workspace.WikiRoot);
+                var errors = ProtagonistWiki.ValidationErrors(pages, reply.CharacterName).ToList();
+                if (string.IsNullOrWhiteSpace(reply.CharacterName)) errors.Add("Manca il nome del personaggio.");
+                if (errors.Count != 0)
+                {
+                    if (attempt > 0)
+                        throw new InvalidDataException("Scheda incompleta. " + string.Join(" ", errors));
+                    context["validationErrors"] = errors;
+                    context["characterName"] = reply.CharacterName;
+                    Progress?.Invoke("Il Game Master sta completando le sezioni mancanti…", null);
+                    continue;
+                }
+                return data with
+                {
+                    Phase = CampaignPhase.Opening, PreparationSession = session,
+                    CharacterName = reply.CharacterName,
+                    Wiki = CampaignWiki.RecordChanges(data.Wiki, pages, 0, null, AgentRole.GameMaster),
+                    History = answer is null ? data.History : data.History.Append(0, new(answer))
+                };
+            }
+        }, ct);
+    }
+
+    private Task<CampaignData> PreparePlotsAsync(CampaignData data, CancellationToken ct)
     {
         bool needArc = !data.Plots.Any(p => p.Kind == "arc" && p.Status == "active");
         bool needLocal = data.NeedsLocation && !data.PreparedLocations.Contains(data.LocationId);
-        if (!needArc && !needLocal) return data;
+        if (!needArc && !needLocal) return Task.FromResult(data);
+        return store.UpdateAsync(data, () => GeneratePlotsAsync(data, needArc, needLocal, ct), ct);
+    }
 
+    private async Task<CampaignData> GeneratePlotsAsync(CampaignData data, bool needArc, bool needLocal, CancellationToken ct)
+    {
+        Progress?.Invoke("L’Autore sta preparando le avventure…", null);
         var context = new
         {
-            lore = store.ReadLore(data, includePrivate: true),
-            data.CharacterName, data.CharacterInput, data.Sheet, data.Scene, data.WorldTime,
+            world = data.Setting.Title, wiki = WikiContext(data), data.CampaignId, data.Turn,
+            characterConversation = data.Turn != 0 ? null : data.History.Turni.FirstOrDefault(t => t.Turno == 0)?.Scambi
+                .Where(e => e.MessaggioConsulente is null),
+            recentScenes = RecentScenes(data, 12),
+            data.CharacterName, characterInput = data.Turn == 0 ? data.CharacterInput : null, data.Scene,
             data.Setting.Calendar, data.Setting.StartYear,
             data.LocationId, data.LocationName, data.PreparedLocations,
             existingPlots = data.Plots.Select(p => new { p.Id, p.Kind, p.Title, p.Status, p.LocationId }),
@@ -108,11 +233,11 @@ public sealed class GameEngine(CampaignStore store, IAgentRunner runner, Narrati
             plots.Add(new Plot(id, draft.Title, draft.Kind, data.LocationId, "active", draft.Notes));
         }
         ct.ThrowIfCancellationRequested();
-        return store.Save(data with
+        return data with
         {
             Plots = plots, NeedsLocation = false,
             PreparedLocations = needLocal ? [.. data.PreparedLocations, data.LocationId] : data.PreparedLocations
-        }, ct);
+        };
     }
 
     private Task<CampaignData> PlaySceneAsync(CampaignData data, string? action, CancellationToken ct) =>
@@ -122,36 +247,39 @@ public sealed class GameEngine(CampaignStore store, IAgentRunner runner, Narrati
     {
         object SceneContext(bool continuing) => new
         {
-            lore = continuing ? null : store.ReadLore(data, includePrivate: true), opening = data.Turn == 0,
-            data.CharacterInput, data.CharacterName, data.Sheet, data.Scene, data.WorldTime,
+            phase = "scene", world = data.Setting.Title, wiki = WikiContext(data), opening = data.Turn == 0,
+            data.CharacterName, data.Scene,
             data.Setting.Calendar, data.Setting.StartYear,
             data.Turn, data.LocationId, data.LocationName, data.PreparedLocations,
-            recentScenes = continuing ? null : data.GameChat.TakeLast(16),
+            recentScenes = continuing ? null : RecentScenes(data, 16),
             plotIndex = data.Plots.Select(p => new { p.Id, p.Kind, p.Title, p.Status, p.LocationId }),
             scenePlots = data.Plots.Where(p => p.Status == "active" &&
                 (p.Kind == "arc" || p.LocationId == data.LocationId || data.FollowedPlots.Contains(p.Id))),
             action
         };
         using var workspace = CampaignWorkspace.Open(data, AgentRole.GameMaster);
+        bool opening = data.Phase == CampaignPhase.Opening;
+        var previous = opening ? data.PreparationSession : data.GameMasterSession;
         var (response, session) = await AskAsync<TurnReply>(workspace, AgentRole.GameMaster,
-            SceneContext(false), TurnSchema, ct, new AgentConversation(data.GameMasterSession,
-                data.GameMasterSession is null ? null : JsonSerializer.Serialize(SceneContext(true), Json)));
+            SceneContext(false), TurnSchema, ct, new AgentConversation(previous,
+                previous is null ? null : JsonSerializer.Serialize(SceneContext(true), Json)));
         RequireText(response.Narration, "narrazione");
         var exchange = new Exchange(action, MessaggioGm: response.Narration);
         ct.ThrowIfCancellationRequested();
         if (response.Clarify)
         {
+            if (data.Phase == CampaignPhase.Opening)
+                throw new InvalidDataException("La scheda è pronta. Il Game Master deve aprire la prima scena.");
             if (response.Scene is not null)
                 throw new InvalidDataException("Una richiesta di chiarimento deve avere scene impostato a null.");
             return data with
             {
                 History = data.History.Append(data.Turn, exchange),
-                GameMasterSession = session, NeedsOpening = false
+                GameMasterSession = session
             };
         }
 
         RequireText(response.CharacterName, "nome del personaggio");
-        RequireText(response.Sheet, "scheda del personaggio");
         var scene = SceneValidation.Validate(response.Scene, data.Scene, data.Setting, opening: data.Turn == 0);
         var turn = data.Turn + 1;
         var history = data.History.Append(turn, exchange, scene);
@@ -175,23 +303,26 @@ public sealed class GameEngine(CampaignStore store, IAgentRunner runner, Narrati
         }
         var journal = string.IsNullOrWhiteSpace(response.JournalEntry) ? data.Journal
             : string.Join("\n\n", new[] { data.Journal, response.JournalEntry.Trim() }.Where(s => s.Length > 0));
-        var wiki = CampaignWiki.Read(workspace.WikiRoot);
+        var wiki = CampaignWiki.RecordChanges(data.Wiki, CampaignWiki.Read(workspace.WikiRoot), turn, scene, AgentRole.GameMaster);
+        var interval = ReviewInterval(out var warning);
+        bool review = data.PendingWikiReview || turn % interval == 0 || UnreviewedArcs(plots, data).Any();
         ct.ThrowIfCancellationRequested();
         return data with
         {
-            NeedsOpening = false, Turn = turn, Scene = scene,
-            CharacterName = response.CharacterName, Sheet = response.Sheet, Journal = journal,
-            LegacyLocationId = null, LegacyLocationName = null, LegacyWorldTime = null,
+            Phase = CampaignPhase.Playing, Turn = turn, Scene = scene,
+            PendingWikiReview = review, ReviewWarning = warning,
+            CharacterName = response.CharacterName, Journal = journal,
             NeedsLocation = response.ImportantLocation && !data.PreparedLocations.Contains(scene.LocationId),
-            Wiki = wiki, History = history, GameMasterSession = session, Plots = plots, FollowedPlots = followed
+            Wiki = wiki, History = history, PreparationSession = null, GameMasterSession = opening ? null : session,
+            Plots = plots, FollowedPlots = followed
         };
     }
 
     private async Task<(T Reply, AgentSession? Session)> AskAsync<T>(CampaignWorkspace workspace, AgentRole role, object context,
-        string schema, CancellationToken ct, AgentConversation? conversation = null)
+        string schema, CancellationToken ct, AgentConversation? conversation = null, string? prompt = null)
     {
         ct.ThrowIfCancellationRequested();
-        var request = new AgentRequest(role, instructions.Read(role),
+        var request = new AgentRequest(role, prompt ?? instructions.Read(role),
             JsonSerializer.Serialize(context, Json), schema, conversation, workspace.Path);
         var result = await runner.RunAsync(request, ct);
         try

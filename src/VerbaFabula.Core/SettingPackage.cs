@@ -1,85 +1,102 @@
-using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
 namespace VerbaFabula.Core;
 
-internal sealed record SettingPackage(string Title, string Description, string StartLocation, string DefaultCharacter,
-    string[] PublicDocuments, string[] PrivateDocuments, string? Calendar = null, int? StartYear = null)
+internal sealed record SettingPackage(int FormatVersion, string Title, string Description, string StartLocation,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? DefaultCharacter,
+    string? Calendar = null, int? StartYear = null)
 {
     internal const string Manifest = "ambientazione.json";
+    internal const string CharacterFile = "personaggio.md";
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
     internal static SettingPackage Open(string path)
     {
-        var pack = JsonSerializer.Deserialize<SettingPackage>(File.ReadAllText(DocumentPath(path, Manifest)), Json);
-        if (pack is null || string.IsNullOrWhiteSpace(pack.Title) || string.IsNullOrWhiteSpace(pack.StartLocation)
-            || string.IsNullOrWhiteSpace(pack.DefaultCharacter) || pack.PublicDocuments is not {Length: > 0}
-            || pack.PrivateDocuments is null || !Regex.IsMatch(pack.StartLocation, @"\A[a-z0-9]+(?:-[a-z0-9]+)*\z"))
+        Read(path, characterInput: null, out var pack, out _, out _, out _);
+        return pack;
+    }
+
+    internal static SettingPackage OpenManifest(string path, bool includeDefaultCharacter = true) =>
+        ReadManifest(path, includeDefaultCharacter, out _);
+
+    private static void Read(string path, string? characterInput, out SettingPackage pack,
+        out string manifest, out string character, out IReadOnlyDictionary<string, string> pages)
+    {
+        pack = ReadManifest(path, characterInput is null, out manifest);
+        character = characterInput ?? ReadText(Path.Combine(path, CharacterFile));
+        if (string.IsNullOrWhiteSpace(character))
+            throw new InvalidDataException("Il documento personaggio.md è vuoto.");
+        pages = CampaignWiki.Read(Path.Combine(path, "wiki"));
+        if (pages.Keys.Any(page => CampaignWiki.IsRegister(page) || CampaignWiki.IsCorrectionReport(page)))
+            throw new InvalidDataException("I percorsi dei registri della wiki sono riservati al gioco.");
+        var protagonistPage = pages.Keys.FirstOrDefault(page =>
+            page.StartsWith(ProtagonistWiki.Prefix, StringComparison.OrdinalIgnoreCase));
+        if (protagonistPage is not null)
+            throw new InvalidDataException($"La pagina {protagonistPage} è nella cartella del protagonista, riservata ai salvataggi.");
+    }
+
+    private static SettingPackage ReadManifest(string path, bool includeDefaultCharacter, out string manifest)
+    {
+        RejectLink(path);
+        manifest = ReadText(Path.Combine(path, Manifest));
+        using var document = JsonDocument.Parse(manifest);
+        var root = document.RootElement;
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("formatVersion", out var version)
+            || version.ValueKind != JsonValueKind.Number || !version.TryGetInt32(out int formatVersion) || formatVersion != 2)
+            throw new InvalidDataException("Formato di ambientazione incompatibile. È richiesto formatVersion: 2.");
+        if (root.EnumerateObject().Any(property =>
+            property.Name.Equals("publicDocuments", StringComparison.OrdinalIgnoreCase) ||
+            property.Name.Equals("privateDocuments", StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidDataException("Formato di ambientazione incompatibile. Usa le cartelle wiki/pubblica e wiki/privata.");
+
+        var pack = root.Deserialize<SettingPackage>(Json) ?? throw new InvalidDataException("Manifesto di ambientazione incompleto.");
+        if (pack.FormatVersion != 2 || string.IsNullOrWhiteSpace(pack.Title) || string.IsNullOrWhiteSpace(pack.Description)
+            || string.IsNullOrWhiteSpace(pack.StartLocation) || (includeDefaultCharacter && string.IsNullOrWhiteSpace(pack.DefaultCharacter))
+            || !Regex.IsMatch(pack.StartLocation, @"\A[a-z0-9]+(?:-[a-z0-9]+)*\z"))
             throw new InvalidDataException("Manifesto di ambientazione incompleto.");
         if (string.Equals(pack.Calendar, "gregorian", StringComparison.OrdinalIgnoreCase)
             && pack.StartYear is < 1 or > 9999)
             throw new InvalidDataException("L'anno iniziale del calendario gregoriano deve essere compreso fra 1 e 9999.");
-        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var name in pack.PublicDocuments.Concat(pack.PrivateDocuments))
-        {
-            var file = DocumentPath(path, name);
-            if (!file.EndsWith(".md", StringComparison.OrdinalIgnoreCase) || !names.Add(file))
-                throw new InvalidDataException($"Documento duplicato o formato non valido: {name}");
-            if (!File.Exists(file)) throw new FileNotFoundException($"Documento mancante: {name}", file);
-        }
-        return pack;
+        return includeDefaultCharacter ? pack : pack with { DefaultCharacter = null };
     }
 
     internal SettingInfo Info(string id, string path) =>
         new(id, Title, Description, path, StartLocation, DefaultCharacter, Calendar, StartYear);
 
-    internal void CopyTo(string source, string destination)
+    internal static SettingPackage CopyTo(string source, string destination, string? characterInput = null)
     {
+        Read(source, characterInput, out var pack, out var manifest, out var character, out var pages);
+        RejectLink(destination);
         Directory.CreateDirectory(destination);
-        CopyFiles(source, destination, PublicDocuments.Concat(PrivateDocuments).Append(Manifest));
+        // Rebuild custom manifests even for older snapshots that still name the preset.
+        WriteText(Path.Combine(destination, Manifest), characterInput is null ? manifest : JsonSerializer.Serialize(pack, Json));
+        WriteText(Path.Combine(destination, CharacterFile), character);
+        CampaignWiki.Write(Path.Combine(destination, "wiki"), pages);
+        return pack;
     }
 
-    internal void CopyLore(string source, string destination, bool includePrivate) =>
-        CopyFiles(source, destination, includePrivate ? PublicDocuments.Concat(PrivateDocuments) : PublicDocuments);
-
-    private static void CopyFiles(string source, string destination, IEnumerable<string> names)
+    private static string ReadText(string path)
     {
-        foreach (var name in names)
-        {
-            var target = Path.Combine(destination, name);
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            File.Copy(DocumentPath(source, name), target);
-        }
+        RejectLink(path);
+        return CampaignWiki.ReadPage(path);
     }
 
-    internal string ReadDocuments(string path, bool includePrivate)
+    private static void WriteText(string path, string content)
     {
-        var result = new StringBuilder();
-        foreach (var name in includePrivate ? PublicDocuments.Concat(PrivateDocuments) : PublicDocuments)
-            result.AppendLine($"## {name}").AppendLine(File.ReadAllText(DocumentPath(path, name))).AppendLine();
-        return result.ToString();
-    }
-
-    private static string DocumentPath(string root, string name)
-    {
-        if (string.IsNullOrWhiteSpace(name) || Path.IsPathRooted(name)) throw new InvalidDataException("Percorso documento non valido.");
-        var parts = name.Split('/', '\\');
-        var current = root;
-        RejectLink(current);
-        foreach (var part in parts)
-        {
-            if (part is "" or "." or ".." || part.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
-                throw new InvalidDataException($"Percorso documento non valido: {name}");
-            current = Path.Combine(current, part);
-            RejectLink(current);
-        }
-        return current;
+        using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        using var writer = new StreamWriter(stream);
+        writer.Write(content);
     }
 
     internal static void RejectLink(string path)
     {
-        if ((File.Exists(path) || Directory.Exists(path)) && File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint))
-            throw new InvalidDataException($"Collegamento non ammesso: {path}");
+        for (string? current = Path.GetFullPath(path); current != null; current = Path.GetDirectoryName(current))
+        {
+            if (new FileInfo(current).LinkTarget != null ||
+                (Path.Exists(current) && File.GetAttributes(current).HasFlag(FileAttributes.ReparsePoint)))
+                throw new InvalidDataException($"Collegamento non ammesso: {current}");
+        }
     }
 }

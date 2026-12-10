@@ -7,6 +7,7 @@
 !/Directory.Build.props
 !/build_release.ps1
 !/codex.settings.json
+!/gioco.settings.json
 !/src/
 !/tests/
 !/ambientazioni/
@@ -14,18 +15,21 @@
 /prompts/*
 !/prompts/comuni.md
 !/prompts/game-master.md
+!/prompts/creazione-personaggio.md
 !/prompts/autore.md
 !/prompts/consulente.md
+!/prompts/curatore.md
+!/prompts/wiki.md
 
 /ambientazioni/*
 !/ambientazioni/fantasy/
 /ambientazioni/fantasy/*
 !/ambientazioni/fantasy/ambientazione.json
-!/ambientazioni/fantasy/atlante.md
-!/ambientazioni/fantasy/popoli.md
-!/ambientazioni/fantasy/regole.md
-!/ambientazioni/fantasy/partenza.md
-!/ambientazioni/fantasy/retroscena.md
+!/ambientazioni/fantasy/personaggio.md
+!/ambientazioni/fantasy/wiki/
+/ambientazioni/fantasy/wiki/**/*
+!/ambientazioni/fantasy/wiki/**/
+!/ambientazioni/fantasy/wiki/**/*.md
 
 src/**/*
 tests/**/*

@@ -11,7 +11,15 @@ var settings = Path.Combine(repo.FullName, "ambientazioni");
 var scratch = Directory.CreateTempSubdirectory("verbafabula-checks-");
 try
 {
-    if (args.Contains("--live-antigravity"))
+    if (args.Contains("--live-character"))
+    {
+        await LiveCharacterChecks.RunAsync(scratch.FullName, repo.FullName);
+    }
+    else if (args.Contains("--live-variety"))
+    {
+        await VarietyChecks.RunAsync(scratch.FullName, repo.FullName);
+    }
+    else if (args.Contains("--live-antigravity"))
     {
         await SwitchingChecks.CheckLiveAsync(scratch.FullName, repo.FullName);
     }
@@ -23,11 +31,7 @@ try
     {
         // Live verification uses only public synthetic input, independent of installed worlds and user saves.
         var fixture = Path.Combine(scratch.FullName, "demo", "esempio");
-        Directory.CreateDirectory(fixture);
-        File.WriteAllText(Path.Combine(fixture, "ambientazione.json"), """
-            {"title":"Prova pubblica","description":"Dati sintetici per il collaudo","startLocation":"isola","defaultCharacter":"Ada","publicDocuments":["demo.md"],"privateDocuments":[]}
-            """);
-        File.WriteAllText(Path.Combine(fixture, "demo.md"), """
+        TestSetting.Create(fixture, "Prova pubblica", "isola", "Ada", """
             Esempio narrativo pubblico per il collaudo. Ada ha una borsa e una moneta. Parte la mattina al banco dei libri di un'isola immaginaria.
             La bibliotecaria Lia cerca un aiutante per ritrovare un volume preso in prestito. Una seconda occasione riguarda l'allestimento
             della sala di lettura. Usa queste opportunità per le trame locali. Un festival del libro può diventare l'arco lungo.
@@ -67,7 +71,7 @@ try
         await LongCampaignChecks.RunAsync(scratch.FullName, settings);
         await ProviderChecks.RunAsync(scratch.FullName);
         await SwitchingChecks.RunAsync(scratch.FullName, repo.FullName);
-        Console.WriteLine("OK cataloghi, salvataggi, note personali, gioco, segreti e processo CLI.");
+        Console.WriteLine("OK ambientazioni v2, campagne v3, scheda wiki, Curatore, 100 turni, note, segreti e provider CLI.");
     }
 }
 finally { scratch.Delete(recursive: true); }

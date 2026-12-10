@@ -5,7 +5,7 @@ using Microsoft.Win32.SafeHandles;
 
 namespace VerbaFabula.Core;
 
-public static class CampaignWiki
+public static partial class CampaignWiki
 {
     private static readonly UTF8Encoding Utf8 = new(false, true);
     private static readonly Regex DeviceName = new(
@@ -36,14 +36,14 @@ public static class CampaignWiki
                     pages.Add(name, ReadPage(entry.FullName));
             }
         }
-        RequireIndexes(pages, publicOnly: false);
+        ValidatePages(pages, publicOnly: false);
         return pages;
     }
 
     // Both destinations (a new revision and a role's disposable workspace) start empty.
     public static void Write(string root, IReadOnlyDictionary<string, string> pages, bool publicOnly = false, bool durable = false)
     {
-        RequireIndexes(pages, publicOnly);
+        ValidatePages(pages, publicOnly);
         SettingPackage.RejectLink(root);
         Directory.CreateDirectory(root);
         if (Directory.EnumerateFileSystemEntries(root).Any())
@@ -51,8 +51,6 @@ public static class CampaignWiki
         foreach (var (name, content) in pages)
         {
             if (publicOnly && !name.StartsWith("pubblica/", StringComparison.Ordinal)) continue;
-            ValidatePagePath(name);
-            ValidateText(content);
             var file = Path.Combine(root, name);
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
             using var stream = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None);
@@ -66,13 +64,39 @@ public static class CampaignWiki
         }
     }
 
-    private static void RequireIndexes(IReadOnlyDictionary<string, string> pages, bool publicOnly)
+    private static void ValidatePages(IReadOnlyDictionary<string, string> pages, bool publicOnly)
     {
-        if (!pages.ContainsKey("pubblica/indice.md") || (!publicOnly && !pages.ContainsKey("privata/indice.md")))
+        if (!pages.Keys.Contains("pubblica/indice.md", StringComparer.Ordinal) ||
+            (!publicOnly && !pages.Keys.Contains("privata/indice.md", StringComparer.Ordinal)))
             throw new InvalidDataException("La wiki deve conservare i propri indici.");
+
+        var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var folders = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, content) in pages)
+        {
+            ValidatePage(name, content);
+            if (!files.Add(name))
+                throw new InvalidDataException("Nomi duplicati nella wiki.");
+            for (var slash = name.IndexOf('/'); slash >= 0; slash = name.IndexOf('/', slash + 1))
+            {
+                string folder = name[..slash];
+                if (!folders.TryAdd(folder, folder) && folders[folder] != folder)
+                    throw new InvalidDataException("Nomi di cartella duplicati nella wiki.");
+            }
+        }
+        if (files.Overlaps(folders.Keys))
+            throw new InvalidDataException("Una pagina della wiki coincide con una cartella.");
     }
 
     public static void ValidatePagePath(string name) => ValidateName(name, isDirectory: false);
+
+    public static void ValidatePage(string name, string content)
+    {
+        ValidatePagePath(name);
+        ValidateText(content);
+        foreach (var destination in LinkTargets(content))
+            ResolveLink(name, destination);
+    }
 
     private static void ValidateName(string name, bool isDirectory)
     {
@@ -88,9 +112,17 @@ public static class CampaignWiki
     {
         if (text.Any(c => char.IsControl(c) && c is not ('\n' or '\r' or '\t')))
             throw new InvalidDataException("Una pagina della wiki contiene dati binari.");
+        try
+        {
+            Utf8.GetByteCount(text);
+        }
+        catch (EncoderFallbackException error)
+        {
+            throw new InvalidDataException("Una pagina della wiki non è testo UTF-8.", error);
+        }
     }
 
-    private static string ReadPage(string path)
+    internal static string ReadPage(string path)
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         // A Windows hard link looks like an ordinary file. Check the same handle we read.

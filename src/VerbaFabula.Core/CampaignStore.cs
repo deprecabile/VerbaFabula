@@ -11,6 +11,7 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
     private readonly string settings = Path.GetFullPath(settingsRoot);
     private readonly string saves = Path.GetFullPath(savesRoot);
     private const string Pointer = "campagna.json";
+    private const int CampaignFormat = 3;
     private const string HistoryFile = "storico.json";
     private const string NotesFile = "note.rtf";
     private static readonly JsonSerializerOptions HistoryJson = new(SettingPackage.Json)
@@ -18,10 +19,11 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
     };
-    private sealed record Head(int Revision, string Folder, string SettingTitle, string CharacterName, DateTimeOffset UpdatedAt);
+    private sealed record Head(int Revision, string Folder, string SettingTitle, string CharacterName, DateTimeOffset UpdatedAt,
+        int FormatVersion);
 
-    public IReadOnlyList<SettingInfo> ListSettings() => Scan(settings, path =>
-        SettingPackage.Open(path).Info(Path.GetFileName(path), path)).OrderBy(x => x.Title).ToList();
+    public IReadOnlyList<SettingInfo> ListSettings(Action<string>? report = null) => Scan(settings, path =>
+        SettingPackage.Open(path).Info(Path.GetFileName(path), path), report).OrderBy(x => x.Title).ToList();
 
     public IReadOnlyList<CampaignInfo> ListCampaigns()
     {
@@ -37,7 +39,8 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
         var head = ReadJson<Head>(pointer);
         if (head.Revision <= 0 || head.Folder != RevisionFolder(head.Revision) || head.UpdatedAt == default)
             throw new InvalidDataException("Riferimento al turno non valido.");
-        return new CampaignInfo(folder, id, head.SettingTitle, number, head.CharacterName, head.UpdatedAt);
+        return new CampaignInfo(folder, id, head.SettingTitle, number, head.CharacterName, head.UpdatedAt)
+            { IsCompatible = head.FormatVersion == CampaignFormat };
     }
 
     public CampaignData Create(SettingInfo setting, string? character)
@@ -52,7 +55,7 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
         var source = Path.GetFullPath(setting.Path);
         if (!SamePath(Path.GetDirectoryName(source), settings) || Path.GetFileName(source) != setting.Id)
             throw new InvalidDataException("Ambientazione esterna al catalogo.");
-        var pack = SettingPackage.Open(source);
+        SettingPackage.OpenManifest(source);
         var parent = Path.Combine(saves, setting.Id);
         SettingPackage.RejectLink(saves);
         SettingPackage.RejectLink(parent);
@@ -62,17 +65,17 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
         try
         {
             var snapshot = Path.Combine(stage, "ambientazione");
-            pack.CopyTo(source, snapshot);
-            var copied = SettingPackage.Open(snapshot);
+            var input = string.IsNullOrWhiteSpace(character) ? null : character;
+            var copied = SettingPackage.CopyTo(source, snapshot, input);
             using var guard = Lock(parent, ".numerazione.lock");
             var number = checked(LastCampaignNumber(parent) + 1);
             var path = Path.Combine(parent, $"campagna_{number}");
             var data = new CampaignData
             {
                 Path = path, Number = number, Setting = copied.Info(setting.Id, Path.Combine(path, "ambientazione")),
-                CharacterInput = string.IsNullOrWhiteSpace(character) ? null : character.Trim(),
-                CharacterName = string.IsNullOrWhiteSpace(character) ? copied.DefaultCharacter : "Personaggio personale",
-                Wiki = WikiSeed.Pages
+                CharacterInput = input,
+                CharacterName = copied.DefaultCharacter ?? "Personaggio personale",
+                CampaignId = Guid.NewGuid(), Wiki = WikiSeed.Create(snapshot)
             };
             data = Commit(stage, data);
             session = SessionLock(path);
@@ -177,22 +180,27 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
         using var session = SessionLock(path);
         using var guard = Lock(path);
         var head = ReadJson<Head>(Path.Combine(path, Pointer));
+        if (head.FormatVersion != CampaignFormat)
+            throw new InvalidDataException("Formato di campagna incompatibile. Avvia una nuova partita.");
         if (head.Folder != RevisionFolder(head.Revision)) throw new InvalidDataException("Riferimento al turno non valido.");
         var folder = Path.Combine(path, head.Folder);
         SettingPackage.RejectLink(folder);
         var wikiRoot = Path.Combine(folder, "wiki");
         if (!Directory.Exists(wikiRoot))
             throw new InvalidDataException("La wiki manca da questo salvataggio. Le partite precedenti alla wiki richiedono una nuova campagna.");
-        var historyPath = PublishHistory(path, folder);
         var snapshot = Path.Combine(path, "ambientazione");
         var data = ReadJson<CampaignData>(Path.Combine(folder, "stato.json"));
+        var wiki = CampaignWiki.Read(wikiRoot);
+        ValidateCharacter(data, wiki);
+        var setting = SettingPackage.OpenManifest(snapshot, includeDefaultCharacter: data.CharacterInput is null).Info(id, snapshot);
+        var historyPath = PublishHistory(path, folder);
         var plots = Directory.EnumerateFiles(Path.Combine(folder, "trame"), "*.json")
             .Order(StringComparer.Ordinal).Select(ReadJson<Plot>).ToList();
         return data with
         {
             Path = Path.GetFullPath(path), Revision = head.Revision, Number = number, UpdatedAt = head.UpdatedAt,
-            Setting = SettingPackage.Open(snapshot).Info(id, snapshot), Plots = plots,
-            Wiki = CampaignWiki.Read(wikiRoot),
+            Setting = setting, Plots = plots,
+            Wiki = wiki,
             History = ReadJson<CampaignHistory>(historyPath)
         };
     }
@@ -272,15 +280,13 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
 
     public static CampaignView View(CampaignData data) => new(
         new CampaignInfo(data.Path, data.Setting.Id, data.Setting.Title, data.Number, data.CharacterName, data.UpdatedAt),
-        data.Turn, data.WorldTime, data.LocationName, data.Sheet, data.Journal, data.GameChat, data.AdvisorChat,
-        data.NeedsOpening || data.NeedsLocation || !data.Plots.Any(p => p.Kind == "arc" && p.Status == "active"), data.Scene);
-
-    public string ReadLore(CampaignData data, bool includePrivate)
+        data.Turn, data.LocationName, data.Journal, data.GameChat, data.AdvisorChat,
+        data.Phase != CampaignPhase.AwaitingAnswer && (data.Phase != CampaignPhase.Playing || data.NeedsLocation ||
+            !data.Plots.Any(p => p.Kind == "arc" && p.Status == "active")), data.Scene)
     {
-        Identify(data.Path);
-        var snapshot = Path.Combine(data.Path, "ambientazione");
-        return SettingPackage.Open(snapshot).ReadDocuments(snapshot, includePrivate);
-    }
+        Phase = data.Phase, PendingWikiReview = data.PendingWikiReview,
+        CharacterSections = ProtagonistWiki.Sections(data.Wiki)
+    };
 
     public CampaignData Save(CampaignData data, CancellationToken ct = default)
     {
@@ -304,6 +310,8 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
     private static void CheckRevision(CampaignData data)
     {
         var head = ReadJson<Head>(Path.Combine(data.Path, Pointer));
+        if (head.FormatVersion != CampaignFormat)
+            throw new InvalidDataException("Formato di campagna incompatibile. Avvia una nuova partita.");
         if (data.Revision != head.Revision || data.UpdatedAt != head.UpdatedAt)
             throw new InvalidOperationException("Questa campagna è stata aggiornata. Riaprila per leggere l’ultimo turno.");
     }
@@ -319,8 +327,17 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
         return result;
     }
 
+    private static void ValidateCharacter(CampaignData data, IReadOnlyDictionary<string, string> wiki)
+    {
+        if (!Enum.IsDefined(data.Phase) || string.IsNullOrWhiteSpace(data.CharacterName))
+            throw new InvalidDataException("Fase della campagna o nome del protagonista non valido.");
+        ProtagonistWiki.Validate(wiki, data.Phase is CampaignPhase.Character or CampaignPhase.AwaitingAnswer
+            ? null : data.CharacterName);
+    }
+
     private static CampaignData Commit(string root, CampaignData value, CancellationToken ct = default)
     {
+        ValidateCharacter(value, value.Wiki);
         var data = value with { Revision = checked(value.Revision + 1), UpdatedAt = DateTimeOffset.UtcNow };
         var version = RevisionFolder(data.Revision);
         var folder = Path.Combine(root, version);
@@ -333,7 +350,7 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
             var historyWrite = Task.Run(() => WriteNew(Path.Combine(folder, HistoryFile), data.History, HistoryJson));
             try { WriteSnapshot(folder, data); }
             finally { historyWrite.GetAwaiter().GetResult(); }
-            WriteNew(next, new Head(data.Revision, version, data.Setting.Title, data.CharacterName, data.UpdatedAt));
+            WriteNew(next, new Head(data.Revision, version, data.Setting.Title, data.CharacterName, data.UpdatedAt, CampaignFormat));
             ct.ThrowIfCancellationRequested();
             File.Move(next, Path.Combine(root, Pointer), true);
         }
@@ -432,14 +449,18 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
         }
     }
 
-    private static List<T> Scan<T>(string root, Func<string, T> read)
+    private static List<T> Scan<T>(string root, Func<string, T> read, Action<string>? report = null)
     {
         List<T> result = [];
         if (!Directory.Exists(root)) return result;
         foreach (var path in Directory.EnumerateDirectories(root))
         {
             try { SettingPackage.RejectLink(path); result.Add(read(path)); }
-            catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or UnauthorizedAccessException) { }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or UnauthorizedAccessException)
+            {
+                if (report != null && File.Exists(Path.Combine(path, SettingPackage.Manifest)))
+                    report($"{Path.GetFileName(path)} — {ex.Message}");
+            }
         }
         return result;
     }

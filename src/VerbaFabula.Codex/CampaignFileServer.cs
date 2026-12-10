@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using VerbaFabula.Core;
@@ -10,12 +11,18 @@ public sealed class CampaignFileServer
 {
     private readonly string root;
     private readonly bool canWrite;
+    private readonly bool isAuthor;
+    private readonly bool isCurator;
+    private readonly HashSet<string> pagesRead = new(StringComparer.OrdinalIgnoreCase);
+    private string? selectedPremise;
     private const int ChunkSize = 12000;
 
     private CampaignFileServer(string root, AgentRole role)
     {
         this.root = Path.GetFullPath(root);
-        canWrite = role == AgentRole.GameMaster;
+        canWrite = role is AgentRole.GameMaster or AgentRole.WikiCurator;
+        isAuthor = role == AgentRole.Author;
+        isCurator = role == AgentRole.WikiCurator;
     }
 
     public static bool TryRun(string[] args)
@@ -97,11 +104,17 @@ public sealed class CampaignFileServer
             new { path, line = new { type = "integer", minimum = 1 }, offset }, ["path"]);
         yield return Tool("search_files", "Cerca testo nei documenti. Ogni risultato indica percorso, riga ed estratto. Usa offset per i risultati successivi.",
             new { query = text, path, offset }, ["query"]);
+        if (isAuthor)
+        {
+            var premises = new { type = "array", items = text, minItems = 6, maxItems = 6 };
+            yield return Tool("draw_premise", "Per il primo arco, estrae una delle sei premesse originali proposte dall'Autore. " +
+                "Le chiamate successive restituiscono la stessa scelta.", new { premises }, ["premises"]);
+        }
         if (canWrite)
         {
-            yield return Tool("write_page", "Crea o sostituisce una pagina Markdown sotto wiki/pubblica o wiki/privata. Leggi la pagina prima di aggiornarla.",
+            yield return Tool("write_page", "Crea o sostituisce una pagina Markdown sotto wiki/pubblica o wiki/privata. Per aggiornare una pagina del protagonista leggila prima con read_file in questa richiesta. I registri sono di sola lettura.",
                 new { path, text }, ["path", "text"], false);
-            yield return Tool("remove_page", "Rimuove una pagina Markdown dopo averne riorganizzato i contenuti. Gli indici principali sono permanenti.",
+            yield return Tool("remove_page", "Rimuove una pagina Markdown dopo averne riorganizzato i contenuti. Gli indici principali, i registri e le sezioni di base del protagonista sono permanenti.",
                 new { path }, ["path"], false);
         }
     }
@@ -113,12 +126,23 @@ public sealed class CampaignFileServer
         var full = Resolve(path ?? "");
         switch (name)
         {
+            case "draw_premise" when isAuthor:
+                // Keep just the selection, in memory for this invocation only.
+                if (selectedPremise is not null) return selectedPremise;
+                var ideas = args.GetProperty("premises").EnumerateArray().Select(p => p.GetString()?.Trim()).ToArray();
+                if (ideas.Length != 6 || ideas.Any(string.IsNullOrWhiteSpace) ||
+                    ideas.Distinct(StringComparer.OrdinalIgnoreCase).Count() != ideas.Length)
+                    throw new InvalidDataException();
+                return selectedPremise = ideas[RandomNumberGenerator.GetInt32(ideas.Length)]!;
             case "list_files":
                 return string.Join('\n', Children(full).Select(entry =>
                     Path.GetFileName(entry) + (Directory.Exists(entry) ? "/" : "")));
             case "read_file":
                 var line = args.TryGetProperty("line", out var startLine) ? startLine.GetInt32() : 1;
-                return ReadChunk(full, line, Offset(args));
+                var offset = Offset(args);
+                var chunk = ReadChunk(full, line, offset);
+                if (canWrite && line == 1 && offset == 0) pagesRead.Add(full);
+                return chunk;
             case "search_files":
                 var query = args.GetProperty("query").GetString();
                 ArgumentException.ThrowIfNullOrWhiteSpace(query);
@@ -132,9 +156,15 @@ public sealed class CampaignFileServer
                     throw new InvalidDataException();
                 var page = path["wiki/".Length..];
                 CampaignWiki.ValidatePagePath(page);
+                if (CampaignWiki.IsRegister(page) || (CampaignWiki.IsCorrectionReport(page) && !isCurator))
+                    throw new InvalidDataException();
+                if (page.StartsWith(ProtagonistWiki.Prefix, StringComparison.OrdinalIgnoreCase)
+                    && File.Exists(full) && !pagesRead.Contains(full))
+                    throw new InvalidDataException();
                 if (name == "remove_page")
                 {
-                    if (page.Equals("pubblica/indice.md", StringComparison.OrdinalIgnoreCase) ||
+                    if (ProtagonistWiki.IsProtected(page) || CampaignWiki.IsCorrectionReport(page) ||
+                        page.Equals("pubblica/indice.md", StringComparison.OrdinalIgnoreCase) ||
                         page.Equals("privata/indice.md", StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException();
                     File.Delete(full);
@@ -143,9 +173,11 @@ public sealed class CampaignFileServer
                 {
                     var markdown = args.GetProperty("text").GetString();
                     ArgumentException.ThrowIfNullOrWhiteSpace(markdown);
+                    CampaignWiki.ValidatePage(page, markdown);
                     Directory.CreateDirectory(Path.GetDirectoryName(full)!);
                     File.WriteAllText(full, markdown, new UTF8Encoding(false, true));
                 }
+                pagesRead.Remove(full);
                 return "OK";
             default:
                 throw new InvalidDataException();

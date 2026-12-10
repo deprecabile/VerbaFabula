@@ -13,10 +13,10 @@
     <ProjectReference Include="../VerbaFabula.Core/VerbaFabula.Core.csproj" />
     <ProjectReference Include="../VerbaFabula.Codex/VerbaFabula.Codex.csproj" />
     <!-- A distribution includes only the shipped setting, even when the local catalog contains personal worlds. -->
-    <Content Condition="'$(StageAllSettings)' != 'true'" Include="../../ambientazioni/fantasy/ambientazione.json;../../ambientazioni/fantasy/atlante.md;../../ambientazioni/fantasy/popoli.md;../../ambientazioni/fantasy/partenza.md;../../ambientazioni/fantasy/regole.md;../../ambientazioni/fantasy/retroscena.md">
-      <Link>ambientazioni/fantasy/%(Filename)%(Extension)</Link>
-      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
-    </Content>
+    <Content Condition="'$(StageAllSettings)' != 'true'" Include="../../ambientazioni/fantasy/ambientazione.json;../../ambientazioni/fantasy/personaggio.md"
+             Link="ambientazioni/fantasy/%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+    <Content Condition="'$(StageAllSettings)' != 'true'" Include="../../ambientazioni/fantasy/wiki/**/*.md"
+             Link="ambientazioni/fantasy/wiki/%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../codex.settings.json">
       <Link>codex.settings.json</Link>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>

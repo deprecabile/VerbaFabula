@@ -18,22 +18,21 @@ internal sealed record CampaignHistory(List<HistoryTurn> Turni)
     {
         var turns = Turni.Select(turn => turn with
         {
-            Scambi = turn.Scambi.Where(exchange => exchange.MessaggioGm is not null)
-                .Select(exchange => exchange with { MessaggioConsulente = null }).ToList()
+            Scambi = turn.Scambi.Where(exchange => exchange.MessaggioConsulente is null).ToList()
         });
         return new(turns.Where(turn => turn.Scambi.Count > 0).ToList());
     }
 
-    internal List<ChatLine> Chat(bool advisor)
+    internal List<ChatLine> Chat(bool advisor, bool includeCharacter = true)
     {
         List<ChatLine> lines = [];
-        foreach (var turn in Turni)
+        foreach (var turn in Turni.Where(t => includeCharacter || t.Turno > 0))
         foreach (var exchange in turn.Scambi)
         {
             var reply = advisor ? exchange.MessaggioConsulente : exchange.MessaggioGm;
-            if (reply is null) continue;
+            if (advisor != (exchange.MessaggioConsulente is not null)) continue;
             if (exchange.MessaggioGiocatore is { } player) lines.Add(new("Giocatore", player));
-            lines.Add(new(advisor ? "Consulente" : "Game Master", reply));
+            if (reply != null) lines.Add(new(advisor ? "Consulente" : "Game Master", reply));
         }
         return lines;
     }

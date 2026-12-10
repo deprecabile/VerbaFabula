@@ -37,6 +37,7 @@ public partial class App : Application
             {
                 SettingDistribution.Validate(settings);
                 var prompts = new NarrativeInstructions(Path.Combine(root, "prompts"));
+                prompts.ReadCharacterCreation();
                 foreach (var role in Enum.GetValues<AgentRole>()) prompts.Read(role);
                 var scratch = Directory.CreateTempSubdirectory("verbafabula-install-");
                 try
@@ -86,7 +87,8 @@ public partial class App : Application
         var store = new CampaignStore(settings, userDirectory);
         var preferences = new AgentPreferencesStore(root, userDirectory);
         var prompts = new NarrativeInstructions(Path.Combine(root, "prompts"));
-        return new MainWindow(settings, store, new GameEngine(store, new ConfiguredAgentRunner(preferences), prompts), preferences);
+        return new MainWindow(settings, store, new GameEngine(store, new ConfiguredAgentRunner(preferences), prompts,
+            Path.Combine(root, "gioco.settings.json")), preferences);
     }
 
     private static string FindContentRoot()

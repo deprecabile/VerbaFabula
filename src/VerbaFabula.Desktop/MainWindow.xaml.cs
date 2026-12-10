@@ -23,6 +23,7 @@ public partial class MainWindow : Window
     private bool deleting;
     private bool initialized;
     private bool closeWhenFinished;
+    private string? notesPath;
 
     public MainWindow(string settingsRoot, CampaignStore store, GameEngine engine, AgentPreferencesStore preferences)
     {
@@ -31,6 +32,7 @@ public partial class MainWindow : Window
         this.store = store;
         this.engine = engine;
         this.preferences = preferences;
+        engine.Progress += EngineProgress;
         GameMaster.Configure("Game Master", "Le tue azioni fanno avanzare la storia.",
             "La scena iniziale comparirà qui.", "Invia azione", "Azione per il Game Master");
         Advisor.Configure("Consulente", "Ragiona sugli indizi a tempo fermo.",
@@ -88,10 +90,12 @@ public partial class MainWindow : Window
         notesAutosave = null;
         campaignSession?.Dispose();
         campaignSession = null;
+        notesPath = null;
     }
 
     protected override void OnClosed(EventArgs e)
     {
+        engine.Progress -= EngineProgress;
         ReleaseSession();
         base.OnClosed(e);
     }
@@ -111,7 +115,7 @@ public partial class MainWindow : Window
         SetStatus(null);
         try
         {
-            var settings = store.ListSettings();
+            var settings = store.ListSettings(message => SetStatus(message));
             SettingsList.ItemsSource = settings;
             SettingsList.SelectedItem = settings.FirstOrDefault(x => x.Id == previousSetting) ?? settings.FirstOrDefault();
             UpdateSetting();
@@ -158,7 +162,14 @@ public partial class MainWindow : Window
         UpdateControls();
     }
 
-    private void SaveChanged(object sender, SelectionChangedEventArgs e) => UpdateControls();
+    private void SaveChanged(object sender, SelectionChangedEventArgs e)
+    {
+        UpdateControls();
+        const string unsupported = "Questo salvataggio usa un formato precedente e non può essere caricato.";
+        if (SavesList.SelectedItem is CampaignInfo { IsCompatible: false })
+            SetStatus(unsupported);
+        else if (StatusText.Text == unsupported) SetStatus(null);
+    }
     private void CharacterTextChanged(object sender, TextChangedEventArgs e) => UpdateControls();
 
     private void CharacterChoiceChanged(object sender, RoutedEventArgs e)
@@ -174,7 +185,7 @@ public partial class MainWindow : Window
     private async void CreateClick(object sender, RoutedEventArgs e)
     {
         if (SettingsList.SelectedItem is not SettingInfo setting) return;
-        string? character = Custom.IsChecked == true ? CharacterBox.Text.Trim() : null;
+        string? character = Custom.IsChecked == true ? CharacterBox.Text : null;
         await RunGameRequestAsync("Preparazione della campagna e della scena iniziale…", ct =>
         {
             ct.ThrowIfCancellationRequested();
@@ -194,12 +205,29 @@ public partial class MainWindow : Window
     private async Task LoadSelectionAsync()
     {
         if (activeRequest is not null || SavesList.SelectedItem is not CampaignInfo selected) return;
+        if (!selected.IsCompatible)
+        {
+            SetStatus("Questo salvataggio usa un formato precedente e non può essere caricato.");
+            return;
+        }
         await RunGameRequestAsync("Caricamento della campagna…", ct =>
         {
             campaignSession = store.AcquireSession(selected);
             var saved = store.LoadView(selected.Path);
             ct.ThrowIfCancellationRequested();
-            return Task.FromResult(saved);
+            return saved.PendingWikiReview ? engine.PrepareAsync(selected.Path, ct) : Task.FromResult(saved);
+        });
+    }
+
+    private void EngineProgress(string message, CampaignView? view)
+    {
+        Dispatcher.Invoke(() =>
+        {
+            if (activeRequest is null) return;
+            SetStatus(message);
+            if (view is null) return;
+            if (notesPath != view.Info.Path) Notes.IsEnabled = false;
+            ShowCampaign(view);
         });
     }
 
@@ -212,7 +240,9 @@ public partial class MainWindow : Window
         TurnHeader.Text = $"Campagna {next.Info.Number}  ·  Turno {next.Turn}";
         SceneHeader.Text = next.Scene is { } scene
             ? $"{scene.LocationName} · {scene.Day} {scene.Month} {scene.Year}, {scene.Time} · {scene.TemperatureC}°C {scene.Weather}"
-            : string.Join("  ·  ", new[] { next.LocationName, next.WorldTime }.Where(value => !string.IsNullOrWhiteSpace(value)));
+            : next.Phase == CampaignPhase.AwaitingAnswer ? "Il Game Master attende un chiarimento sul personaggio."
+            : next.Phase == CampaignPhase.Character ? "Il Game Master sta preparando il personaggio."
+            : "La scena iniziale è in preparazione.";
         if (changing)
         {
             GameMaster.ClearSearch();
@@ -220,7 +250,7 @@ public partial class MainWindow : Window
         }
         GameMaster.ShowHistory(next.GameChat);
         Advisor.ShowHistory(next.AdvisorChat);
-        SheetText.Text = string.IsNullOrWhiteSpace(next.Sheet) ? "La scheda sarà disponibile con la prima scena." : next.Sheet;
+        CharacterSheet.Show(next.Info.CharacterName, next.CharacterSections, changing);
         JournalText.Text = string.IsNullOrWhiteSpace(next.Journal) ? "Qui troverai le tue scoperte e le missioni emerse durante la storia." : next.Journal;
         MenuArea.Visibility = Visibility.Collapsed;
         GameNav.Visibility = SessionArea.Visibility = Visibility.Visible;
@@ -289,10 +319,10 @@ public partial class MainWindow : Window
         {
             // Store operations are synchronous. Disk and CLI activity both stay off the UI thread.
             var result = await Task.Run(() => run(request.Token));
-            if (campaign is null)
+            if (notesPath != result.Info.Path)
             {
-                await OpenNotesAsync(result.Info.Path, request.Token);
-                request.Token.ThrowIfCancellationRequested();
+                await OpenNotesAsync(result.Info.Path, CancellationToken.None);
+                notesPath = result.Info.Path;
             }
             ShowCampaign(result);
             SetStatus(result.Notice ?? (result.NeedsPreparation ? "La preparazione della campagna è in sospeso." : null));
@@ -334,9 +364,9 @@ public partial class MainWindow : Window
         MenuArea.IsEnabled = MenuNav.IsEnabled = AgentSettingsButton.IsEnabled = idle;
         CreateButton.IsEnabled = SettingsList.SelectedItem is SettingInfo
             && (Custom.IsChecked != true || !string.IsNullOrWhiteSpace(CharacterBox.Text));
-        LoadButton.IsEnabled = SavesList.SelectedItem is CampaignInfo;
+        LoadButton.IsEnabled = SavesList.SelectedItem is CampaignInfo { IsCompatible: true };
         GameMaster.AllowSending(idle && campaign is { NeedsPreparation: false });
-        Advisor.AllowSending(idle && campaign is not null);
+        Advisor.AllowSending(idle && campaign is { Phase: CampaignPhase.Playing });
         Advisor.ClearChatButton.IsEnabled = idle && campaign is { AdvisorChat.Count: > 0 };
         RetryButton.Visibility = idle && campaign is { NeedsPreparation: true } ? Visibility.Visible : Visibility.Collapsed;
         BusyBar.Visibility = activeRequest is not null || deleting ? Visibility.Visible : Visibility.Collapsed;

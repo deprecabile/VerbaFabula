@@ -13,6 +13,19 @@ public sealed record CliProfile(string Executable, int TimeoutSeconds, Dictionar
     internal bool IsValid => !string.IsNullOrWhiteSpace(Executable) && TimeoutSeconds is >= 1 and <= 86400 &&
         Roles != null && Enum.GetValues<AgentRole>().All(role => Roles.GetValueOrDefault(role) != null);
 
+    internal CliProfile WithLegacyCurator()
+    {
+        if (Roles == null || Roles.ContainsKey(AgentRole.WikiCurator) ||
+            Roles.GetValueOrDefault(AgentRole.Author) is not { } author)
+            return this;
+
+        var roles = new Dictionary<AgentRole, RoleOptions>(Roles)
+        {
+            [AgentRole.WikiCurator] = author with { }
+        };
+        return this with { Roles = roles };
+    }
+
     internal static CliProfile LoadLegacy(string path)
     {
         var json = new JsonSerializerOptions(JsonSerializerDefaults.Web)
@@ -22,7 +35,7 @@ public sealed record CliProfile(string Executable, int TimeoutSeconds, Dictionar
         };
         try
         {
-            var options = JsonSerializer.Deserialize<CliProfile>(File.ReadAllText(path), json);
+            var options = JsonSerializer.Deserialize<CliProfile>(File.ReadAllText(path), json)?.WithLegacyCurator();
             if (options?.IsValid != true)
                 throw new JsonException();
             string Resolve(string executable) => executable.IndexOfAny(['/', '\\']) >= 0
@@ -31,7 +44,7 @@ public sealed record CliProfile(string Executable, int TimeoutSeconds, Dictionar
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
         {
-            throw new InvalidOperationException($"Impossibile leggere la configurazione Codex in {path}. Controlla il percorso, i tre ruoli e il tempo massimo in secondi.", e);
+            throw new InvalidOperationException($"Impossibile leggere la configurazione Codex in {path}. Controlla il percorso, le impostazioni dei ruoli e il tempo massimo in secondi.", e);
         }
     }
 }

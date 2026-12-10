@@ -1,10 +1,9 @@
 {
+  "formatVersion": 2,
   "title": "Le Terre delle Sette Maree",
   "description": "Su Oria, nove popoli abitano tre continenti bagnati da quattro grandi oceani. La tua storia comincia al guado di Veyra, dove le maree del Mare di Sal risalgono il fiume.",
   "startLocation": "veyra",
   "calendar": "gregorian",
   "startYear": 6541,
-  "defaultCharacter": "Iria del Guado",
-  "publicDocuments": ["atlante.md", "popoli.md", "regole.md", "partenza.md"],
-  "privateDocuments": ["retroscena.md"]
+  "defaultCharacter": "Iria del Guado"
 }

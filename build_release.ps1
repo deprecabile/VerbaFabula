@@ -49,6 +49,26 @@ function Assert-PlainPath([string]$Path) {
     }
 }
 
+function Assert-GameContent([string]$Folder) {
+    $required = @('gioco.settings.json', 'prompts\comuni.md', 'prompts\wiki.md', 'prompts\game-master.md',
+        'prompts\creazione-personaggio.md', 'prompts\autore.md', 'prompts\consulente.md', 'prompts\curatore.md',
+        'ambientazioni\fantasy\ambientazione.json', 'ambientazioni\fantasy\personaggio.md')
+    $wiki = Join-Path $projectRoot 'ambientazioni\fantasy\wiki'
+    Assert-PlainPath $wiki
+    foreach ($page in Get-ChildItem -LiteralPath $wiki -Recurse -File -Filter '*.md') {
+        Assert-PlainPath $page.FullName
+        $required += $page.FullName.Substring($projectRoot.Length + 1)
+    }
+    foreach ($name in $required) {
+        $file = Join-Path $Folder $name
+        if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "File mancante nel pacchetto: $name" }
+    }
+    if ($Options -contains '--publicOnly') {
+        $worlds = @(Get-ChildItem -LiteralPath (Join-Path $Folder 'ambientazioni') -Directory)
+        if ($worlds.Count -ne 1 -or $worlds[0].Name -ne 'fantasy') { throw 'Catalogo pubblico non valido.' }
+    }
+}
+
 function Assert-Child([string]$ParentPath, [string]$ChildPath) {
     $prefix = [IO.Path]::GetFullPath($ParentPath).TrimEnd('\') + '\'
     if (-not [IO.Path]::GetFullPath($ChildPath).StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) {
@@ -94,6 +114,7 @@ try {
     Invoke-Dotnet @('publish', $desktop, '-c', 'Release', '-r', 'win-x64', '--self-contained', 'true',
         "-p:StageAllSettings=$allSettings", '--nologo', '-o', $stage)
     if ($allSettings) { Invoke-Package $stage @('--stage-settings', (Join-Path $projectRoot 'ambientazioni')) }
+    Assert-GameContent $stage
 
     $archive = Join-Path $work $archiveName
     $checkFolder = $stage
@@ -106,7 +127,10 @@ try {
             [IO.Compression.ZipFile]::ExtractToDirectory($archive, $checkFolder)
         }
     }
-    if ($Options -notcontains '--skipTest') { Invoke-Package $checkFolder @('--verify-install') }
+    if ($Options -notcontains '--skipTest') {
+        Assert-GameContent $checkFolder
+        Invoke-Package $checkFolder @('--verify-install')
+    }
     if (Test-Path -LiteralPath $archive) { [IO.File]::Move($archive, (Join-Path $stage $archiveName)) }
 
     $generated = @(Get-ChildItem -LiteralPath $stage -Force -File -Recurse | ForEach-Object {

@@ -4,6 +4,7 @@
   "roles": {
     "GameMaster": { "model": "gpt-6.2-astra", "reasoningEffort": "high" },
     "Advisor": { "model": "gpt-6-luna", "reasoningEffort": "medium" },
-    "Author": { "model": "gpt-6.2-sol", "reasoningEffort": "high" }
+    "Author": { "model": "gpt-6.2-sol", "reasoningEffort": "high" },
+    "WikiCurator": { "model": "gpt-6.2-sol", "reasoningEffort": "high" }
   }
 }

@@ -12,10 +12,16 @@ public sealed class NarrativeInstructions(string directory)
             AgentRole.GameMaster => "game-master.md",
             AgentRole.Author => "autore.md",
             AgentRole.Advisor => "consulente.md",
+            AgentRole.WikiCurator => "curatore.md",
             _ => throw new ArgumentOutOfRangeException(nameof(role))
         };
-        return ReadFile("comuni.md") + "\n\n" + ReadFile(file);
+        return Compose(file);
     }
+
+    public string ReadCharacterCreation() => Compose("creazione-personaggio.md");
+
+    private string Compose(string file) =>
+        string.Join("\n\n", ReadFile("comuni.md"), ReadFile("wiki.md"), ReadFile(file));
 
     private string ReadFile(string name)
     {

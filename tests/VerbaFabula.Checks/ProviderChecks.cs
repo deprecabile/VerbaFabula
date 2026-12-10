@@ -90,9 +90,23 @@ internal static class ProviderChecks
         static bool Error(JsonElement result) => result.GetProperty("isError").GetBoolean();
         await Request("initialize", new { protocolVersion = "2025-03-26" });
         var toolList = await Request("tools/list", new { });
-        bool gm = serverArgs[^1] == "GameMaster";
-        if (toolList.GetProperty("tools").EnumerateArray().Any(t => t.GetProperty("name").GetString() == "write_page") != gm)
+        var role = Enum.Parse<AgentRole>(serverArgs[^1]);
+        bool canWrite = role is AgentRole.GameMaster or AgentRole.WikiCurator;
+        var mutationTools = toolList.GetProperty("tools").EnumerateArray()
+            .Select(tool => tool.GetProperty("name").GetString())
+            .Count(name => name is "write_page" or "remove_page");
+        if (mutationTools != (canWrite ? 2 : 0))
             throw new Exception("Catalogo degli strumenti errato per il ruolo.");
+        bool author = role == AgentRole.Author;
+        if (toolList.GetProperty("tools").EnumerateArray().Any(t => t.GetProperty("name").GetString() == "draw_premise") != author)
+            throw new Exception("Estrazione delle premesse esposta al ruolo errato.");
+        if (!Error(await Call("draw_premise", new { premises = Enumerable.Repeat("ripetuta", 6) })))
+            throw new Exception("Premesse duplicate accettate.");
+        var premises = Enumerable.Range(1, 6).Select(i => $"Proposta {i}").ToArray();
+        var choice = await Call("draw_premise", new { premises });
+        if (Error(choice) == author || author && (!premises.Contains(Text(choice)) ||
+            Text(await Call("draw_premise", new { premises = premises.Reverse() })) != Text(choice)))
+            throw new Exception("Estrazione delle premesse non valida o ripetuta.");
         var index = new { path = "wiki/pubblica/indice.md" };
         var info = await Call("read_file", index);
         if (Error(info) || !Error(await Call("read_file", new { path = "../esterno.md" })))
@@ -105,14 +119,56 @@ internal static class ProviderChecks
             !Text(await Call("search_files", new { path = notes, query = "giorno", offset = 40 })).Contains("giorno 41") ||
             Text(await Call("read_file", new { path = notes, line = 41 })) != "giorno 41"))
             throw new Exception("Le corrispondenze successive alla prima pagina devono essere leggibili.");
-        if (!resumed.HasValue && Error(await Call("read_file", new { path = "wiki/privata/indice.md" })) != (serverArgs[^1] == "Advisor"))
+        var privateIndex = new { path = "wiki/privata/indice.md" };
+        if (!resumed.HasValue && Error(await Call("read_file", privateIndex)) != (role == AgentRole.Advisor))
             throw new Exception("Visibilità della wiki privata errata.");
         var write = await Call("write_page", new { path = newPage, text = "# Appunti" });
-        if (Error(write) == gm || !Error(await Call("write_page", new { path = "stato.json", text = "{}" })))
+        if (Error(write) == canWrite || !Error(await Call("write_page", new { path = "stato.json", text = "{}" })))
             throw new Exception("Scrittura imprevista.");
-        if (gm && (Text(await Call("read_file", new { path = newPage })) != "# Appunti" ||
+        if (canWrite && (Text(await Call("read_file", new { path = newPage })) != "# Appunti" ||
             Error(await Call("remove_page", new { path = newPage })) ||
-            !Error(await Call("remove_page", index)))) throw new Exception("Gestione pagine fallita.");
+            !Error(await Call("remove_page", index)) || !Error(await Call("remove_page", privateIndex))))
+            throw new Exception("Gestione pagine fallita.");
+        var privatePage = "wiki/privata/pagine/appunti.md";
+        if (Error(await Call("write_page", new { path = privatePage, text = "# Appunti riservati" })) == canWrite ||
+            Error(await Call("remove_page", new { path = privatePage })) == canWrite)
+            throw new Exception("Permessi imprevisti per le pagine private.");
+        if (canWrite && !Error(await Call("write_page", new
+            { path = newPage, text = "[Indice privato](../../privata/indice.md)" })))
+            throw new Exception("Collegamento pubblico a una pagina privata accettato.");
+        var characterIndex = new { path = "wiki/" + ProtagonistWiki.Index };
+        var inventory = new { path = "wiki/" + CharacterFixture.Inventory };
+        if (resumed.HasValue || File.Exists(CharacterFixture.Page(serverArgs[^2], ProtagonistWiki.Index)))
+        {
+            if (Error(await Call("read_file", characterIndex)) ||
+                !Error(await Call("remove_page", characterIndex)) ||
+                !Error(await Call("remove_page", inventory)))
+                throw new Exception("Le pagine principali del protagonista devono restare disponibili.");
+            if (!Error(await Call("write_page", new { inventory.path, text = "# Sostituzione" })))
+                throw new Exception("Inventario aggiornato prima della lettura.");
+            var extra = new { path = "wiki/" + ProtagonistWiki.Prefix + "contatti.md" };
+            if (canWrite)
+            {
+                if (Error(await Call("write_page", new { extra.path, text = "# Contatti" })) ||
+                    !Error(await Call("remove_page", extra)) || Error(await Call("read_file", extra)) ||
+                    Error(await Call("remove_page", extra)))
+                    throw new Exception("Le sezioni aggiuntive richiedono la lettura prima della rimozione.");
+            }
+            var current = await Call("read_file", inventory);
+            if (Error(current) ||
+                Error(await Call("write_page", new { inventory.path, text = Text(current) })) == canWrite)
+                throw new Exception("Scrittura dell’inventario dopo la lettura non coerente con il ruolo.");
+        }
+        var report = new { path = "wiki/privata/revisioni/protagonista-turno-1.md" };
+        if (!Error(await Call("remove_page", report)) || role != AgentRole.WikiCurator &&
+            !Error(await Call("write_page", new { report.path, text = "# Correzione" })))
+            throw new Exception("Il resoconto privato è protetto dalla rimozione e dalle scritture degli altri ruoli.");
+        foreach (var register in new[] { notes, "wiki/privata/registro.md", "wiki/pubblica/REGISTRO.md" })
+        {
+            if (!Error(await Call("write_page", new { path = register, text = "# Sostituzione" })) ||
+                !Error(await Call("remove_page", new { path = register })))
+                throw new Exception("Il registro deve essere di sola lettura.");
+        }
         server.StandardInput.Close();
         await server.WaitForExitAsync();
         if (server.ExitCode != 0) throw new Exception("Errore di chiusura del server MCP.");
@@ -132,6 +188,9 @@ internal static class ProviderChecks
             var path = Path.Combine(root, label);
             var wiki = Directory.CreateDirectory(Path.Combine(path, "wiki", "pubblica"));
             File.WriteAllText(Path.Combine(wiki.FullName, "indice.md"), label);
+            var protagonist = Directory.CreateDirectory(Path.Combine(wiki.FullName, "protagonista"));
+            File.WriteAllText(Path.Combine(protagonist.FullName, "indice.md"), "# Protagonista");
+            File.WriteAllText(Path.Combine(protagonist.FullName, "inventario.md"), "# Inventario\n\n- Una borsa");
             File.WriteAllText(Path.Combine(wiki.FullName, "registro.md"), string.Join('\n', Enumerable.Range(1, 41).Select(i => $"giorno {i}")));
             return path;
         }

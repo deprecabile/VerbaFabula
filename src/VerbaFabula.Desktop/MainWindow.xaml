@@ -108,6 +108,19 @@
                                                 </TextBlock>
                                                 <TextBlock Text="{Binding UpdatedAt, StringFormat={}{0:dd/MM/yyyy HH:mm}}"
                                                            Style="{StaticResource Hint}" FontSize="13" Margin="0,3,0,0"/>
+                                                <TextBlock Text="Formato incompatibile · Avvia una nuova partita" Foreground="{StaticResource Cool}" TextWrapping="Wrap"
+                                                           FontSize="13" Margin="0,3,0,0">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsCompatible}" Value="False">
+                                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
                                             </StackPanel>
                                             <Button x:Name="DeleteCampaignButton" Grid.Column="1" Margin="8,0,0,0" Width="34" Height="34"
                                                     MinHeight="0" Padding="0" VerticalAlignment="Center" Click="DeleteCampaignClick"
@@ -176,7 +189,7 @@
                         <TextBox x:Name="JournalText" Style="{StaticResource Reading}" Margin="12" VerticalScrollBarVisibility="Auto"/>
                     </TabItem>
                     <TabItem Header="Scheda e inventario" Padding="12,6">
-                        <TextBox x:Name="SheetText" Style="{StaticResource Reading}" Margin="12" VerticalScrollBarVisibility="Auto"/>
+                        <local:CharacterSheetPanel x:Name="CharacterSheet" Margin="4,12,4,0"/>
                     </TabItem>
                 </TabControl>
             </Border>
@@ -188,7 +201,7 @@
                         Visibility="Collapsed" Click="RetryClick" Style="{StaticResource Primary}"/>
                 <ProgressBar x:Name="BusyBar" DockPanel.Dock="Left" Width="46" Height="5" IsIndeterminate="True"
                              Foreground="{StaticResource Accent}" Visibility="Collapsed" Margin="0,0,12,0"/>
-                <TextBlock x:Name="StatusText" VerticalAlignment="Center" Margin="0,0,8,0" AutomationProperties.LiveSetting="Polite"/>
+                <TextBlock x:Name="StatusText" VerticalAlignment="Center" Margin="0,0,8,0" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
             </DockPanel>
         </Border>
         <Grid x:Name="DeleteOverlay" Grid.RowSpan="3" Visibility="Collapsed" Background="#B0081015"

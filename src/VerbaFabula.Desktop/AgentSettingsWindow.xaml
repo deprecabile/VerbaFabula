@@ -15,7 +15,7 @@
                 <ColumnDefinition Width="115"/><ColumnDefinition Width="*"/><ColumnDefinition Width="190"/>
             </Grid.ColumnDefinitions>
             <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
             <TextBlock Text="Agente" FontWeight="SemiBold"/>
             <TextBlock Grid.Column="1" Text="Modello" FontWeight="SemiBold"/>
