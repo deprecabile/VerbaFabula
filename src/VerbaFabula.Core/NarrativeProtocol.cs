@@ -10,13 +10,14 @@ internal static class NarrativeProtocol
     internal sealed record AuthorReply(Draft[] Plots);
     internal sealed record AdvisorReply(string Reply);
     internal sealed record Update(string Id, string Status, string Notes, bool Discovered);
-    internal sealed record TurnReply(bool Clarify, string Narration, string CharacterName, string WorldTime,
-        string LocationId, string LocationName, bool ImportantLocation, string Sheet, string JournalEntry,
+    internal sealed record TurnReply(bool Clarify, string Narration, string CharacterName, SceneState? Scene,
+        bool ImportantLocation, string Sheet, string JournalEntry,
         Update[] PlotUpdates);
 
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         PropertyNameCaseInsensitive = false,
+        NumberHandling = JsonNumberHandling.Strict,
         RespectRequiredConstructorParameters = true,
         RespectNullableAnnotations = true,
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
@@ -32,14 +33,18 @@ internal static class NarrativeProtocol
     };
     private static object Str => new { type = "string" };
     private static object Bool => new { type = "boolean" };
+    private static object Int => new { type = "integer" };
+    private static object Nullable(object value) => new { anyOf = new[] { value, new { type = "null" } } };
     private static object Arr(object element) => new { type = "array", items = element };
     private static object Enum(params string[] values) => new { type = "string", @enum = values };
     internal static readonly string AuthorSchema = JsonSerializer.Serialize(Obj(("plots", Arr(
         Obj(("kind", Enum("arc", "local")), ("title", Str), ("notes", Str))))));
     internal static readonly string AdvisorSchema = JsonSerializer.Serialize(Obj(("reply", Str)));
     internal static readonly string TurnSchema = JsonSerializer.Serialize(Obj(
-        ("clarify", Bool), ("narration", Str), ("characterName", Str), ("worldTime", Str),
-        ("locationId", Str), ("locationName", Str), ("importantLocation", Bool),
+        ("clarify", Bool), ("narration", Str), ("characterName", Str),
+        ("scene", Nullable(Obj(("locationId", Str), ("locationName", Str), ("day", Int), ("month", Str),
+            ("year", Int), ("time", Str), ("temperatureC", Int), ("weather", Str)))),
+        ("importantLocation", Bool),
         ("sheet", Str), ("journalEntry", Str),
         ("plotUpdates", Arr(Obj(("id", Str), ("status", Enum("active", "resolved", "abandoned")),
             ("notes", Str), ("discovered", Bool))))));

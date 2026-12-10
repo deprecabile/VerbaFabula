@@ -72,7 +72,6 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
                 Path = path, Number = number, Setting = copied.Info(setting.Id, Path.Combine(path, "ambientazione")),
                 CharacterInput = string.IsNullOrWhiteSpace(character) ? null : character.Trim(),
                 CharacterName = string.IsNullOrWhiteSpace(character) ? copied.DefaultCharacter : "Personaggio personale",
-                LocationId = copied.StartLocation, LocationName = copied.StartLocation,
                 Wiki = WikiSeed.Pages
             };
             data = Commit(stage, data);
@@ -274,7 +273,7 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
     public static CampaignView View(CampaignData data) => new(
         new CampaignInfo(data.Path, data.Setting.Id, data.Setting.Title, data.Number, data.CharacterName, data.UpdatedAt),
         data.Turn, data.WorldTime, data.LocationName, data.Sheet, data.Journal, data.GameChat, data.AdvisorChat,
-        data.NeedsOpening || data.NeedsLocation || !data.Plots.Any(p => p.Kind == "arc" && p.Status == "active"));
+        data.NeedsOpening || data.NeedsLocation || !data.Plots.Any(p => p.Kind == "arc" && p.Status == "active"), data.Scene);
 
     public string ReadLore(CampaignData data, bool includePrivate)
     {

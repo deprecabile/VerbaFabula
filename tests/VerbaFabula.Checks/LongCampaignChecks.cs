@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using VerbaFabula.Codex;
@@ -8,6 +9,7 @@ internal static class LongCampaignChecks
     private const string ReturnHome = "Come trovo casa mia?";
     private const string AdvisorQuestion = "Quali sono il codice, la persona incaricata e la scadenza prevista sul mio tagliando per i lavori di casa? Conosco anche la sigla di controllo interna dell'impresa?";
     private const string Page = "pubblica/luoghi/casa.md";
+    private static readonly JsonSerializerOptions SceneJson = new(JsonSerializerDefaults.Web);
 
     internal static async Task RunAsync(string root, string settings, string? liveConfig = null)
     {
@@ -38,18 +40,22 @@ internal static class LongCampaignChecks
         var engine = new GameEngine(store, scripted);
         var game = await engine.CreateAsync(setting, null, default);
         var path = game.Info.Path;
-        Require(game.Turn == 1 && game.Notice is null, "apertura della campagna di prova");
+        Require(game.Turn == 1 && game.Scene is { Day: 1 } && MonthIs(game.Scene, "gennaio") && game.Notice is null,
+            "apertura della campagna di prova");
         for (int i = 0; i < 50; i++)
             game = await engine.ActAsync(path, "Passo la giornata al lavoro.", default);
-        Require(game.Turn == 51 && store.Read(path).LocationId == "trasferta", "cinquanta turni in un altro luogo");
+        Require(game.Turn == 51 && game.Scene is { LocationId: "trasferta", Day: 20 } && MonthIs(game.Scene, "febbraio") &&
+            store.Read(path).Scene == game.Scene, "cinquanta turni in un altro luogo");
         // Put the character on their doorstep. The question itself need not mention the old agreement.
-        await engine.ActAsync(path, "Torno sulla soglia di casa.", default);
+        var doorstep = await engine.ActAsync(path, "Torno sulla soglia di casa.", default);
         store = new CampaignStore(catalog, saves);
-        Require(store.Read(path).GameMasterSession is null, "la prova riparte senza conversazione del GM");
+        Require(store.Read(path).GameMasterSession is null && store.LoadView(path).Scene == doorstep.Scene,
+            "la prova riparte dalla scena salvata senza conversazione del GM");
         IAgentRunner runner = liveConfig is null ? new FixtureRunner(setting, code, secret) : new CodexAgentRunner(liveConfig);
         engine = new GameEngine(store, runner);
         if (liveConfig is not null) Console.WriteLine("Wiki: cinquanta turni simulati. Consultazione reale del Consulente…");
         game = await engine.AdviseAsync(path, AdvisorQuestion, default);
+        Require(game.Scene == doorstep.Scene, "il Consulente conserva la scena dopo cinquanta turni");
         var advice = game.AdvisorChat.Last().Text;
         if (liveConfig is not null) Console.WriteLine("Consulente: " + advice);
         Require(RecallsAgreement(advice, code) && !Contains(advice, secret), "ricordo pubblico del Consulente");
@@ -59,7 +65,15 @@ internal static class LongCampaignChecks
         if (liveConfig is not null) Console.WriteLine("GM: " + scene);
         Require(game.Turn == 53 && game.Notice is null && RecallsAgreement(scene, code)
             && Contains(scene, "in attesa di collaudo"), "la nuova sessione recupera l'accordo e distingue la scadenza dal collaudo");
-        if (liveConfig is null) return;
+        if (liveConfig is null)
+        {
+            var history = JsonNode.Parse(File.ReadAllText(Path.Combine(path, "storico.json")))!["turni"]!.AsArray();
+            Require(game.Scene is { LocationName: "Soglia di casa", Day: 22 } && MonthIs(game.Scene, "febbraio") &&
+                history.Count == 53 && history[0]!["scene"]?["day"]?.GetValue<int>() == 1 &&
+                history[^1]!["scene"]?.Deserialize<SceneState>(SceneJson) == game.Scene,
+                "cronologia delle scene dopo il ritorno e la riapertura");
+            return;
+        }
 
         var session = store.Read(path).GameMasterSession;
         Require(session is { Provider: "codex" }, "nuova sessione Codex per la scena di ritorno");
@@ -78,6 +92,7 @@ internal static class LongCampaignChecks
     }
 
     private static bool Contains(string text, string value) => text.Contains(value, StringComparison.OrdinalIgnoreCase);
+    private static bool MonthIs(SceneState scene, string month) => scene.Month.Equals(month, StringComparison.OrdinalIgnoreCase);
     private static bool RecallsAgreement(string text, string code) =>
         Contains(text, code) && Contains(text, "Benassi") && (Contains(text, "17") || Contains(text, "diciassette"));
 
@@ -139,15 +154,18 @@ internal static class LongCampaignChecks
                 locationName = "Posto di lavoro";
                 narration = "Trascorri la giornata al lavoro.";
             }
+            var date = new DateOnly(setting.StartYear ?? 2001, 1, 1).AddDays(turn);
             return Reply(new
             {
-                clarify = false, narration, characterName = setting.DefaultCharacter, worldTime = $"Giorno {turn + 1}",
-                locationId, locationName, importantLocation = false, sheet = "Una borsa e una chiave.",
+                clarify = false, narration, characterName = setting.DefaultCharacter,
+                scene = new SceneState(locationId, locationName, date.Day, date.ToString("MMMM", CultureInfo.GetCultureInfo("it-IT")),
+                    date.Year, "09:00", 16, "Nuvoloso"),
+                importantLocation = false, sheet = "Una borsa e una chiave.",
                 journalEntry = "", plotUpdates = Array.Empty<object>()
             });
         }
 
         private static Task<AgentResult> Reply(object value) =>
-            Task.FromResult(new AgentResult(JsonSerializer.Serialize(value)));
+            Task.FromResult(new AgentResult(JsonSerializer.Serialize(value, SceneJson)));
     }
 }

@@ -1,5 +1,11 @@
 # Consuetudini del mondo
 
+## Calendario e orario
+
+Su Oria si usa il calendario gregoriano. Gennaio, marzo, maggio, luglio, agosto, ottobre e dicembre hanno 31 giorni. Aprile, giugno, settembre e novembre ne hanno 30. Febbraio ha 28 giorni, oppure 29 negli anni bisestili. Sono bisestili gli anni divisibili per 4, con un'eccezione per gli anni di fine secolo, che devono essere divisibili per 400.
+
+Il giorno dura 24 ore di 60 minuti ciascuna. La campagna inizia nell'anno 6541.
+
 ## Livello tecnologico
 
 Per gli strumenti, i mestieri e le tecniche di Oria, prendi come riferimento il mondo fra l'età classica e l'alto Medioevo. A Veyra si usano ancora le opere idrauliche degli antichi imperatori e un artigiano capace di ripararle è molto ricercato. Gli armaioli più esperti sanno forgiare e adattare al corpo anche un'armatura completa di piastre. Su Oria non esistono armi da fuoco. Sulle mura si tende l'arco e sulle navi da guerra si montano baliste.

@@ -36,6 +36,8 @@ public partial class App : Application
             else
             {
                 SettingDistribution.Validate(settings);
+                var prompts = new NarrativeInstructions(Path.Combine(root, "prompts"));
+                foreach (var role in Enum.GetValues<AgentRole>()) prompts.Read(role);
                 var scratch = Directory.CreateTempSubdirectory("verbafabula-install-");
                 try
                 {
@@ -83,7 +85,8 @@ public partial class App : Application
         var userDirectory = Path.Combine(local, "VerbaFabula");
         var store = new CampaignStore(settings, userDirectory);
         var preferences = new AgentPreferencesStore(root, userDirectory);
-        return new MainWindow(settings, store, new GameEngine(store, new ConfiguredAgentRunner(preferences)), preferences);
+        var prompts = new NarrativeInstructions(Path.Combine(root, "prompts"));
+        return new MainWindow(settings, store, new GameEngine(store, new ConfiguredAgentRunner(preferences), prompts), preferences);
     }
 
     private static string FindContentRoot()

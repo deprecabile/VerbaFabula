@@ -108,6 +108,17 @@ internal static class SwitchingChecks
         else if (role == AgentRole.Advisor) response = new { reply = "Cerca il libro." };
         else
         {
+            using var schema = JsonDocument.Parse(File.ReadAllText(Option(agy ? "--json-schema" : "--output-schema")!));
+            var properties = schema.RootElement.GetProperty("properties");
+            var sceneTypes = properties.GetProperty("scene").GetProperty("anyOf").EnumerateArray().ToArray();
+            var sceneFields = sceneTypes.Single(s => s.GetProperty("type").GetString() == "object")
+                .GetProperty("required").EnumerateArray().Select(p => p.GetString()).ToHashSet();
+            Require(!properties.TryGetProperty("worldTime", out _) && !properties.TryGetProperty("locationId", out _) &&
+                !properties.TryGetProperty("locationName", out _) &&
+                schema.RootElement.GetProperty("required").EnumerateArray().Any(p => p.GetString() == "scene") &&
+                sceneTypes.Any(s => s.GetProperty("type").GetString() == "null") &&
+                sceneFields.SetEquals(["locationId", "locationName", "day", "month", "year", "time", "temperatureC", "weather"]),
+                "Schema della scena incompleto nel provider CLI.");
             var action = context.GetProperty("action").GetString();
             if (action == "attendi") await Task.Delay(TimeSpan.FromMinutes(1));
             if (action == "errore")
@@ -126,14 +137,20 @@ internal static class SwitchingChecks
             var page = Path.Combine(view, "wiki", "pubblica", "turno.md");
             if (turn > 0)
             {
+                var scene = context.GetProperty("scene");
+                using var source = JsonDocument.Parse(File.ReadAllText(Path.Combine(view, "fonti", "scene.json")));
                 Require(context.GetProperty("sheet").GetString() == "Borsa" && context.GetProperty("characterName").GetString() == "Ada" &&
-                    File.ReadAllText(page) == "Turno " + turn && File.ReadAllText(Path.Combine(view, "fonti", "scene.json")).Contains("Biblioteca"),
-                    "Scheda, wiki o storico perso nel passaggio.");
+                    File.ReadAllText(page) == "Turno " + turn &&
+                    scene.GetProperty("year").GetInt32() == 6541 && scene.GetProperty("time").GetString() == $"08:{turn - 1:D2}" &&
+                    JsonElement.DeepEquals(source.RootElement.EnumerateArray().Last().GetProperty("scene"), scene) &&
+                    context.GetProperty("calendar").GetString() == "gregorian", "Scheda, wiki o scena persa nel passaggio.");
                 if (resume == null) Require(context.GetProperty("recentScenes").GetArrayLength() > 0, "Scene recenti mancanti.");
             }
             File.WriteAllText(page, "Turno " + (turn + 1));
-            response = new { clarify = false, narration = "Biblioteca", characterName = "Ada", worldTime = "Mattina",
-                locationId = context.GetProperty("locationId").GetString(), locationName = "Biblioteca", importantLocation = false,
+            response = new { clarify = false, narration = "Biblioteca", characterName = "Ada",
+                scene = new { locationId = context.GetProperty("locationId").GetString(), locationName = "Biblioteca",
+                    day = 1, month = "gennaio", year = 6541, time = $"08:{turn:D2}", temperatureC = 15, weather = "Sereno" },
+                importantLocation = false,
                 sheet = "Borsa", journalEntry = "", plotUpdates = Array.Empty<object>() };
         }
         var session = resume ?? Guid.NewGuid().ToString("D");
@@ -193,7 +210,8 @@ internal static class SwitchingChecks
         CampaignStore Open() => new(Path.Combine(repo, "ambientazioni"), Path.Combine(root, "partite"));
         var campaigns = Open();
         var engine = new GameEngine(campaigns, new ConfiguredAgentRunner(store));
-        var game = await engine.CreateAsync(campaigns.ListSettings().First(), "Ada", default);
+        var setting = campaigns.ListSettings().Single(s => s.Id == "fantasy");
+        var game = await engine.CreateAsync(setting, "Ada", default);
         Require(game.Turn == 1, game.Notice ?? "Scena iniziale assente.");
         var path = game.Info.Path;
         var previous = campaigns.Read(path).GameMasterSession!;
@@ -209,6 +227,7 @@ internal static class SwitchingChecks
                 engine = new GameEngine(campaigns, new ConfiguredAgentRunner(new(root, user)));
             }
             var turn = campaigns.LoadView(path).Turn;
+            var scene = campaigns.LoadView(path).Scene;
             if (provider == CliProvider.Antigravity && previous.Provider == "codex")
             {
                 try { await engine.ActAsync(path, "errore", default); throw new InvalidDataException("Accettato un errore CLI."); }
@@ -218,17 +237,19 @@ internal static class SwitchingChecks
                 using var cancel = new CancellationTokenSource(250);
                 try { await engine.ActAsync(path, "attendi", cancel.Token); throw new InvalidDataException("Annullamento ignorato."); }
                 catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
-                Require(campaigns.Read(path).GameMasterSession == previous && campaigns.Read(path).Turn == turn, "Errore con effetti sul turno.");
+                Require(campaigns.Read(path).GameMasterSession == previous && campaigns.Read(path).Turn == turn &&
+                    campaigns.Read(path).Scene == scene, "Errore con effetti sul turno.");
             }
-            Require((await engine.AdviseAsync(path, "Un indizio?", default)).Turn == turn, "Consiglio con effetti sul turno.");
+            var advised = await engine.AdviseAsync(path, "Un indizio?", default);
+            Require(advised.Turn == turn && advised.Scene == scene, "Consiglio con effetti sul turno.");
             game = await engine.ActAsync(path, "Cerco il libro.", default);
             var next = campaigns.Read(path).GameMasterSession!;
-            Require(game.Turn == turn + 1 && next.Provider == provider.ToString().ToLowerInvariant() &&
+            Require(game.Turn == turn + 1 && game.Scene?.Time == $"08:{turn:D2}" && next.Provider == provider.ToString().ToLowerInvariant() &&
                 ((previous.Provider == next.Provider) == (previous.Id == next.Id)), "Turno o conversazione errati dopo il cambio.");
             previous = next;
         }
         store.Save(store.Load() with { Active = CliProvider.Antigravity });
-        var newGame = await engine.CreateAsync(campaigns.ListSettings().First(), "Ada", default);
+        var newGame = await engine.CreateAsync(setting, "Ada", default);
         Require(newGame.Turn == 1, newGame.Notice ?? "Creazione con Autore Antigravity fallita.");
         var saved = campaigns.Read(newGame.Info.Path);
         campaigns.Save(saved with { GameMasterSession = new("antigravity", Missing) });

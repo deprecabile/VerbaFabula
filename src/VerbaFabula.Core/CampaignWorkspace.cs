@@ -49,9 +49,10 @@ internal sealed class CampaignWorkspace : IDisposable
 
     private static string Transcript(CampaignHistory history, bool advisor)
     {
-        var turns = history.Turni.Select(turn => new HistoryTurn(turn.Turno, turn.Scambi
-            .Where(s => advisor ? s.MessaggioConsulente != null : s.MessaggioGm != null).ToList()))
-            .Where(t => t.Scambi.Count > 0);
+        var turns = history.Turni.Select(turn => turn with
+        {
+            Scambi = turn.Scambi.Where(s => advisor ? s.MessaggioConsulente != null : s.MessaggioGm != null).ToList()
+        }).Where(t => t.Scambi.Count > 0);
         return JsonSerializer.Serialize(turns, SourceJson);
     }
 

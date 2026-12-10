@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 namespace VerbaFabula.Core;
 
 internal sealed record SettingPackage(string Title, string Description, string StartLocation, string DefaultCharacter,
-    string[] PublicDocuments, string[] PrivateDocuments)
+    string[] PublicDocuments, string[] PrivateDocuments, string? Calendar = null, int? StartYear = null)
 {
     internal const string Manifest = "ambientazione.json";
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
@@ -17,6 +17,9 @@ internal sealed record SettingPackage(string Title, string Description, string S
             || string.IsNullOrWhiteSpace(pack.DefaultCharacter) || pack.PublicDocuments is not {Length: > 0}
             || pack.PrivateDocuments is null || !Regex.IsMatch(pack.StartLocation, @"\A[a-z0-9]+(?:-[a-z0-9]+)*\z"))
             throw new InvalidDataException("Manifesto di ambientazione incompleto.");
+        if (string.Equals(pack.Calendar, "gregorian", StringComparison.OrdinalIgnoreCase)
+            && pack.StartYear is < 1 or > 9999)
+            throw new InvalidDataException("L'anno iniziale del calendario gregoriano deve essere compreso fra 1 e 9999.");
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var name in pack.PublicDocuments.Concat(pack.PrivateDocuments))
         {
@@ -28,7 +31,8 @@ internal sealed record SettingPackage(string Title, string Description, string S
         return pack;
     }
 
-    internal SettingInfo Info(string id, string path) => new(id, Title, Description, path, StartLocation, DefaultCharacter);
+    internal SettingInfo Info(string id, string path) =>
+        new(id, Title, Description, path, StartLocation, DefaultCharacter, Calendar, StartYear);
 
     internal void CopyTo(string source, string destination)
     {

@@ -26,6 +26,21 @@ Scegli **Nuova campagna**, seleziona l'ambientazione e crea il personaggio. Dopo
 
 Se avvii VerbaFabula una seconda volta, il gioco riporta in primo piano la finestra già aperta.
 
+## Modificare i prompt di sistema
+
+I prompt sono file Markdown in UTF-8 condivisi da tutte le ambientazioni. Quando avvii il gioco dai sorgenti, modifica la cartella [prompts](prompts/) alla radice del progetto. Nel pacchetto Windows usa la cartella `prompts` accanto a `VerbaFabula.exe`.
+
+| File | Contenuto |
+| --- | --- |
+| [comuni.md](prompts/comuni.md) | Istruzioni che precedono quelle di ogni ruolo, fonti e stato del turno. |
+| [game-master.md](prompts/game-master.md) | Narrazione, tempo, meteo, wiki, apertura e compilazione della risposta JSON. |
+| [autore.md](prompts/autore.md) | Preparazione delle trame private e formato della risposta. |
+| [consulente.md](prompts/consulente.md) | Ragionamento a tempo fermo e uso delle informazioni pubbliche. |
+
+Il gioco rilegge il file comune e quello del ruolo a ogni richiesta, anche quando riprende la conversazione del GM. Puoi quindi modificare i testi senza ricompilare o riavviare. Se un file manca o è vuoto, il gioco ne indica il percorso e puoi riprovare dopo averlo corretto. Gli schemi JSON e i controlli sui dati restano nel motore.
+
+Per mantenere le modifiche nelle prossime build modifica i file alla radice del progetto. La generazione di una nuova release ricopia questi file nella cartella del pacchetto.
+
 ## Note personali
 
 Apri **Note** accanto a **Consulente**. Puoi usare grassetto, corsivo, sottolineato ed elenchi puntati o numerati, anche mentre aspetti una risposta. Il gioco salva le modifiche dopo 3 secondi di inattività, quando esci dall’editor o cambi scheda, quando torni al menu e alla chiusura.
@@ -36,7 +51,11 @@ Se il salvataggio fallisce, l’editor segnala l’errore e riprova dopo 10 seco
 
 ## Dove sono i dati
 
-Ogni cartella di campagna contiene `storico.json`. Puoi aprirlo con un editor di testo per rileggere l’avventura offline. Per ogni turno trovi gli scambi nell’ordine in cui sono avvenuti, con il messaggio del giocatore e la risposta del GM o del Consulente. La scena iniziale può contenere solo il messaggio del GM. I chiarimenti e i consigli restano nel turno in corso. Il gioco aggiorna il file in locale durante il salvataggio, senza chiamate aggiuntive al modello. Quando riapri la campagna, entrambe le chat vengono ricostruite dallo storico. Usa **Cerca nella chat** nel pannello che vuoi consultare.
+Ogni cartella di campagna contiene `storico.json`. Puoi aprirlo con un editor di testo per rileggere l’avventura offline. Per ogni turno trovi gli scambi nell’ordine in cui sono avvenuti, con il messaggio del giocatore e la risposta del GM o del Consulente. La scena iniziale può contenere solo il messaggio del GM. I chiarimenti e i consigli restano nel turno in corso.
+
+L’intestazione sopra la chat mostra il luogo, la data, l’ora e il meteo esterno locale, anche quando il personaggio è al chiuso. Ogni turno risolto conserva questi dati in `turni[].scene`. I campi `locationId` e `locationName` identificano la zona e il punto preciso. La data e l’ora sono in `day`, `month`, `year` e `time` (formato `HH:mm`). Il meteo è diviso fra temperatura in gradi Celsius (`temperatureC`) e descrizione (`weather`).
+
+Il turno zero e i turni più vecchi possono essere privi di `scene`. In quel caso il gioco mostra il luogo e il tempo già salvati finché il GM non risolve una nuova scena. Il gioco aggiorna lo storico in locale durante il salvataggio, senza chiamate aggiuntive al modello. Quando riapri la campagna, entrambe le chat vengono ricostruite dallo storico. Usa **Cerca nella chat** nel pannello che vuoi consultare.
 
 Il GM riprende la conversazione associata alla campagna anche dopo aver chiuso il gioco. A ogni ripresa riceve la nuova azione e lo stato aggiornato. Se trasferisci la partita su un PC dove manca la conversazione, il GM ne apre una nuova con gli ultimi 16 messaggi di gioco e può ritrovare episodi precedenti consultando la wiki e lo storico delle scene.
 
@@ -68,6 +87,8 @@ Per esempio, crea `ambientazioni/cyberpunk/` e aggiungi un manifesto `ambientazi
 ```
 
 Crea i documenti elencati usando percorsi relativi al pacchetto. In `partenza.md` descrivi il protagonista pronto, le risorse e la situazione iniziale. Per `startLocation` usa lettere minuscole ASCII e numeri, con eventuali trattini fra parole. Il nome della cartella identifica l'ambientazione nei salvataggi. Il gioco crea la stessa ossatura della wiki per ogni ambientazione e il GM la popola a partire dalla scena iniziale.
+
+Puoi aggiungere al manifesto i campi facoltativi `calendar` e `startYear`. Con `"calendar": "gregorian"` il gioco verifica i nomi italiani dei mesi, le durate, gli anni bisestili e la progressione del tempo. Per calendari diversi descrivi mesi e regole nei documenti pubblici. Con `"startYear": 6541` la prima scena deve svolgersi nel 6541. Nelle Terre delle Sette Maree il GM sceglie il giorno, il mese e l’orario del primo rintocco del mattino a Veyra.
 
 Il Consulente riceve i documenti pubblici e le informazioni apprese dal protagonista. Il GM e l'autore delle missioni ricevono anche i retroscena. Nelle prime scene l'autore prepara un arco generale e alcune opportunità locali. In seguito interviene quando occorre preparare un nuovo luogo importante o sostituire un arco concluso. Scheda, diario e conversazioni sono visibili dall'interfaccia, mentre i file delle trame contengono spoiler.
 

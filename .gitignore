@@ -10,6 +10,12 @@
 !/src/
 !/tests/
 !/ambientazioni/
+!/prompts/
+/prompts/*
+!/prompts/comuni.md
+!/prompts/game-master.md
+!/prompts/autore.md
+!/prompts/consulente.md
 
 /ambientazioni/*
 !/ambientazioni/fantasy/

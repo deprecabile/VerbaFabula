@@ -13,6 +13,13 @@ internal static class StoreChecks
         var saves = Path.Combine(root, "saves");
         var store = new CampaignStore(packs, saves);
         var fantasy = store.ListSettings().Single();
+        var manifest = Path.Combine(example, "ambientazione.json");
+        var original = File.ReadAllText(manifest);
+        var invalid = System.Text.Json.Nodes.JsonNode.Parse(original)!;
+        invalid["startYear"] = 10000;
+        File.WriteAllText(manifest, invalid.ToJsonString());
+        Check(store.ListSettings().Count == 0, "anno iniziale gregoriano fuori intervallo escluso dal catalogo");
+        File.WriteAllText(manifest, original);
         var cyber = Path.Combine(packs, "cyberpunk");
         Directory.CreateDirectory(cyber);
         File.WriteAllText(Path.Combine(cyber, "ambientazione.json"), """

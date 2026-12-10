@@ -210,7 +210,9 @@ public partial class MainWindow : Window
         Title = $"{next.Info.SettingTitle} • Campagna {next.Info.Number} | VerbaFabula";
         CampaignHeader.Text = $"{next.Info.CharacterName}  ·  {next.Info.SettingTitle}";
         TurnHeader.Text = $"Campagna {next.Info.Number}  ·  Turno {next.Turn}";
-        SceneHeader.Text = string.Join("  ·  ", new[] { next.LocationName, next.WorldTime }.Where(value => !string.IsNullOrWhiteSpace(value)));
+        SceneHeader.Text = next.Scene is { } scene
+            ? $"{scene.LocationName} · {scene.Day} {scene.Month} {scene.Year}, {scene.Time} · {scene.TemperatureC}°C {scene.Weather}"
+            : string.Join("  ·  ", new[] { next.LocationName, next.WorldTime }.Where(value => !string.IsNullOrWhiteSpace(value)));
         if (changing)
         {
             GameMaster.ClearSearch();

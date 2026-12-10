@@ -1,6 +1,6 @@
-# Primo giorno delle Acque Basse
+# Al guado di Veyra
 
-La campagna comincia a Veyra al primo rintocco del mattino. Sul pilastro della Darsena Bianca una linea di limo fresco passa un palmo sopra il segno d'alta marea. Il mercato apre lo stesso. I barcaioli discutono su quale riva attraccare. Offri una scena concreta e spazio per scegliere fra persone e luoghi.
+La campagna comincia a Veyra al primo rintocco del mattino, nell'anno 6541. Il Game Master sceglie giorno, mese e orario mattutino della scena iniziale. Sul pilastro della Darsena Bianca una linea di limo fresco passa un palmo sopra il segno d'alta marea. Il mercato apre lo stesso. I barcaioli discutono su quale riva attraccare. Offri una scena concreta e spazio per scegliere fra persone e luoghi.
 
 ## Personaggio pronto
 

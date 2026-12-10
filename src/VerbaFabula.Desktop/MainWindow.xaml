@@ -148,7 +148,7 @@
                 <TextBlock x:Name="TurnHeader" DockPanel.Dock="Right" Style="{StaticResource Hint}" VerticalAlignment="Center"/>
                 <StackPanel>
                     <TextBlock x:Name="CampaignHeader" Style="{StaticResource Heading}" FontSize="26"/>
-                    <TextBlock x:Name="SceneHeader" Style="{StaticResource Hint}"/>
+                    <TextBlock x:Name="SceneHeader" Style="{StaticResource Hint}" TextWrapping="Wrap"/>
                 </StackPanel>
             </DockPanel>
             <Grid x:Name="PlayArea" Grid.Row="1">
