@@ -1,61 +1,28 @@
-# Publishable source is opt-in. Saves, extra settings and personal world packs stay local.
-/*
-!/.gitignore
-!/README.md
-!/LICENSE
-!/VerbaFabula.slnx
-!/Directory.Build.props
-!/build_release.ps1
-!/codex.settings.json
-!/gioco.settings.json
-!/src/
-!/tests/
-!/ambientazioni/
-!/prompts/
-/prompts/*
-!/prompts/comuni.md
-!/prompts/game-master.md
-!/prompts/creazione-personaggio.md
-!/prompts/autore.md
-!/prompts/consulente.md
-!/prompts/curatore.md
-!/prompts/wiki.md
+# Build .NET e risultati dei test
+[Bb]in/
+[Oo]bj/
+TestResults/
 
-/ambientazioni/*
-!/ambientazioni/fantasy/
-/ambientazioni/fantasy/*
-!/ambientazioni/fantasy/ambientazione.json
-!/ambientazioni/fantasy/personaggio.md
-!/ambientazioni/fantasy/wiki/
-/ambientazioni/fantasy/wiki/**/*
-!/ambientazioni/fantasy/wiki/**/
-!/ambientazioni/fantasy/wiki/**/*.md
+# Distribuzione
+/release/
+/.verbafabula-release-*/
 
-src/**/*
-tests/**/*
-!src/**/
-!tests/**/
-!src/**/*.cs
-!tests/**/*.cs
-!src/**/*.csproj
-!tests/**/*.csproj
-!src/**/*.xaml
-
-# These patterns also apply inside an otherwise public source folder.
-*.[Ll]ocal.*
-*.user
-*.suo
+# IDE e configurazioni personali
 .vs/
 .idea/
 .vscode/
-[Bb]in/
-[Oo]bj/
-release/
-TestResults/
+*.user
+*.suo
+*.[Ll]ocal.*
+
+# Strumenti e agenti locali
 .codex/
 .claude/
+.agents/
 .aws/
 .ssh/
+
+# Credenziali e segreti
 .env
 .env.*
 *.key
@@ -65,4 +32,12 @@ TestResults/
 auth.json
 secrets.json
 credentials.json
+
+# Salvataggi e preferenze personali
 campagna_*/
+/agenti.json
+
+# Ambientazioni personali
+# Ogni ambientazione ufficiale va abilitata esplicitamente.
+/ambientazioni/*
+!/ambientazioni/fantasy/
