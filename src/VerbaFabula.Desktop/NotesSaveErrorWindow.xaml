@@ -1,0 +1,19 @@
+<Window x:Class="VerbaFabula.Desktop.NotesSaveErrorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Note personali" Icon="{StaticResource BookIcon}" Width="560" SizeToContent="Height"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" ResizeMode="NoResize"
+        Background="{StaticResource Surface}" Foreground="{StaticResource Ink}"
+        FontFamily="{StaticResource Sans}" FontSize="15">
+    <StackPanel Margin="24">
+        <TextBlock Text="Impossibile salvare le note" Style="{StaticResource Heading}" FontSize="25"/>
+        <TextBlock x:Name="Details" Style="{StaticResource Hint}" Margin="0,10"/>
+        <TextBlock Text="Puoi riprovare oppure tornare alla campagna per copiare le note prima di uscire."/>
+        <WrapPanel HorizontalAlignment="Right" Margin="0,20,0,0">
+            <Button Content="_Scarta modifiche ed esci" Click="DiscardClick" Margin="0,0,10,0"
+                    Background="#522F32" BorderBrush="#A65E5D" Foreground="#FFD1CB"/>
+            <Button Content="_Torna alle note" IsCancel="True" Margin="0,0,10,0"/>
+            <Button Content="_Riprova" IsDefault="True" Click="RetryClick" Style="{StaticResource Primary}"/>
+        </WrapPanel>
+    </StackPanel>
+</Window>

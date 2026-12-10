@@ -62,11 +62,12 @@ try
     else
     {
         await StoreChecks.RunAsync(scratch.FullName, settings);
+        await NotesAutosaveChecks.RunAsync();
         await EngineChecks.RunAsync(scratch.FullName, settings);
         await LongCampaignChecks.RunAsync(scratch.FullName, settings);
         await ProviderChecks.RunAsync(scratch.FullName);
         await SwitchingChecks.RunAsync(scratch.FullName, repo.FullName);
-        Console.WriteLine("OK cataloghi, salvataggi, gioco, segreti e processo CLI.");
+        Console.WriteLine("OK cataloghi, salvataggi, note personali, gioco, segreti e processo CLI.");
     }
 }
 finally { scratch.Delete(recursive: true); }

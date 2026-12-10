@@ -11,8 +11,13 @@ internal static class EngineChecks
         var runner = new ScriptedRunner();
         var engine = new GameEngine(store, runner);
         var ct = CancellationToken.None;
-        var start = await engine.CreateAsync(setting, "Mira, cartografa", ct);
-        string path = start.Info.Path;
+        var seededCampaign = store.Create(setting, "Mira, cartografa");
+        string path = seededCampaign.Path;
+        const string privateNoteSentinel = "NOTE_PRIVATE_SENTINEL_7F3A";
+        var privateNotes = System.Text.Encoding.UTF8.GetBytes("{\\rtf1\\ansi " + privateNoteSentinel + "}");
+        await store.SaveNotesAsync(path, privateNotes);
+        runner.PrivateNoteSentinel = privateNoteSentinel;
+        var start = await engine.PrepareAsync(path, ct);
         Check(start.Turn == 1 && start.Info.CharacterName == "Mira" && !start.NeedsPreparation, "apertura");
         var firstSession = store.Read(path).GameMasterSession;
         Check(firstSession != null && runner.LastConversation?.Previous == null, "sessione creata con la prima scena");
@@ -22,6 +27,9 @@ internal static class EngineChecks
         Check(!start.Journal.Contains("SEGRETO", StringComparison.Ordinal), "diario pubblico");
         const string question = "Cos’è successo?\nLo chiedo al molo.";
         var advice = await engine.AdviseAsync(path, question, ct);
+        Check(runner.CheckedNoteRoles.SetEquals(Enum.GetValues<AgentRole>()), "note private verificate per tutti i ruoli");
+        Check((await store.LoadNotesAsync(path))!.SequenceEqual(privateNotes),
+            "appunti conservati dopo un consiglio");
         Check(runner.AdvisorLore == store.ReadLore(store.Read(path), false), "il Consulente legge solo documenti pubblici");
         Check(advice.Turn == start.Turn && advice.AdvisorChat.Count == 2 && advice.WorldTime == start.WorldTime, "consiglio a tempo fermo");
         engine = new GameEngine(new CampaignStore(settingsRoot, Path.Combine(root, "engine-saves")), runner);
@@ -48,6 +56,8 @@ internal static class EngineChecks
                 "annullamento dopo una modifica wiki");
         }
         var clue = await engine.ActAsync(path, "parlo", ct);
+        Check((await store.LoadNotesAsync(path))!.SequenceEqual(privateNotes),
+            "appunti conservati dopo un turno");
         Check(clue.Journal.Contains("traghettatore") && store.Read(path).FollowedPlots.Count == 1 && runner.AuthorCalls == 1, "scoperta");
         Check(store.Read(path).Wiki[page] == "parlo", "il nuovo tentativo pubblica una volta la scena e la wiki");
         var historyPath = Path.Combine(path, "storico.json");
@@ -105,6 +115,7 @@ internal static class EngineChecks
         await engine.AdviseAsync(path, "Quali indizi ho raccolto?", ct);
         Check(runner.AdvisorContextLines == 2 && runner.AdvisorSourceTurns == 1, "il Consulente ritrova il primo scambio");
         store.ClearAdvisorChat(path, ct);
+        Check((await store.LoadNotesAsync(path))!.SequenceEqual(privateNotes), "note conservate dopo la pulizia della chat");
         var cleared = store.LoadView(path);
         Check(cleared.AdvisorChat.Count == 0 && cleared.GameChat.SequenceEqual(closed.GameChat)
             && cleared.Turn == closed.Turn && cleared.Journal == closed.Journal
@@ -186,6 +197,8 @@ internal static class EngineChecks
         public string? AdvisorLore { get; private set; }
         public int AdvisorContextLines { get; private set; }
         public int AdvisorSourceTurns { get; private set; }
+        public string? PrivateNoteSentinel { get; set; }
+        public HashSet<AgentRole> CheckedNoteRoles { get; } = [];
         public AgentConversation? LastConversation { get; private set; }
         public AgentSession? Unavailable { get; init; }
         public bool ClarifyOpeningOnce { get; set; }
@@ -198,6 +211,17 @@ internal static class EngineChecks
         {
             var context = JsonNode.Parse(request.Context)!.AsObject();
             var work = request.WorkspacePath ?? throw new Exception("Vista della campagna mancante.");
+            if (PrivateNoteSentinel is { } sentinel)
+            {
+                Check(!JsonSerializer.Serialize(request).Contains(sentinel, StringComparison.Ordinal),
+                    "note escluse dall'intera richiesta al modello");
+                if (CheckedNoteRoles.Add(request.Role))
+                {
+                    foreach (var file in Directory.EnumerateFiles(work, "*", SearchOption.AllDirectories))
+                        Check(!Path.GetFileName(file).Equals("note.rtf", StringComparison.OrdinalIgnoreCase) &&
+                            !File.ReadAllText(file).Contains(sentinel, StringComparison.Ordinal), "note assenti dai file del ruolo");
+                }
+            }
             var privateWiki = Path.Combine(work, "wiki", "privata");
             Check(Directory.Exists(privateWiki) == (request.Role != AgentRole.Advisor), "wiki filtrata per ruolo");
             Check(File.Exists(Path.Combine(work, "fonti", "trame.json")) == (request.Role != AgentRole.Advisor),

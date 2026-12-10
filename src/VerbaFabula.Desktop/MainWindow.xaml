@@ -159,7 +159,14 @@
                 <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="Transparent"
                               ResizeBehavior="PreviousAndNext" ResizeDirection="Columns" ToolTip="Regola la larghezza dei pannelli"/>
                 <Border Grid.Column="2" Background="{StaticResource Surface}" BorderBrush="{StaticResource Rule}" BorderThickness="1" CornerRadius="5" Padding="1">
-                    <local:ChatPanel x:Name="Advisor" Tag="{StaticResource Cool}"/>
+                    <TabControl x:Name="SideTabs" BorderThickness="0">
+                        <TabItem Header="Consulente" Padding="14,7">
+                            <local:ChatPanel x:Name="Advisor" Tag="{StaticResource Cool}"/>
+                        </TabItem>
+                        <TabItem x:Name="NotesTab" Header="Note" Padding="14,7">
+                            <local:NotesPanel x:Name="Notes"/>
+                        </TabItem>
+                    </TabControl>
                 </Border>
             </Grid>
             <Border x:Name="JournalArea" Grid.Row="1" Background="{StaticResource Surface}" BorderBrush="{StaticResource Rule}" BorderThickness="1" CornerRadius="5"
@@ -209,7 +216,7 @@
                             </StackPanel>
                         </ScrollViewer>
                     </Border>
-                    <TextBlock Grid.Row="2" Text="Perderai tutti i progressi, il diario e lo storico della campagna. Non potrai annullare l’operazione."/>
+                    <TextBlock Grid.Row="2" Text="Perderai tutti i progressi, le note personali, il diario e lo storico della campagna. Non potrai annullare l’operazione."/>
                     <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,22,0,0">
                         <Button x:Name="CancelDeleteButton" Content="Annulla" IsDefault="True" Click="CancelDeleteClick" Margin="0,0,10,0"/>
                         <Button x:Name="ConfirmDeleteButton" Content="Elimina definitivamente" Click="ConfirmDeleteClick"

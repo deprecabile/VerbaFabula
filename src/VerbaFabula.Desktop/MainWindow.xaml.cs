@@ -39,6 +39,13 @@ public partial class MainWindow : Window
         Advisor.Submitted += async (_, _) => await SendAsync(Advisor);
         Advisor.ClearChatButton.Visibility = Visibility.Visible;
         Advisor.ClearChatButton.Click += ClearAdvisorClick;
+        Notes.Changed += (_, _) => notesAutosave?.MarkChanged();
+        Notes.EditorLostFocus += SavePendingNotes;
+        Notes.IsVisibleChanged += (_, e) =>
+        {
+            if (e.NewValue is false) SavePendingNotes(Notes, EventArgs.Empty);
+        };
+        Deactivated += SavePendingNotes;
         initialized = true;
     }
 
@@ -59,12 +66,13 @@ public partial class MainWindow : Window
     private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
 
     private void WindowLoaded(object sender, RoutedEventArgs e) => OpenMenu();
-    private void MenuNavClick(object sender, RoutedEventArgs e) => OpenMenu();
+    private async void MenuNavClick(object sender, RoutedEventArgs e) => await LeaveCampaignAsync();
 
     private void OpenMenu()
     {
         ReleaseSession();
         campaign = null;
+        Notes.LoadDocument(null);
         GameMaster.ClearDraft();
         Advisor.ClearDraft();
         Title = "VerbaFabula";
@@ -76,6 +84,8 @@ public partial class MainWindow : Window
 
     private void ReleaseSession()
     {
+        notesAutosave?.Dispose();
+        notesAutosave = null;
         campaignSession?.Dispose();
         campaignSession = null;
     }
@@ -244,7 +254,7 @@ public partial class MainWindow : Window
         if (campaign.AdvisorChat.Count == 0)
         {
             Advisor.ClearSearch();
-            if (!closeWhenFinished && PlayArea.IsVisible) Advisor.FocusDraft();
+            if (CanFocusChat(Advisor)) Advisor.FocusDraft();
         }
     }
 
@@ -262,13 +272,13 @@ public partial class MainWindow : Window
             var chat = gm ? campaign.GameChat : campaign.AdvisorChat;
             if (chat.Skip(previousLength).Any(line => line.Speaker == "Giocatore" && line.Text == message))
                 panel.ClearDraft();
-            if (!closeWhenFinished && PlayArea.IsVisible) panel.FocusDraft();
+            if (CanFocusChat(panel)) panel.FocusDraft();
         }
     }
 
     private async Task RunGameRequestAsync(string activity, Func<CancellationToken, Task<CampaignView>> run)
     {
-        if (activeRequest is not null || deleting || IsDeleteDialogOpen) return;
+        if (activeRequest is not null || leavingCampaign || deleting || IsDeleteDialogOpen) return;
         using var request = new CancellationTokenSource();
         activeRequest = request;
         UpdateControls();
@@ -277,6 +287,11 @@ public partial class MainWindow : Window
         {
             // Store operations are synchronous. Disk and CLI activity both stay off the UI thread.
             var result = await Task.Run(() => run(request.Token));
+            if (campaign is null)
+            {
+                await OpenNotesAsync(result.Info.Path, request.Token);
+                request.Token.ThrowIfCancellationRequested();
+            }
             ShowCampaign(result);
             SetStatus(result.Notice ?? (result.NeedsPreparation ? "La preparazione della campagna è in sospeso." : null));
         }
@@ -313,7 +328,7 @@ public partial class MainWindow : Window
     private void UpdateControls()
     {
         if (!initialized) return;
-        var idle = activeRequest is null && !deleting && !IsDeleteDialogOpen;
+        var idle = activeRequest is null && !leavingCampaign && !deleting && !IsDeleteDialogOpen;
         MenuArea.IsEnabled = MenuNav.IsEnabled = AgentSettingsButton.IsEnabled = idle;
         CreateButton.IsEnabled = SettingsList.SelectedItem is SettingInfo
             && (Custom.IsChecked != true || !string.IsNullOrWhiteSpace(CharacterBox.Text));
@@ -335,7 +350,7 @@ public partial class MainWindow : Window
         SetStatus("Annullamento in corso…");
     }
 
-    private void WindowClosing(object? sender, CancelEventArgs e)
+    private async void WindowClosing(object? sender, CancelEventArgs e)
     {
         if (IsDeleteDialogOpen)
         {
@@ -343,13 +358,20 @@ public partial class MainWindow : Window
             CancelDelete();
             return;
         }
-        if (deleting)
+        if (deleting || leavingCampaign)
         {
             e.Cancel = true;
             closeWhenFinished = true;
             return;
         }
-        if (activeRequest is null) return;
+        if (activeRequest is null)
+        {
+            if (notesAutosave?.HasPendingChanges != true) return;
+            e.Cancel = true;
+            closeWhenFinished = true;
+            await LeaveCampaignAsync();
+            return;
+        }
         e.Cancel = true;
         closeWhenFinished = true;
         activeRequest.Cancel();

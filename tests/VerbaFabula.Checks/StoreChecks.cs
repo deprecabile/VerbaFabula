@@ -78,6 +78,38 @@ internal static class StoreChecks
         }
         Check(load.Save(updated).Revision == updated.Revision + 1, "ripresa dopo commit interrotto");
 
+        var savedData = load.Read(personal.Path);
+        var originalNotes = "{\\rtf1\\ansi Appunti iniziali}"u8.ToArray();
+        var replacementNotes = "{\\rtf1\\ansi\\b Appunti aggiornati}"u8.ToArray();
+        Check(await load.LoadNotesAsync(personal.Path) is null, "appunti assenti alla creazione");
+        await load.SaveNotesAsync(personal.Path, originalNotes);
+        await load.SaveNotesAsync(personal.Path, replacementNotes);
+        Check((await load.LoadNotesAsync(personal.Path))!.SequenceEqual(replacementNotes) &&
+            !Directory.EnumerateFiles(personal.Path, ".note-*", SearchOption.TopDirectoryOnly).Any(), "RTF riaperto byte per byte senza temporanei");
+        if (OperatingSystem.IsWindows())
+        {
+            using (File.Open(Path.Combine(personal.Path, "note.rtf"), FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                try { await load.SaveNotesAsync(personal.Path, originalNotes); throw new Exception("Sostituzione degli appunti bloccati riuscita."); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+            Check((await load.LoadNotesAsync(personal.Path))!.SequenceEqual(replacementNotes) &&
+                !Directory.EnumerateFiles(personal.Path, ".note-*", SearchOption.TopDirectoryOnly).Any(),
+                "errore di sostituzione conserva il file e pulisce i temporanei");
+        }
+        var afterNotes = load.Read(personal.Path);
+        Check(afterNotes.Revision == savedData.Revision && afterNotes.UpdatedAt == savedData.UpdatedAt &&
+            afterNotes.Turn == savedData.Turn, "appunti fuori dalle revisioni e dai turni");
+        var noteCampaign = campaigns[0];
+        var isolatedNotes = "{\\rtf1\\ansi Seconda campagna}"u8.ToArray();
+        await load.SaveNotesAsync(noteCampaign.Path, isolatedNotes);
+        Check((await load.LoadNotesAsync(personal.Path))!.SequenceEqual(replacementNotes) &&
+            (await load.LoadNotesAsync(noteCampaign.Path))!.SequenceEqual(isolatedNotes), "appunti isolati per campagna");
+        var empty = "{\\rtf1\\ansi\\par}"u8.ToArray();
+        await load.SaveNotesAsync(personal.Path, empty);
+        Check((await new CampaignStore(packs, saves).LoadNotesAsync(personal.Path))!.SequenceEqual(empty),
+            "documento svuotato dopo la riapertura");
+
         var next = load.Create(fantasy, null);
         Check(next.Path == Path.Combine(saves, fantasy.Id, "campagna_3") && load.ListCampaigns().Count == 4,
             "numerazione dopo la riapertura del catalogo");
@@ -102,16 +134,17 @@ internal static class StoreChecks
         catch (InvalidDataException) { }
         Check(!Directory.Exists(nextWiki) && File.Exists(Path.Combine(nextFolder, "stato.json")),
             "partita senza wiki conservata senza migrazione");
-        CheckDeletion(Path.Combine(root, "eliminazione"), packs, fantasy);
+        await CheckDeletionAsync(Path.Combine(root, "eliminazione"), packs, fantasy);
     }
 
-    private static void CheckDeletion(string root, string packs, SettingInfo setting)
+    private static async Task CheckDeletionAsync(string root, string packs, SettingInfo setting)
     {
         var saves = Path.Combine(root, "partite");
         var store = new CampaignStore(packs, saves);
         var other = new CampaignStore(packs, saves);
         var first = store.Create(setting, null);
         var second = store.Create(setting, null, out var session);
+        await store.SaveNotesAsync(second.Path, "{\\rtf1\\ansi Vecchia partita}"u8.ToArray());
         var selected = other.ListCampaigns().Single(c => c.Path == second.Path);
         using (session)
         {
@@ -144,6 +177,7 @@ internal static class StoreChecks
         RefuseDelete<IOException>(latest, "campagna già eliminata");
         var replacement = store.Create(setting, null);
         Check(replacement.Path == second.Path, "riuso dell’ultimo numero eliminato");
+        Check(await store.LoadNotesAsync(replacement.Path) is null, "riuso senza appunti della partita eliminata");
         RefuseDelete<InvalidOperationException>(selected, "conferma relativa alla precedente campagna con lo stesso numero");
         try { store.Save(second); throw new Exception("Scrittura della vecchia campagna nello slot riutilizzato."); }
         catch (InvalidOperationException) { }

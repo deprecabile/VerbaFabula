@@ -7,6 +7,8 @@ namespace VerbaFabula.Desktop;
 
 public partial class App : Application
 {
+    private SingleInstance? singleInstance;
+
     protected override void OnStartup(StartupEventArgs e)
     {
         if (CampaignFileServer.TryRun(e.Args))
@@ -16,6 +18,11 @@ public partial class App : Application
         }
         if (e.Args is not (["--verify-install"] or ["--stage-settings", _]))
         {
+            if (!SingleInstance.TryStart(ActivateMainWindow, out singleInstance))
+            {
+                Shutdown(0);
+                return;
+            }
             base.OnStartup(e);
             CreateMainWindow().Show();
             return;
@@ -50,6 +57,22 @@ public partial class App : Application
             Console.Error.WriteLine(ex.Message);
             Shutdown(1);
         }
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        singleInstance?.Dispose();
+        singleInstance = null;
+        base.OnExit(e);
+    }
+
+    private void ActivateMainWindow()
+    {
+        if (MainWindow is not { } window) return;
+        if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+        if (!window.IsVisible) window.Show();
+        var target = window.OwnedWindows.OfType<Window>().LastOrDefault(w => w.IsVisible) ?? window;
+        target.Activate();
     }
 
     private static MainWindow CreateMainWindow()

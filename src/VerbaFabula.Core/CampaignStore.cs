@@ -12,6 +12,7 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
     private readonly string saves = Path.GetFullPath(savesRoot);
     private const string Pointer = "campagna.json";
     private const string HistoryFile = "storico.json";
+    private const string NotesFile = "note.rtf";
     private static readonly JsonSerializerOptions HistoryJson = new(SettingPackage.Json)
     {
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
@@ -198,6 +199,71 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
     }
 
     public CampaignView LoadView(string path) => View(Read(path));
+
+    public Task<byte[]?> LoadNotesAsync(string path, CancellationToken ct = default) =>
+        Task.Run<byte[]?>(async () =>
+        {
+            var campaignPath = Path.GetFullPath(path);
+            Identify(campaignPath);
+            using var session = SessionLock(campaignPath);
+            var file = Path.Combine(campaignPath, NotesFile);
+            try
+            {
+                RejectNotesLink(file);
+                await using var stream = new FileStream(file, FileMode.Open, FileAccess.Read,
+                    FileShare.Read | FileShare.Delete, bufferSize: 4096, useAsync: true);
+                using var content = new MemoryStream();
+                await stream.CopyToAsync(content, ct);
+                return content.ToArray();
+            }
+            catch (FileNotFoundException) { return null; }
+        }, ct);
+
+    public Task SaveNotesAsync(string path, byte[] content, CancellationToken ct = default) =>
+        Task.Run(async () =>
+        {
+            ArgumentNullException.ThrowIfNull(content);
+            var campaignPath = Path.GetFullPath(path);
+            Identify(campaignPath);
+            using var session = SessionLock(campaignPath);
+            var file = Path.Combine(campaignPath, NotesFile);
+            RejectNotesLink(file);
+            var next = Path.Combine(campaignPath, ".note-" + Guid.NewGuid().ToString("N"));
+            var created = false;
+            try
+            {
+                await using (var stream = new FileStream(next, FileMode.CreateNew, FileAccess.Write,
+                    FileShare.None, bufferSize: 4096, useAsync: true))
+                {
+                    created = true;
+                    await stream.WriteAsync(content, ct);
+                    stream.Flush(flushToDisk: true);
+                }
+                RejectNotesLink(file);
+                ct.ThrowIfCancellationRequested();
+                File.Move(next, file, overwrite: true);
+            }
+            catch
+            {
+                if (created)
+                {
+                    try { File.Delete(next); }
+                    catch (IOException) { }
+                    catch (UnauthorizedAccessException) { }
+                }
+                throw;
+            }
+        }, ct);
+
+    private static void RejectNotesLink(string path)
+    {
+        try
+        {
+            if (File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint))
+                throw new InvalidDataException($"Collegamento non ammesso: {path}");
+        }
+        catch (FileNotFoundException) { }
+    }
 
     public CampaignView ClearAdvisorChat(string path, CancellationToken ct)
     {

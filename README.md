@@ -24,6 +24,16 @@ Lo script genera `release\VerbaFabula.exe` e `release\VerbaFabula-win-x64.zip`, 
 
 Scegli **Nuova campagna**, seleziona l'ambientazione e crea il personaggio. Dopo la preparazione, la finestra del Game Master mostra la scena iniziale. Il diario raccoglie la scheda e le scoperte. Puoi chiudere dopo qualsiasi turno e ritrovare la partita con **Carica campagna**. Se una chiamata fallisce dopo un viaggio, **Riprendi preparazione** completa le missioni del nuovo luogo senza ripetere l'azione.
 
+Se avvii VerbaFabula una seconda volta, il gioco riporta in primo piano la finestra già aperta.
+
+## Note personali
+
+Apri **Note** accanto a **Consulente**. Puoi usare grassetto, corsivo, sottolineato ed elenchi puntati o numerati, anche mentre aspetti una risposta. Il gioco salva le modifiche dopo 3 secondi di inattività, quando esci dall’editor o cambi scheda, quando torni al menu e alla chiusura.
+
+Le note sono locali e non cifrate. Alla prima modifica il gioco crea `note.rtf` nella cartella della campagna, accanto a `storico.json`. Puoi leggerlo con un editor RTF. Il backup dell’intera cartella include anche le note. Le note restano separate dai turni e dalle chat e il gioco le esclude dai messaggi e dai file accessibili a Game Master, Consulente e Autore.
+
+Se il salvataggio fallisce, l’editor segnala l’errore e riprova dopo 10 secondi. All’uscita puoi riprovare, tornare alle note per copiarle o confermare di voler scartare le modifiche. Se il file è illeggibile, puoi continuare a giocare. L’editor resta disabilitato per proteggere l’originale.
+
 ## Dove sono i dati
 
 Ogni cartella di campagna contiene `storico.json`. Puoi aprirlo con un editor di testo per rileggere l’avventura offline. Per ogni turno trovi gli scambi nell’ordine in cui sono avvenuti, con il messaggio del giocatore e la risposta del GM o del Consulente. La scena iniziale può contenere solo il messaggio del GM. I chiarimenti e i consigli restano nel turno in corso. Il gioco aggiorna il file in locale durante il salvataggio, senza chiamate aggiuntive al modello. Quando riapri la campagna, entrambe le chat vengono ricostruite dallo storico. Usa **Cerca nella chat** nel pannello che vuoi consultare.
