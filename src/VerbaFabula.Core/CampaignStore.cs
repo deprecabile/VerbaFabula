@@ -6,12 +6,10 @@ using System.Text.RegularExpressions;
 
 namespace VerbaFabula.Core;
 
-public sealed class CampaignStore(string settingsRoot, string savesRoot, string? previousSavesRoot = null)
+public sealed class CampaignStore(string settingsRoot, string savesRoot)
 {
     private readonly string settings = Path.GetFullPath(settingsRoot);
-    private readonly string[] catalogs = previousSavesRoot is null
-        ? [Path.GetFullPath(savesRoot)]
-        : [Path.GetFullPath(savesRoot), Path.GetFullPath(previousSavesRoot)];
+    private readonly string saves = Path.GetFullPath(savesRoot);
     private const string Pointer = "campagna.json";
     private const string HistoryFile = "storico.json";
     private static readonly JsonSerializerOptions HistoryJson = new(SettingPackage.Json)
@@ -26,25 +24,36 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot, string?
 
     public IReadOnlyList<CampaignInfo> ListCampaigns()
     {
-        return catalogs.SelectMany(root => Scan(root, ListSettingCampaigns)).SelectMany(entries => entries)
+        return Scan(saves, path => Scan(path, ReadInfo)).SelectMany(entries => entries)
             .OrderBy(x => x.SettingTitle).ThenByDescending(x => x.UpdatedAt).ToList();
     }
 
-    private List<CampaignInfo> ListSettingCampaigns(string path) =>
-        Scan(path, folder =>
-        {
-            var (id, number) = Identify(folder);
-            var head = ReadJson<Head>(Path.Combine(folder, Pointer));
-            return new CampaignInfo(folder, id, head.SettingTitle, number, head.CharacterName, head.UpdatedAt);
-        });
+    private CampaignInfo ReadInfo(string folder)
+    {
+        var (id, number) = Identify(folder);
+        var pointer = Path.Combine(folder, Pointer);
+        SettingPackage.RejectLink(pointer);
+        var head = ReadJson<Head>(pointer);
+        if (head.Revision <= 0 || head.Folder != RevisionFolder(head.Revision) || head.UpdatedAt == default)
+            throw new InvalidDataException("Riferimento al turno non valido.");
+        return new CampaignInfo(folder, id, head.SettingTitle, number, head.CharacterName, head.UpdatedAt);
+    }
 
     public CampaignData Create(SettingInfo setting, string? character)
+    {
+        var data = Create(setting, character, out var session);
+        session.Dispose();
+        return data;
+    }
+
+    public CampaignData Create(SettingInfo setting, string? character, out IDisposable session)
     {
         var source = Path.GetFullPath(setting.Path);
         if (!SamePath(Path.GetDirectoryName(source), settings) || Path.GetFileName(source) != setting.Id)
             throw new InvalidDataException("Ambientazione esterna al catalogo.");
         var pack = SettingPackage.Open(source);
-        var parent = Path.Combine(catalogs[0], setting.Id);
+        var parent = Path.Combine(saves, setting.Id);
+        SettingPackage.RejectLink(saves);
         SettingPackage.RejectLink(parent);
         Directory.CreateDirectory(parent);
         var stage = Path.Combine(parent, ".creazione-" + Guid.NewGuid().ToString("N"));
@@ -55,7 +64,7 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot, string?
             pack.CopyTo(source, snapshot);
             var copied = SettingPackage.Open(snapshot);
             using var guard = Lock(parent, ".numerazione.lock");
-            var number = checked(catalogs.Max(root => LastCampaignNumber(Path.Combine(root, setting.Id))) + 1);
+            var number = checked(LastCampaignNumber(parent) + 1);
             var path = Path.Combine(parent, $"campagna_{number}");
             var data = new CampaignData
             {
@@ -66,15 +75,106 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot, string?
                 Wiki = WikiSeed.Pages
             };
             data = Commit(stage, data);
-            Directory.Move(stage, path);
-            return data;
+            session = SessionLock(path);
+            try
+            {
+                Directory.Move(stage, path);
+                return data;
+            }
+            catch
+            {
+                session.Dispose();
+                throw;
+            }
         }
         finally { if (Directory.Exists(stage)) Directory.Delete(stage, true); }
+    }
+
+    // The lock lives beside the save so it can stay open across the directory rename.
+    // A game window keeps its shared handle until the player returns to the menu.
+    private static FileStream SessionLock(string path, bool exclusive = false)
+    {
+        var file = Path.Combine(Path.GetDirectoryName(path)!, $".{Path.GetFileName(path)}.sessione.lock");
+        SettingPackage.RejectLink(file);
+        try
+        {
+            return new FileStream(file, FileMode.OpenOrCreate, FileAccess.ReadWrite,
+                exclusive ? FileShare.None : FileShare.ReadWrite);
+        }
+        catch (IOException ex) when (exclusive && (ex.HResult & 0xffff) == 32)
+        {
+            throw new InvalidOperationException("La campagna è in uso. Chiudila prima di eliminarla.", ex);
+        }
+    }
+
+    public IDisposable AcquireSession(CampaignInfo campaign)
+    {
+        var path = Path.GetFullPath(campaign.Path);
+        Identify(path);
+        var session = SessionLock(path);
+        try
+        {
+            CheckSelection(campaign, path);
+            return session;
+        }
+        catch
+        {
+            session.Dispose();
+            throw;
+        }
+    }
+
+    private void CheckSelection(CampaignInfo campaign, string path)
+    {
+        if (ReadInfo(path) != campaign)
+            throw new InvalidOperationException("La campagna è cambiata. Aggiorna l’elenco e selezionala di nuovo.");
+    }
+
+    public void DeleteCampaign(CampaignInfo campaign)
+    {
+        var path = Path.GetFullPath(campaign.Path);
+        Identify(path);
+        var parent = Path.GetDirectoryName(path)!;
+        var removed = Path.Combine(parent, ".eliminazione-" + Guid.NewGuid().ToString("N"));
+        using (Lock(parent, ".numerazione.lock"))
+        using (SessionLock(path, exclusive: true))
+        {
+            // Probe the existing writer/reader locks too. Windows needs all handles
+            // inside the directory closed before moving it out of the catalog.
+            using (Lock(path, ".turno.lock"))
+            using (Lock(path))
+            {
+                CheckSelection(campaign, path);
+                RejectLinkedEntries(path);
+            }
+            Directory.Move(path, removed);
+        }
+        try { Directory.Delete(removed, recursive: true); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new IOException($"Campagna rimossa dall’elenco. Impossibile eliminare tutti i file in {removed}.", ex);
+        }
+    }
+
+    private static void RejectLinkedEntries(string path)
+    {
+        var pending = new Stack<DirectoryInfo>();
+        pending.Push(new DirectoryInfo(path));
+        while (pending.TryPop(out var folder))
+        {
+            foreach (var entry in folder.EnumerateFileSystemInfos())
+            {
+                if (entry.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                    throw new InvalidDataException("La campagna contiene un collegamento su disco.");
+                if (entry is DirectoryInfo child) pending.Push(child);
+            }
+        }
     }
 
     public CampaignData Read(string path)
     {
         var (id, number) = Identify(path);
+        using var session = SessionLock(path);
         using var guard = Lock(path);
         var head = ReadJson<Head>(Path.Combine(path, Pointer));
         if (head.Folder != RevisionFolder(head.Revision)) throw new InvalidDataException("Riferimento al turno non valido.");
@@ -120,6 +220,7 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot, string?
     public CampaignData Save(CampaignData data, CancellationToken ct = default)
     {
         Identify(data.Path);
+        using var session = SessionLock(data.Path);
         using var writer = Lock(data.Path, ".turno.lock");
         return SaveRevision(data, ct);
     }
@@ -129,6 +230,7 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot, string?
     internal async Task<CampaignData> UpdateAsync(CampaignData data, Func<Task<CampaignData>> update, CancellationToken ct)
     {
         Identify(data.Path);
+        using var session = SessionLock(data.Path);
         using var writer = Lock(data.Path, ".turno.lock");
         CheckRevision(data);
         return SaveRevision(await update(), ct);
@@ -136,7 +238,8 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot, string?
 
     private static void CheckRevision(CampaignData data)
     {
-        if (data.Revision != ReadJson<Head>(Path.Combine(data.Path, Pointer)).Revision)
+        var head = ReadJson<Head>(Path.Combine(data.Path, Pointer));
+        if (data.Revision != head.Revision || data.UpdatedAt != head.UpdatedAt)
             throw new InvalidOperationException("Questa campagna è stata aggiornata. Riaprila per leggere l’ultimo turno.");
     }
 
@@ -227,8 +330,9 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot, string?
         var full = Path.GetFullPath(path);
         var parent = Path.GetDirectoryName(full);
         var number = CampaignNumber(full);
-        if (parent is null || number == 0 || !catalogs.Any(root => SamePath(Path.GetDirectoryName(parent), root)))
+        if (parent is null || number == 0 || !SamePath(Path.GetDirectoryName(parent), saves))
             throw new InvalidDataException("Percorso di campagna non valido.");
+        SettingPackage.RejectLink(saves);
         SettingPackage.RejectLink(parent);
         SettingPackage.RejectLink(full);
         return (Path.GetFileName(parent), number);
@@ -254,9 +358,11 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot, string?
 
     private static FileStream Lock(string path, string name = ".scrittura.lock")
     {
+        var file = Path.Combine(path, name);
+        SettingPackage.RejectLink(file);
         for (int attempt = 0; ; attempt++)
         {
-            try { return new FileStream(Path.Combine(path, name), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+            try { return new FileStream(file, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
             catch (IOException) when (attempt < 50) { Thread.Sleep(20); }
         }
     }

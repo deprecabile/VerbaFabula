@@ -115,10 +115,6 @@ try {
     if (Test-Path -LiteralPath $outputRoot) {
         $previousFiles = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
         $oldInventory = Join-Path $outputRoot $inventoryName
-        if (-not (Test-Path -LiteralPath $oldInventory)) {
-            # Recognize the inventory from releases built before the rename.
-            $oldInventory = Join-Path $outputRoot '.fantasy-cli-build.json'
-        }
         if (Test-Path -LiteralPath $oldInventory) {
             Assert-PlainPath $oldInventory
             [void]$previousFiles.Add([IO.Path]::GetFileName($oldInventory))

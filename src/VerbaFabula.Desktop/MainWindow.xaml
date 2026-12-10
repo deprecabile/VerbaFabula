@@ -84,7 +84,7 @@
                             </StackPanel>
                             <ListBox x:Name="SavesList" SelectionChanged="SaveChanged" MouseDoubleClick="SaveDoubleClick"
                                      BorderThickness="0" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                     AutomationProperties.Name="Campagne salvate">
+                                     KeyboardNavigation.TabNavigation="Continue" AutomationProperties.Name="Campagne salvate">
                                 <ListBox.GroupStyle>
                                     <GroupStyle>
                                         <GroupStyle.HeaderTemplate>
@@ -100,14 +100,38 @@
                                 </ListBox.GroupStyle>
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
-                                        <StackPanel>
-                                            <TextBlock>
-                                                <Run Text="Campagna"/><Run Text="{Binding Number, Mode=OneWay}"/>
-                                                <Run Text=" · "/><Run Text="{Binding CharacterName, Mode=OneWay}"/>
-                                            </TextBlock>
-                                            <TextBlock Text="{Binding UpdatedAt, StringFormat={}{0:dd/MM/yyyy HH:mm}}"
-                                                       Style="{StaticResource Hint}" FontSize="13" Margin="0,3,0,0"/>
-                                        </StackPanel>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <StackPanel>
+                                                <TextBlock TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding CharacterName}">
+                                                    <Run Text="{Binding Number, Mode=OneWay, StringFormat='Campagna {0} · '}"/><Run Text="{Binding CharacterName, Mode=OneWay}"/>
+                                                </TextBlock>
+                                                <TextBlock Text="{Binding UpdatedAt, StringFormat={}{0:dd/MM/yyyy HH:mm}}"
+                                                           Style="{StaticResource Hint}" FontSize="13" Margin="0,3,0,0"/>
+                                            </StackPanel>
+                                            <Button x:Name="DeleteCampaignButton" Grid.Column="1" Margin="8,0,0,0" Width="34" Height="34"
+                                                    MinHeight="0" Padding="0" VerticalAlignment="Center" Click="DeleteCampaignClick"
+                                                    ToolTip="Elimina campagna" AutomationProperties.Name="{Binding Number, StringFormat='Elimina campagna {0}'}">
+                                                <Button.Style>
+                                                    <Style TargetType="Button" BasedOn="{StaticResource NavButton}">
+                                                        <Setter Property="Visibility" Value="Hidden"/>
+                                                        <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                                                <Setter Property="Visibility" Value="Visible"/>
+                                                            </DataTrigger>
+                                                            <Trigger Property="IsMouseOver" Value="True">
+                                                                <Setter Property="Foreground" Value="#FFD1CB"/>
+                                                            </Trigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Button.Style>
+                                                <Path Width="16" Height="18" Stretch="Uniform" StrokeThickness="1.5"
+                                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                      StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                      Data="M1,5 H17 M6,5 V2 H12 V5 M3,5 L4,18 H14 L15,5 M7,8 V15 M11,8 V15"/>
+                                            </Button>
+                                        </Grid>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
                             </ListBox>
@@ -160,5 +184,39 @@
                 <TextBlock x:Name="StatusText" VerticalAlignment="Center" Margin="0,0,8,0" AutomationProperties.LiveSetting="Polite"/>
             </DockPanel>
         </Border>
+        <Grid x:Name="DeleteOverlay" Grid.RowSpan="3" Visibility="Collapsed" Background="#B0081015"
+              KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.ControlTabNavigation="Cycle"
+              KeyboardNavigation.DirectionalNavigation="Cycle" PreviewKeyDown="DeleteOverlayKeyDown"
+              PreviewMouseLeftButtonDown="DeleteOverlayMouseDown">
+            <Border Width="466" Margin="24" VerticalAlignment="Center" HorizontalAlignment="Center"
+                    Padding="26,24" Background="{StaticResource Surface}" CornerRadius="6"
+                    BorderBrush="{StaticResource Rule}" BorderThickness="1" AutomationProperties.IsDialog="True"
+                    AutomationProperties.LabeledBy="{Binding ElementName=DeleteHeading}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <TextBlock x:Name="DeleteHeading" Style="{StaticResource Heading}" FontSize="27" Text="Eliminare questa campagna?"/>
+                    <Border Grid.Row="1" Margin="0,18,0,16" Background="{StaticResource Inset}" CornerRadius="4" Padding="16,12">
+                        <ScrollViewer x:Name="DeleteDetails" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                            <StackPanel>
+                                <TextBlock FontWeight="SemiBold" FontSize="17" Foreground="{StaticResource Accent}">
+                                    <Run Text="{Binding Number, Mode=OneWay, StringFormat='Campagna {0} · '}"/><Run Text="{Binding CharacterName, Mode=OneWay}"/>
+                                </TextBlock>
+                                <TextBlock Text="{Binding SettingTitle}" Margin="0,3,0,0"/>
+                                <TextBlock Text="{Binding UpdatedAt, StringFormat='Ultimo salvataggio {0:dd/MM/yyyy} alle {0:HH:mm}'}"
+                                           Style="{StaticResource Hint}" Margin="0,3,0,0"/>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Border>
+                    <TextBlock Grid.Row="2" Text="Perderai tutti i progressi, il diario e lo storico della campagna. Non potrai annullare l’operazione."/>
+                    <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,22,0,0">
+                        <Button x:Name="CancelDeleteButton" Content="Annulla" IsDefault="True" Click="CancelDeleteClick" Margin="0,0,10,0"/>
+                        <Button x:Name="ConfirmDeleteButton" Content="Elimina definitivamente" Click="ConfirmDeleteClick"
+                                Background="#522F32" BorderBrush="#A65E5D" Foreground="#FFD1CB"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
     </Grid>
 </Window>

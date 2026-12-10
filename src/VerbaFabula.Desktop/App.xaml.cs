@@ -57,8 +57,9 @@ public partial class App : Application
         var root = FindContentRoot();
         var settings = Path.Combine(root, "ambientazioni");
         var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        var store = new CampaignStore(settings, Path.Combine(local, "VerbaFabula"), Path.Combine(local, "fantasy_cli"));
-        var preferences = new AgentPreferencesStore(root, Path.Combine(local, "VerbaFabula"));
+        var userDirectory = Path.Combine(local, "VerbaFabula");
+        var store = new CampaignStore(settings, userDirectory);
+        var preferences = new AgentPreferencesStore(root, userDirectory);
         return new MainWindow(settings, store, new GameEngine(store, new ConfiguredAgentRunner(preferences)), preferences);
     }
 

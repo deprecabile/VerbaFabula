@@ -78,35 +78,117 @@ internal static class StoreChecks
         }
         Check(load.Save(updated).Revision == updated.Revision + 1, "ripresa dopo commit interrotto");
 
-        var newSaves = Path.Combine(root, "VerbaFabula");
-        var renamed = new CampaignStore(packs, newSaves, saves);
-        var previous = renamed.Read(personal.Path);
-        renamed.Save(previous with { Journal = "Riaperta dopo il cambio di nome." });
-        var next = renamed.Create(fantasy, null);
-        Check(next.Path == Path.Combine(newSaves, fantasy.Id, "campagna_3") &&
-            renamed.ListCampaigns().Count == 4 && load.Read(personal.Path).Journal == "Riaperta dopo il cambio di nome.",
-            "continuità delle campagne dopo il cambio di nome");
+        var next = load.Create(fantasy, null);
+        Check(next.Path == Path.Combine(saves, fantasy.Id, "campagna_3") && load.ListCampaigns().Count == 4,
+            "numerazione dopo la riapertura del catalogo");
 
         var nextFolder = Path.Combine(next.Path, $"revisione_{next.Revision:D8}");
         var nextWiki = Path.Combine(nextFolder, "wiki");
         var badPage = Path.Combine(nextWiki, "pubblica", "esempio.md");
         File.WriteAllBytes(badPage, [0xff, 0x00, 0xf0]);
-        try { renamed.Read(next.Path); throw new Exception("Pagina binaria accettata."); }
+        try { load.Read(next.Path); throw new Exception("Pagina binaria accettata."); }
         catch (InvalidDataException) { }
         File.Delete(badPage);
         if (OperatingSystem.IsWindows())
         {
             Check(CreateHardLink(badPage, Path.Combine(nextFolder, "stato.json"), IntPtr.Zero),
                 "creazione collegamento fisico nella partita sintetica");
-            try { renamed.Read(next.Path); throw new Exception("Pagina collegata allo stato accettata."); }
+            try { load.Read(next.Path); throw new Exception("Pagina collegata allo stato accettata."); }
             catch (InvalidDataException) { }
             File.Delete(badPage);
         }
         Directory.Move(nextWiki, Path.Combine(root, "wiki-di-prova"));
-        try { renamed.Read(next.Path); throw new Exception("Partita senza wiki migrata implicitamente."); }
+        try { load.Read(next.Path); throw new Exception("Partita senza wiki migrata implicitamente."); }
         catch (InvalidDataException) { }
         Check(!Directory.Exists(nextWiki) && File.Exists(Path.Combine(nextFolder, "stato.json")),
             "partita senza wiki conservata senza migrazione");
+        CheckDeletion(Path.Combine(root, "eliminazione"), packs, fantasy);
+    }
+
+    private static void CheckDeletion(string root, string packs, SettingInfo setting)
+    {
+        var saves = Path.Combine(root, "partite");
+        var store = new CampaignStore(packs, saves);
+        var other = new CampaignStore(packs, saves);
+        var first = store.Create(setting, null);
+        var second = store.Create(setting, null, out var session);
+        var selected = other.ListCampaigns().Single(c => c.Path == second.Path);
+        using (session)
+        {
+            using (other.AcquireSession(selected))
+                RefuseDelete<InvalidOperationException>(selected, "campagna aperta in due sessioni");
+            RefuseDelete<InvalidOperationException>(selected, "sessione della nuova campagna ancora aperta");
+        }
+        using (store.AcquireSession(selected))
+            RefuseDelete<InvalidOperationException>(selected, "campagna caricata in un’altra finestra");
+
+        var outside = new CampaignStore(packs, Path.Combine(root, "esterni")).Create(setting, null);
+        RefuseDelete<InvalidDataException>(CampaignStore.View(outside).Info, "percorso fuori catalogo");
+        RefuseDelete<InvalidDataException>(selected with { Path = setting.Path }, "ambientazione originale");
+        RefuseDelete<InvalidOperationException>(selected with { Number = first.Number }, "numero discordante");
+        CheckLinkedFolder();
+
+        var updated = store.Save(second with { Journal = "Nuovo turno" });
+        RefuseDelete<InvalidOperationException>(selected, "conferma precedente all’ultimo turno");
+        var latest = CampaignStore.View(updated).Info;
+        using (File.Open(Path.Combine(second.Path, ".turno.lock"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            RefuseDelete<IOException>(latest, "turno in corso");
+        using (File.Open(Path.Combine(second.Path, "campagna.json"), FileMode.Open, FileAccess.Read, FileShare.None))
+            RefuseDelete<IOException>(latest, "metadati inaccessibili");
+        Check(store.Read(second.Path).Journal == updated.Journal, "campagna intatta dopo i rifiuti");
+
+        other.DeleteCampaign(latest with { UpdatedAt = latest.UpdatedAt.ToLocalTime() });
+        Check(!Directory.Exists(second.Path) && store.ListCampaigns().Single().Path == first.Path &&
+            store.Read(first.Path).Number == 1 && Directory.EnumerateDirectories(Path.GetDirectoryName(second.Path)!).Single() == first.Path,
+            "rimozione completa della sola campagna selezionata");
+        RefuseDelete<IOException>(latest, "campagna già eliminata");
+        var replacement = store.Create(setting, null);
+        Check(replacement.Path == second.Path, "riuso dell’ultimo numero eliminato");
+        RefuseDelete<InvalidOperationException>(selected, "conferma relativa alla precedente campagna con lo stesso numero");
+        try { store.Save(second); throw new Exception("Scrittura della vecchia campagna nello slot riutilizzato."); }
+        catch (InvalidOperationException) { }
+        store.DeleteCampaign(CampaignStore.View(first).Info);
+        Check(!Directory.Exists(first.Path) && store.ListCampaigns().Single().Path == replacement.Path,
+            "eliminazione senza rinumerare le altre campagne");
+        store.DeleteCampaign(CampaignStore.View(replacement).Info);
+        Check(store.ListCampaigns().Count == 0 && !Directory.Exists(replacement.Path) &&
+            store.ListSettings().Contains(setting) && Directory.Exists(outside.Path), "eliminazione dell’ultima campagna");
+
+        if (OperatingSystem.IsWindows())
+        {
+            var locked = store.Create(setting, null);
+            var file = Path.Combine(locked.Path, "sola-lettura.txt");
+            File.WriteAllText(file, "Prova di pulizia incompleta");
+            File.SetAttributes(file, FileAttributes.ReadOnly);
+            try
+            {
+                RefuseDelete<IOException>(CampaignStore.View(locked).Info, "pulizia incompleta");
+                var staged = Directory.EnumerateDirectories(Path.GetDirectoryName(locked.Path)!, ".eliminazione-*").Single();
+                file = Path.Combine(staged, Path.GetFileName(file));
+                Check(File.Exists(file) && !Directory.Exists(locked.Path) && store.ListCampaigns().Count == 0,
+                    "i file residui non appaiono come una partita giocabile");
+            }
+            finally { if (File.Exists(file)) File.SetAttributes(file, FileAttributes.Normal); }
+        }
+
+        void RefuseDelete<T>(CampaignInfo info, string label) where T : Exception
+        {
+            try { other.DeleteCampaign(info); }
+            catch (T) { return; }
+            throw new InvalidOperationException($"Eliminazione accettata: {label}.");
+        }
+
+        void CheckLinkedFolder()
+        {
+            var link = Path.Combine(second.Path, "collegamento");
+            try { Directory.CreateSymbolicLink(link, outside.Path); }
+            // Creating symbolic links on Windows may require Developer Mode or elevation.
+            catch (UnauthorizedAccessException) when (OperatingSystem.IsWindows()) { return; }
+            catch (IOException ex) when (OperatingSystem.IsWindows() && (ex.HResult & 0xffff) == 1314) { return; }
+            try { RefuseDelete<InvalidDataException>(selected, "collegamento a una cartella esterna"); }
+            finally { Directory.Delete(link); }
+            Check(File.Exists(Path.Combine(outside.Path, "campagna.json")), "destinazione del collegamento intatta");
+        }
     }
 
     private static void Check(bool success, string label)

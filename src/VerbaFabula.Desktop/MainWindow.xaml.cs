@@ -19,6 +19,8 @@ public partial class MainWindow : Window
     private readonly string settingsRoot;
     private CancellationTokenSource? activeRequest;
     private CampaignView? campaign;
+    private IDisposable? campaignSession;
+    private bool deleting;
     private bool initialized;
     private bool closeWhenFinished;
 
@@ -61,6 +63,7 @@ public partial class MainWindow : Window
 
     private void OpenMenu()
     {
+        ReleaseSession();
         campaign = null;
         GameMaster.ClearDraft();
         Advisor.ClearDraft();
@@ -69,6 +72,18 @@ public partial class MainWindow : Window
         MenuArea.Visibility = Visibility.Visible;
         SetStatus(null);
         ScanCatalogs();
+    }
+
+    private void ReleaseSession()
+    {
+        campaignSession?.Dispose();
+        campaignSession = null;
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        ReleaseSession();
+        base.OnClosed(e);
     }
 
     private void RefreshClick(object sender, RoutedEventArgs e) => ScanCatalogs();
@@ -83,7 +98,6 @@ public partial class MainWindow : Window
     private void ScanCatalogs()
     {
         var previousSetting = (SettingsList.SelectedItem as SettingInfo)?.Id;
-        var previousSave = (SavesList.SelectedItem as CampaignInfo)?.Path;
         SetStatus(null);
         try
         {
@@ -98,16 +112,7 @@ public partial class MainWindow : Window
             UpdateSetting();
             SetStatus($"Impossibile leggere le ambientazioni. {ex.Message}");
         }
-        try
-        {
-            var saves = store.ListCampaigns().Select(info => info with { UpdatedAt = info.UpdatedAt.ToLocalTime() }).ToList();
-            var view = new ListCollectionView(saves);
-            view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(CampaignInfo.SettingId)));
-            SavesList.ItemsSource = view;
-            SavesList.SelectedItem = saves.FirstOrDefault(x => x.Path == previousSave) ?? saves.FirstOrDefault();
-            NoSaves.Visibility = saves.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            SavesList.Visibility = saves.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-        }
+        try { ShowSaves(store.ListCampaigns()); }
         catch (Exception ex)
         {
             SavesList.ItemsSource = null;
@@ -115,6 +120,19 @@ public partial class MainWindow : Window
             SetStatus($"Impossibile leggere le campagne salvate. {ex.Message}");
         }
         UpdateControls();
+    }
+
+    private void ShowSaves(IReadOnlyList<CampaignInfo> campaigns, bool clearSelection = false)
+    {
+        var previousSave = (SavesList.SelectedItem as CampaignInfo)?.Path;
+        var saves = campaigns.Select(info => info with { UpdatedAt = info.UpdatedAt.ToLocalTime() }).ToList();
+        var view = new ListCollectionView(saves);
+        view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(CampaignInfo.SettingId)));
+        SavesList.ItemsSource = view;
+        SavesList.SelectedItem = clearSelection ? null :
+            saves.FirstOrDefault(x => x.Path == previousSave) ?? saves.FirstOrDefault();
+        NoSaves.Visibility = saves.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        SavesList.Visibility = saves.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void SettingChanged(object sender, SelectionChangedEventArgs e)
@@ -147,14 +165,19 @@ public partial class MainWindow : Window
     {
         if (SettingsList.SelectedItem is not SettingInfo setting) return;
         string? character = Custom.IsChecked == true ? CharacterBox.Text.Trim() : null;
-        await RunGameRequestAsync("Preparazione della campagna e della scena iniziale…",
-            ct => engine.CreateAsync(setting, character, ct));
+        await RunGameRequestAsync("Preparazione della campagna e della scena iniziale…", ct =>
+        {
+            ct.ThrowIfCancellationRequested();
+            var created = store.Create(setting, character, out campaignSession);
+            return engine.PrepareAsync(created.Path, ct);
+        });
     }
 
     private async void LoadClick(object sender, RoutedEventArgs e) => await LoadSelectionAsync();
     private async void SaveDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (e.OriginalSource is DependencyObject source && ItemsControl.ContainerFromElement(SavesList, source) is ListBoxItem)
+        if (e.OriginalSource is DependencyObject source && !IsDeleteButtonSource(source) &&
+            ItemsControl.ContainerFromElement(SavesList, source) is ListBoxItem)
             await LoadSelectionAsync();
     }
 
@@ -163,6 +186,7 @@ public partial class MainWindow : Window
         if (activeRequest is not null || SavesList.SelectedItem is not CampaignInfo selected) return;
         await RunGameRequestAsync("Caricamento della campagna…", ct =>
         {
+            campaignSession = store.AcquireSession(selected);
             var saved = store.LoadView(selected.Path);
             ct.ThrowIfCancellationRequested();
             return Task.FromResult(saved);
@@ -244,7 +268,7 @@ public partial class MainWindow : Window
 
     private async Task RunGameRequestAsync(string activity, Func<CancellationToken, Task<CampaignView>> run)
     {
-        if (activeRequest is not null) return;
+        if (activeRequest is not null || deleting || IsDeleteDialogOpen) return;
         using var request = new CancellationTokenSource();
         activeRequest = request;
         UpdateControls();
@@ -264,7 +288,11 @@ public partial class MainWindow : Window
                 try { ShowCampaign(store.LoadView(campaign.Info.Path)); }
                 catch (Exception reloadError) { message += $" Impossibile rileggere il salvataggio. {reloadError.Message}"; }
             }
-            else ScanCatalogs();
+            else
+            {
+                ReleaseSession();
+                ScanCatalogs();
+            }
             SetStatus(message);
         }
         finally
@@ -285,7 +313,7 @@ public partial class MainWindow : Window
     private void UpdateControls()
     {
         if (!initialized) return;
-        var idle = activeRequest is null;
+        var idle = activeRequest is null && !deleting && !IsDeleteDialogOpen;
         MenuArea.IsEnabled = MenuNav.IsEnabled = AgentSettingsButton.IsEnabled = idle;
         CreateButton.IsEnabled = SettingsList.SelectedItem is SettingInfo
             && (Custom.IsChecked != true || !string.IsNullOrWhiteSpace(CharacterBox.Text));
@@ -294,7 +322,8 @@ public partial class MainWindow : Window
         Advisor.AllowSending(idle && campaign is not null);
         Advisor.ClearChatButton.IsEnabled = idle && campaign is { AdvisorChat.Count: > 0 };
         RetryButton.Visibility = idle && campaign is { NeedsPreparation: true } ? Visibility.Visible : Visibility.Collapsed;
-        BusyBar.Visibility = CancelButton.Visibility = idle ? Visibility.Collapsed : Visibility.Visible;
+        BusyBar.Visibility = activeRequest is not null || deleting ? Visibility.Visible : Visibility.Collapsed;
+        CancelButton.Visibility = activeRequest is null ? Visibility.Collapsed : Visibility.Visible;
         CancelButton.IsEnabled = activeRequest?.IsCancellationRequested == false;
         SetStatus(StatusText.Text);
     }
@@ -308,6 +337,18 @@ public partial class MainWindow : Window
 
     private void WindowClosing(object? sender, CancelEventArgs e)
     {
+        if (IsDeleteDialogOpen)
+        {
+            e.Cancel = true;
+            CancelDelete();
+            return;
+        }
+        if (deleting)
+        {
+            e.Cancel = true;
+            closeWhenFinished = true;
+            return;
+        }
         if (activeRequest is null) return;
         e.Cancel = true;
         closeWhenFinished = true;
