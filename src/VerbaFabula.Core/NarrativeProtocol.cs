@@ -8,7 +8,6 @@ internal static class NarrativeProtocol
 {
     internal sealed record Draft(string Kind, string Title, string Notes);
     internal sealed record AuthorReply(Draft[] Plots);
-    internal sealed record AdvisorReply(string Reply);
     internal sealed record CharacterReply(bool Clarify, string Question, string CharacterName);
     internal sealed record CuratorReply(bool Completed);
     internal sealed record Update(string Id, string Status, string Notes, bool Discovered);
@@ -41,7 +40,6 @@ internal static class NarrativeProtocol
     private static object Enum(params string[] values) => new { type = "string", @enum = values };
     internal static readonly string AuthorSchema = JsonSerializer.Serialize(Obj(("plots", Arr(
         Obj(("kind", Enum("arc", "local")), ("title", Str), ("notes", Str))))));
-    internal static readonly string AdvisorSchema = JsonSerializer.Serialize(Obj(("reply", Str)));
     internal static readonly string CharacterSchema = JsonSerializer.Serialize(Obj(
         ("clarify", Bool), ("question", Str), ("characterName", Str)));
     internal static readonly string CuratorSchema = JsonSerializer.Serialize(Obj(("completed", Bool)));

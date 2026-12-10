@@ -27,8 +27,12 @@ internal static class AntigravityAgentRunner
             var options = profile.Roles[request.Role];
             var roleName = "verbafabula-" + request.Role.ToString().ToLowerInvariant();
             var agents = work.CreateSubdirectory(".agents");
-            var schema = Path.Combine(work.FullName, "schema.json");
-            await File.WriteAllTextAsync(schema, request.OutputSchema, token);
+            string? schema = null;
+            if (request.OutputSchema is { } outputSchema)
+            {
+                schema = Path.Combine(work.FullName, "schema.json");
+                await File.WriteAllTextAsync(schema, outputSchema, token);
+            }
             // A resumed conversation may retain the server command from its first turn.
             // Resolve the detached view from this process's environment on every launch.
             var (host, arguments) = CliProcess.CampaignServer();
@@ -60,7 +64,8 @@ internal static class AntigravityAgentRunner
                     deny = new[] { "command(*)", "read_file(*)", "write_file(*)", "read_url(*)", "execute_url(*)" }
                 }
             };
-            var previous = request.Conversation?.Previous;
+            var conversation = schema is null ? null : request.Conversation;
+            var previous = conversation?.Previous;
             Guid? resume = previous?.Provider == "antigravity" && Guid.TryParseExact(previous.Id, "D", out var id) ? id : null;
             async Task<CliOutput> InvokeAsync(Guid? session)
             {
@@ -68,7 +73,7 @@ internal static class AntigravityAgentRunner
                 if (hasWorkspace) start.Environment[WorkspaceVariable] = Path.GetFullPath(request.WorkspacePath!);
                 else start.Environment.Remove(WorkspaceVariable);
                 foreach (var arg in new[] { "--agent", roleName, "--settings", JsonSerializer.Serialize(settings),
-                    "--disable-slash-commands", "--json-schema", schema, "--output-format", "json" })
+                    "--disable-slash-commands", "--output-format", schema is null ? "text" : "json" })
                     start.ArgumentList.Add(arg);
                 void Option(string flag, string? value)
                 {
@@ -76,11 +81,12 @@ internal static class AntigravityAgentRunner
                     start.ArgumentList.Add(flag);
                     start.ArgumentList.Add(value);
                 }
+                Option("--json-schema", schema);
                 Option("--model", options.Model);
                 Option("--effort", options.ReasoningEffort);
                 Option("--conversation", session?.ToString("D"));
                 // Redirected stdin selects headless mode. --print would take its prompt from argv instead.
-                var context = session.HasValue ? request.Conversation?.ResumeContext ?? request.Context : request.Context;
+                var context = session.HasValue ? conversation?.ResumeContext ?? request.Context : request.Context;
                 return await CliProcess.RunAsync(start, context, token);
             }
 
@@ -92,6 +98,16 @@ internal static class AntigravityAgentRunner
                 result = await InvokeAsync(null);
             }
             if (result.ExitCode != 0) throw Failure(result);
+            if (schema is null)
+            {
+                var text = result.Output;
+                if (string.IsNullOrWhiteSpace(text))
+                    throw new InvalidDataException("Antigravity ha terminato senza una risposta. Riprova il messaggio.");
+                // Text mode prints the response followed by one line ending.
+                if (text.EndsWith("\r\n", StringComparison.Ordinal)) text = text[..^2];
+                else if (text.EndsWith('\n')) text = text[..^1];
+                return new AgentResult(text);
+            }
             using var json = JsonDocument.Parse(result.Output);
             var root = json.RootElement;
             if (root.ValueKind != JsonValueKind.Object || root.GetProperty("status").ValueKind != JsonValueKind.String)
@@ -100,7 +116,7 @@ internal static class AntigravityAgentRunner
             var response = root.GetProperty("structured_output");
             if (response.ValueKind != JsonValueKind.Object) throw new JsonException();
             AgentSession? next = null;
-            if (request.Conversation != null)
+            if (conversation is not null)
             {
                 var sessionId = root.GetProperty("conversation_id");
                 if (sessionId.ValueKind != JsonValueKind.String || !sessionId.TryGetGuid(out var nextId) || resume.HasValue && nextId != resume)

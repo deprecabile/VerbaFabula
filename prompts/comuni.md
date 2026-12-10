@@ -10,4 +10,4 @@ Consulta le fonti pertinenti prima di inventare informazioni su persone, luoghi,
 
 Il diario salvato è in `fonti/diario.md`. Per verificare un ricordo, una promessa o l'esito di un incontro, trova la pagina pertinente nella wiki e risali a `fonti/scene.json` quando ti serve lo scambio originale.
 
-Rispondi con il solo oggetto JSON previsto dallo schema del ruolo e della fase. Mantieni i nomi e i tipi dei campi richiesti.
+Quando è previsto uno schema di risposta, restituisci soltanto l'oggetto JSON del ruolo e della fase. Mantieni i nomi e i tipi dei campi richiesti.

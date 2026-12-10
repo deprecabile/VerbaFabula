@@ -20,13 +20,18 @@ public sealed class CodexAgentRunner(string configPath) : IAgentRunner
         var work = Directory.CreateTempSubdirectory("verbafabula-");
         try
         {
-            var schema = Path.Combine(work.FullName, "schema.json");
+            string? schema = null;
+            if (request.OutputSchema is { } outputSchema)
+            {
+                schema = Path.Combine(work.FullName, "schema.json");
+                await File.WriteAllTextAsync(schema, outputSchema, Utf8, ct).ConfigureAwait(false);
+            }
             var instructions = Path.Combine(work.FullName, "ruolo.txt");
-            var response = Path.Combine(work.FullName, "risposta.json");
-            await File.WriteAllTextAsync(schema, request.OutputSchema, Utf8, ct).ConfigureAwait(false);
+            var response = Path.Combine(work.FullName, schema is null ? "risposta.txt" : "risposta.json");
             await File.WriteAllTextAsync(instructions, request.Instructions, Utf8, ct).ConfigureAwait(false);
 
-            var previous = request.Conversation?.Previous;
+            var conversation = schema is null ? null : request.Conversation;
+            var previous = conversation?.Previous;
             Guid? resume = previous?.Provider == Provider && Guid.TryParseExact(previous.Id, "D", out var id) ? id : null;
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(options.TimeoutSeconds));
@@ -35,7 +40,7 @@ public sealed class CodexAgentRunner(string configPath) : IAgentRunner
                 Task<string?> InvokeAsync(Guid? session)
                 {
                     var start = BuildStartInfo(work.FullName, options, request, instructions, schema, response, session);
-                    var context = session.HasValue ? request.Conversation?.ResumeContext ?? request.Context : request.Context;
+                    var context = session.HasValue ? conversation?.ResumeContext ?? request.Context : request.Context;
                     return ExecuteAsync(start, context, session, timeout.Token);
                 }
                 var events = await InvokeAsync(resume).ConfigureAwait(false);
@@ -44,8 +49,14 @@ public sealed class CodexAgentRunner(string configPath) : IAgentRunner
                     resume = null;
                     events = await InvokeAsync(null).ConfigureAwait(false);
                 }
-                var session = request.Conversation is null ? null : ReadSession(events!, resume);
+                var session = conversation is null ? null : ReadSession(events!, resume);
                 var result = await File.ReadAllTextAsync(response, Utf8, timeout.Token).ConfigureAwait(false);
+                if (schema is null)
+                {
+                    if (string.IsNullOrWhiteSpace(result))
+                        throw new InvalidOperationException("Codex ha terminato senza una risposta. Riprova il messaggio.");
+                    return new AgentResult(result);
+                }
                 using var document = JsonDocument.Parse(result);
                 if (document.RootElement.ValueKind != JsonValueKind.Object)
                     throw new JsonException();
@@ -57,7 +68,10 @@ public sealed class CodexAgentRunner(string configPath) : IAgentRunner
             }
             catch (Exception e) when (e is FileNotFoundException or JsonException)
             {
-                throw new InvalidOperationException("Codex ha terminato senza una risposta JSON valida. Riprova il messaggio.", e);
+                var message = schema is null
+                    ? "Codex ha terminato senza una risposta. Riprova il messaggio."
+                    : "Codex ha terminato senza una risposta JSON valida. Riprova il messaggio.";
+                throw new InvalidOperationException(message, e);
             }
         }
         finally
@@ -86,7 +100,7 @@ public sealed class CodexAgentRunner(string configPath) : IAgentRunner
     }
 
     private static ProcessStartInfo BuildStartInfo(string work, CliProfile options, AgentRequest request,
-        string instructions, string schema, string response, Guid? resume)
+        string instructions, string? schema, string response, Guid? resume)
     {
         var settings = options.Roles[request.Role];
         var start = CliProcess.StartInfo(options.Executable, work);
@@ -97,10 +111,11 @@ public sealed class CodexAgentRunner(string configPath) : IAgentRunner
         }
 
         Add("--no-daemon", "-a", "never", "exec");
-        if (request.Conversation is null) Add("--ephemeral");
+        if (schema is null || request.Conversation is null) Add("--ephemeral");
         Add("--ignore-user-config",
             "--skip-git-repo-check", "--cd", work, "--json", "--color", "never",
-            "--output-schema", schema, "--output-last-message", response);
+            "--output-last-message", response);
+        if (schema is not null) Add("--output-schema", schema);
         // The CLI's own files live here. Campaign tools use a separate role-filtered
         // directory and launch afresh for this invocation, including after resume.
         Add("-c", "default_permissions=\"verbafabula\"", "-c", "permissions.verbafabula.filesystem={\":workspace_roots\"=\"read\"}",

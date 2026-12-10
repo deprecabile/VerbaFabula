@@ -49,12 +49,15 @@ public sealed partial class GameEngine(CampaignStore store, IAgentRunner runner,
             recentScenes = RecentScenes(data, 12), conversation = data.AdvisorChat.TakeLast(12), question
         };
         using var workspace = CampaignWorkspace.Open(data, AgentRole.Advisor);
-        var (answer, _) = await AskAsync<AdvisorReply>(workspace, AgentRole.Advisor, context, AdvisorSchema, ct);
-        RequireText(answer.Reply, "risposta del Consulente");
+        ct.ThrowIfCancellationRequested();
+        var request = new AgentRequest(AgentRole.Advisor, instructions.Read(AgentRole.Advisor),
+            JsonSerializer.Serialize(context, Json), OutputSchema: null, WorkspacePath: workspace.Path);
+        var result = await runner.RunAsync(request, ct);
+        RequireText(result.Output, "risposta del Consulente");
         ct.ThrowIfCancellationRequested();
         return CampaignStore.View(store.Save(data with
         {
-            History = data.History.Append(data.Turn, new(question, MessaggioConsulente: answer.Reply))
+            History = data.History.Append(data.Turn, new(question, MessaggioConsulente: result.Output))
         }, ct));
     }
 

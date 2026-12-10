@@ -12,6 +12,8 @@ dotnet run --project src/VerbaFabula.Desktop
 
 Per giocare, accedi alla CLI selezionata. Con OpenAI Codex usa `codex login` e controlla `codex login status`. Con Google Antigravity avvia `agy` e accedi. In **Impostazioni IA** scegli CLI, modello e livello di ragionamento per Game Master, Consulente, Autore e Curatore. Le preferenze si applicano dalla prossima richiesta. Puoi cambiare CLI anche durante una campagna.
 
+Il Consulente risponde in italiano con testo libero. La chat mostra paragrafi, **grassetto** ed elenchi puntati. Game Master, Autore e Curatore continuano a usare risposte JSON controllate dal gioco.
+
 Seleziona **Nuova campagna**, l'ambientazione e il personaggio. Per crearne uno, descrivi le caratteristiche che desideri. Il Game Master prepara la scheda e può chiederti chiarimenti prima di iniziare. Rispondi nella chat al turno zero. Il gioco salva la scheda completata e i chiarimenti, poi chiede all’Autore un arco principale e due o tre vicende locali. Il GM apre la prima scena dopo il salvataggio delle trame.
 
 Alla prima generazione l’Autore inventa sei premesse originali nella stessa richiesta. Le presenta allo strumento locale `draw_premise`, che ne estrae una da sviluppare. Il gioco non conserva le alternative. Per gli archi successivi l’Autore si basa su quanto è accaduto nel mondo. Le campagne non condividono memoria e l’unicità delle vicende non è garantita.
@@ -142,6 +144,13 @@ Il collaudo facoltativo di Antigravity usa due richieste sintetiche con Gemini 4
 
 ```powershell
 dotnet run --project tests/VerbaFabula.Checks -- --live-antigravity
+```
+
+Per provare il solo Consulente con la CLI autenticata, scegli uno dei due comandi. La prova verifica che il Consulente legga un avviso dalla wiki temporanea e che il testo formattato resti identico dopo il ricaricamento.
+
+```powershell
+dotnet run --project tests/VerbaFabula.Checks -- --live-advisor Codex
+dotnet run --project tests/VerbaFabula.Checks -- --live-advisor Antigravity
 ```
 
 ## Licenza

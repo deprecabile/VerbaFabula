@@ -10,7 +10,8 @@ public enum CampaignPhase { Character, AwaitingAnswer, Opening, Playing }
 public sealed record AgentSession(string Provider, string Id);
 // A conversation requests persistence even on its first turn, when Previous is null.
 public sealed record AgentConversation(AgentSession? Previous = null, string? ResumeContext = null);
-public sealed record AgentRequest(AgentRole Role, string Instructions, string Context, string OutputSchema,
+// A null output schema requests plain text.
+public sealed record AgentRequest(AgentRole Role, string Instructions, string Context, string? OutputSchema,
     AgentConversation? Conversation = null, string? WorkspacePath = null);
 public sealed record AgentResult(string Output, AgentSession? Session = null);
 public interface IAgentRunner

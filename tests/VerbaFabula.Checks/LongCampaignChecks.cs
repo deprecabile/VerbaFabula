@@ -141,7 +141,7 @@ internal static class LongCampaignChecks
                 Require(!Directory.Exists(Path.Combine(wiki, "privata")) &&
                     !Directory.EnumerateFiles(workspace, "*", SearchOption.AllDirectories)
                         .Any(file => Contains(file, secret) || Contains(File.ReadAllText(file), secret)), "vista pubblica del Consulente");
-                return Reply(new { reply = File.ReadAllText(pagePath) });
+                return Task.FromResult(new AgentResult(File.ReadAllText(pagePath)));
             }
             var turn = (int)context["turn"]!;
             if ((string?)context["action"] == ReturnHome)

@@ -11,7 +11,15 @@ var settings = Path.Combine(repo.FullName, "ambientazioni");
 var scratch = Directory.CreateTempSubdirectory("verbafabula-checks-");
 try
 {
-    if (args.Contains("--live-character"))
+    if (args is ["--live-advisor", var provider] && provider is "Codex" or "Antigravity")
+    {
+        await LiveAdvisorChecks.RunAsync(scratch.FullName, repo.FullName, Enum.Parse<CliProvider>(provider));
+    }
+    else if (args.Contains("--live-advisor"))
+    {
+        throw new ArgumentException("Indica il provider con --live-advisor Codex oppure --live-advisor Antigravity.");
+    }
+    else if (args.Contains("--live-character"))
     {
         await LiveCharacterChecks.RunAsync(scratch.FullName, repo.FullName);
     }

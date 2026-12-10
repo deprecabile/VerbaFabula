@@ -53,6 +53,18 @@ internal static class EngineChecks
             "appunti conservati dopo un consiglio");
         Check(runner.AdvisorIndex == store.Read(path).Wiki["pubblica/indice.md"], "il Consulente riceve l'indice pubblico");
         Check(advice.Turn == start.Turn && advice.AdvisorChat.Count == 2 && advice.Scene == start.Scene, "consiglio a tempo fermo");
+        Check(advice.AdvisorChat[^1].Text == runner.AdvisorOutput, "testo formattato del Consulente");
+        var beforeEmptyAdvice = store.Read(path);
+        foreach (var empty in new[] { "", " \r\n\t" })
+        {
+            runner.AdvisorOutput = empty;
+            try { await engine.AdviseAsync(path, "Consiglio vuoto?", ct); throw new Exception("Risposta vuota accettata."); }
+            catch (InvalidDataException e) when (e.Message.Contains("risposta del Consulente")) { }
+            var unchanged = store.Read(path);
+            Check(unchanged.Revision == beforeEmptyAdvice.Revision && unchanged.AdvisorChat.SequenceEqual(advice.AdvisorChat),
+                "risposta vuota del Consulente rifiutata senza salvare");
+        }
+        runner.AdvisorOutput = advice.AdvisorChat[^1].Text;
         engine = new GameEngine(new CampaignStore(settingsRoot, Path.Combine(root, "engine-saves")), runner, settingsPath: settings);
         await engine.ActAsync(path, "forse...", ct);
         var firstSession = store.Read(path).GameMasterSession;
@@ -600,6 +612,7 @@ internal static class EngineChecks
         public int AuthorCalls { get; private set; }
         public bool FailAuthorOnce { get; set; }
         public string? AdvisorIndex { get; private set; }
+        public string AdvisorOutput { get; set; } = "«La lanterna è ancora accesa.»\n\n- **Chiedi al traghettatore** del passaggio.";
         public int AdvisorContextLines { get; private set; }
         public int AdvisorSourceTurns { get; private set; }
         public string? PrivateNoteSentinel { get; set; }
@@ -667,7 +680,8 @@ internal static class EngineChecks
             var wiki = context["wiki"]!.AsObject();
             Check(wiki["characterIndex"]?.GetValue<string>() == File.ReadAllText(CharacterFixture.Page(work, ProtagonistWiki.Index)) &&
                 !context.ContainsKey("sheet") && !File.Exists(Path.Combine(work, "fonti", "scheda.md")) &&
-                !JsonNode.Parse(request.OutputSchema)!["properties"]!.AsObject().ContainsKey("sheet"),
+                (request.Role == AgentRole.Advisor ? request.OutputSchema is null : request.OutputSchema is not null &&
+                    !JsonNode.Parse(request.OutputSchema)!["properties"]!.AsObject().ContainsKey("sheet")),
                 "indice del protagonista in ogni ruolo e nessuna copia della scheda");
             if (request.Conversation?.ResumeContext is { } resumeContext)
             {
@@ -870,7 +884,7 @@ internal static class EngineChecks
             Check(JsonNode.DeepEquals(sourceTurns[^1]!["scene"], prompt["scene"]), "scena corrente disponibile al Consulente");
             Check(!context.Contains("SEGRETO") && !context.Contains("plotIndex")
                 && !context.Contains("scenePlots"), "isolamento Consulente");
-            return """{"reply":"Potresti chiedere al molo."}""";
+            return AdvisorOutput;
         }
 
         private string Review(JsonObject context, string work)

@@ -6,4 +6,4 @@ Quando il giocatore allude a un episodio precedente, verifica le pagine pertinen
 
 Limita il consiglio alle possibilità a disposizione del protagonista. Gli esiti delle azioni, le scoperte e le missioni spettano al Game Master durante il gioco.
 
-Restituisci l'oggetto JSON con il campo testuale `reply`.
+Scrivi direttamente il testo da mostrare al giocatore, senza racchiuderlo in JSON o in un blocco di codice. Se serve, separa i paragrafi con una riga vuota, usa `**grassetto**` e inizia ogni voce di un elenco puntato con `- `.

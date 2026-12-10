@@ -6,6 +6,7 @@ using VerbaFabula.Core;
 internal static class SwitchingChecks
 {
     private const string Missing = "3a910d87-d4c2-42de-be37-88e05d00842a";
+    private const string Advice = "«Il libro è sul tavolo.»\n\n- **Chiedi ad Ada** se l’ha già consultato.";
     private static void Require(bool condition, string message)
     {
         if (!condition) throw new InvalidDataException(message);
@@ -62,7 +63,8 @@ internal static class SwitchingChecks
         var model = Option("--model");
         if (model?.StartsWith("fixture-") != true) return false;
         Console.InputEncoding = new UTF8Encoding(false);
-        var agy = args.Contains("--json-schema");
+        Console.OutputEncoding = new UTF8Encoding(false);
+        var agy = args.Contains("--agent");
         var provider = agy ? "antigravity" : "codex";
         var role = Enum.Parse<AgentRole>(model.Split('-').Last());
         Require(model == $"fixture-{provider}-{role}", "Instradamento errato.");
@@ -75,11 +77,14 @@ internal static class SwitchingChecks
             return true;
         }
         var work = Directory.GetCurrentDirectory();
+        Require(File.Exists(Path.Combine(work, "schema.json")) == (role != AgentRole.Advisor),
+            "File dello schema inatteso o mancante.");
         string view;
         if (agy)
         {
-            Require(Option("--effort") == Effort(role) && Option("--output-format") == "json" &&
-                File.Exists(Option("--json-schema")), "Opzioni di Antigravity errate.");
+            Require(Option("--effort") == Effort(role) &&
+                Option("--output-format") == (role == AgentRole.Advisor ? "text" : "json") &&
+                (role == AgentRole.Advisor ? Option("--json-schema") is null : File.Exists(Option("--json-schema"))), "Opzioni di Antigravity errate.");
             var agent = File.ReadAllText(Path.Combine(work, ".agents", "agents", Option("--agent") + ".md"));
             Require(agent.Contains("inheritMcp: false") && agent.Contains("tools: [finish]"), "Permessi dell’agente non limitati.");
             const string serversKey = "mcpServers: ";
@@ -93,6 +98,7 @@ internal static class SwitchingChecks
         else
         {
             Require(args.Contains($"model_reasoning_effort=\"{Effort(role)}\"") &&
+                (role == AgentRole.Advisor ? !args.Contains("--output-schema") : args.Contains("--output-schema")) &&
                 (role == AgentRole.GameMaster || args.Contains("--ephemeral")), "Opzioni di Codex errate.");
             string Config(string key) => args.Single(a => a.StartsWith(key + "=", StringComparison.Ordinal)).Split('=', 2)[1];
             var serverArgs = JsonSerializer.Deserialize<string[]>(Config("mcp_servers.campagna.args"))!;
@@ -132,7 +138,19 @@ internal static class SwitchingChecks
                 "L’Autore richiede una scheda già preparata.");
             response = new { plots = new[] { "arc", "local", "local" }.Select(kind => new { kind, title = "Un libro", notes = "Trama segreta" }) };
         }
-        else if (role == AgentRole.Advisor) response = new { reply = "Cerca il libro." };
+        else if (role == AgentRole.Advisor)
+        {
+            Console.Error.WriteLine("Diagnostica riservata del provider.");
+            if (context.GetProperty("question").GetString() == "Errore di consulenza")
+            {
+                Console.WriteLine("Risposta parziale da scartare.");
+                Environment.ExitCode = 7;
+                return true;
+            }
+            if (agy) Console.WriteLine(Advice);
+            else File.WriteAllText(Option("--output-last-message")!, Advice);
+            return true;
+        }
         else if (role == AgentRole.WikiCurator)
         {
             Require(resume == null, "Il Curatore ha ripreso una conversazione.");
@@ -323,8 +341,21 @@ internal static class SwitchingChecks
                 Require(campaigns.Read(path).GameMasterSession == previous && campaigns.Read(path).Turn == turn &&
                     campaigns.Read(path).Scene == scene, "Errore con effetti sul turno.");
             }
+            if (reopen)
+            {
+                var revision = campaigns.Read(path).Revision;
+                try
+                {
+                    await engine.AdviseAsync(path, "Errore di consulenza", default);
+                    throw new InvalidDataException("Salvata una risposta parziale del Consulente.");
+                }
+                catch (InvalidOperationException e) when (e.Message.Contains("codice 7") &&
+                    !e.Message.Contains("Diagnostica") && !e.Message.Contains("Risposta parziale")) { }
+                Require(campaigns.Read(path).Revision == revision, "Consulenza fallita con effetti sul salvataggio.");
+            }
             var advised = await engine.AdviseAsync(path, "Un indizio?", default);
-            Require(advised.Turn == turn && advised.Scene == scene, "Consiglio con effetti sul turno.");
+            Require(advised.Turn == turn && advised.Scene == scene && advised.AdvisorChat.Last().Text == Advice,
+                "Consiglio testuale con formattazione e senza effetti sul turno.");
             game = await engine.ActAsync(path, "Cerco il libro.", default);
             var next = campaigns.Read(path).GameMasterSession!;
             Require(game.Turn == turn + 1 && game.Scene?.Time == $"08:{turn:D2}" && next.Provider == provider.ToString().ToLowerInvariant() &&

@@ -15,7 +15,7 @@ internal static class ProviderChecks
     // The test executable doubles as a subprocess with the same argument/stdin contract as codex.exe.
     internal static async Task<bool> TryRunFakeAsync(string[] args)
     {
-        if (!args.Contains("--output-schema") || !args.Contains("exec"))
+        if (!args.Contains("exec") || !args.Contains("--output-last-message"))
             return false;
         Console.InputEncoding = new UTF8Encoding(false);
         string Option(string name) => args[Array.IndexOf(args, name) + 1];
@@ -43,16 +43,21 @@ internal static class ProviderChecks
         }
         var work = Directory.GetCurrentDirectory();
         var roleFile = args.Single(x => x.StartsWith("model_instructions_file=", StringComparison.Ordinal));
+        var instructionPath = JsonSerializer.Deserialize<string>(roleFile[(roleFile.IndexOf('=') + 1)..])!;
+        var instructions = File.ReadAllText(instructionPath);
         if (!args.Contains("--ignore-user-config") ||
             !args.Contains("default_permissions=\"verbafabula\"") || !args.Contains("shell_tool") ||
             Option("--model") != "modello-di-prova" || Option("--cd") != work ||
-            context != (resume == null ? Context : ResumeContext) || args.Contains(context) || File.ReadAllText(Option("--output-schema")) != Schema ||
-            File.ReadAllText(JsonSerializer.Deserialize<string>(roleFile[(roleFile.IndexOf('=') + 1)..])!) != Instructions)
+            context != (resume == null ? Context : ResumeContext) || args.Contains(context) ||
+            (persistent ? File.ReadAllText(Option("--output-schema")) != Schema : args.Contains("--output-schema")) ||
+            instructions != (persistent ? "Sei il Game Master." : Instructions))
             throw new InvalidOperationException("Contratto del sottoprocesso non rispettato.");
         await CheckFileToolsAsync(args, resume != null);
         if (persistent)
             Console.WriteLine(JsonSerializer.Serialize(new { type = "thread.started", thread_id = resume ?? Guid.NewGuid().ToString() }));
-        await File.WriteAllTextAsync(Option("--output-last-message"), JsonSerializer.Serialize(new { text = work }));
+        await File.WriteAllTextAsync(Option("--output-last-message"), persistent
+            ? JsonSerializer.Serialize(new { text = work })
+            : "«La porta è socchiusa.»\n\n**Bussa piano** e ascolta.");
         return true;
     }
 
@@ -194,16 +199,20 @@ internal static class ProviderChecks
             File.WriteAllText(Path.Combine(wiki.FullName, "registro.md"), string.Join('\n', Enumerable.Range(1, 41).Select(i => $"giorno {i}")));
             return path;
         }
-        var request = new AgentRequest(AgentRole.Advisor, Instructions, Context, Schema) { WorkspacePath = MakeView("prima vista") };
+        var request = new AgentRequest(AgentRole.Advisor, Instructions, Context, null) { WorkspacePath = MakeView("prima vista") };
         var answer = await runner.RunAsync(request, CancellationToken.None);
         if (answer.Session != null) throw new Exception("Sessione inattesa per il Consulente.");
-        using var document = JsonDocument.Parse(answer.Output);
-        var work = document.RootElement.GetProperty("text").GetString();
-        if (work is null || Directory.Exists(work))
-            throw new Exception("La directory temporanea è rimasta dopo la chiamata.");
-        var gm = request with { Role = AgentRole.GameMaster, Conversation = new() };
+        if (answer.Output != "«La porta è socchiusa.»\n\n**Bussa piano** e ascolta.")
+            throw new Exception("Il testo del Consulente è stato alterato.");
+        var gm = request with { Role = AgentRole.GameMaster, Instructions = "Sei il Game Master.", OutputSchema = Schema, Conversation = new() };
         var first = await runner.RunAsync(gm, default);
         if (first.Session?.Provider != "codex") throw new Exception("Sessione iniziale non registrata.");
+        using (var document = JsonDocument.Parse(first.Output))
+        {
+            var work = document.RootElement.GetProperty("text").GetString();
+            if (work is null || Directory.Exists(work))
+                throw new Exception("La directory temporanea è rimasta dopo la chiamata JSON.");
+        }
         var reopened = gm with { Conversation = new(first.Session, ResumeContext), WorkspacePath = MakeView("seconda vista") };
         var next = await new CodexAgentRunner(configPath).RunAsync(reopened, default);
         if (next.Session != first.Session) throw new Exception("Sessione diversa dopo la riapertura.");
