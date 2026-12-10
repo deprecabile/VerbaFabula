@@ -11,7 +11,7 @@
         <TextBlock Text="Puoi riprovare oppure tornare alla campagna per copiare le note prima di uscire."/>
         <WrapPanel HorizontalAlignment="Right" Margin="0,20,0,0">
             <Button Content="_Scarta modifiche ed esci" Click="DiscardClick" Margin="0,0,10,0"
-                    Background="#522F32" BorderBrush="#A65E5D" Foreground="#FFD1CB"/>
+                    Style="{StaticResource DangerButton}"/>
             <Button Content="_Torna alle note" IsCancel="True" Margin="0,0,10,0"/>
             <Button Content="_Riprova" IsDefault="True" Click="RetryClick" Style="{StaticResource Primary}"/>
         </WrapPanel>

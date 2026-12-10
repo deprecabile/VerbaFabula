@@ -1,10 +1,8 @@
 using System.ComponentModel;
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
-using System.Windows.Interop;
 using System.Windows.Media;
 using VerbaFabula.Core;
 using VerbaFabula.Codex;
@@ -54,18 +52,8 @@ public partial class MainWindow : Window
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
-        if (SystemParameters.HighContrast) return;
-        var handle = new WindowInteropHelper(this).Handle;
-        int dark = 1;
-        int background = 0x251F14; // COLORREF in BGR order, matching the toolbar.
-        int foreground = 0xE7F0F3;
-        DwmSetWindowAttribute(handle, 20, ref dark, sizeof(int));
-        DwmSetWindowAttribute(handle, 35, ref background, sizeof(int));
-        DwmSetWindowAttribute(handle, 36, ref foreground, sizeof(int));
+        NativeTitleBar.Apply(this);
     }
-
-    [DllImport("dwmapi.dll")]
-    private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
 
     private void WindowLoaded(object sender, RoutedEventArgs e) => OpenMenu();
     private async void MenuNavClick(object sender, RoutedEventArgs e) => await LeaveCampaignAsync();
@@ -266,8 +254,11 @@ public partial class MainWindow : Window
         JournalArea.Visibility = showJournal ? Visibility.Visible : Visibility.Collapsed;
         PlayArea.Visibility = showJournal ? Visibility.Collapsed : Visibility.Visible;
         var selected = (Brush)FindResource("Selected");
+        var border = (Brush)FindResource("Cool");
         JournalNav.Background = showJournal ? selected : Brushes.Transparent;
         PlayNav.Background = showJournal ? Brushes.Transparent : selected;
+        JournalNav.BorderBrush = showJournal ? border : Brushes.Transparent;
+        PlayNav.BorderBrush = showJournal ? Brushes.Transparent : border;
     }
 
     private async void RetryClick(object sender, RoutedEventArgs e)

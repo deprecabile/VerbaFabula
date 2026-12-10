@@ -40,8 +40,8 @@
         <RichTextBox x:Name="NotesEditor" Grid.Row="1" AutomationProperties.Name="Appunti della campagna"
                      FontFamily="{StaticResource Sans}" FontSize="15" AllowDrop="False"
                      Background="{StaticResource Inset}" Foreground="{StaticResource Ink}"
-                     BorderBrush="{StaticResource Rule}" BorderThickness="1" Padding="8,6"
-                     CaretBrush="{StaticResource Accent}" SelectionBrush="{StaticResource Cool}"
+                     BorderBrush="{StaticResource ControlBorder}" BorderThickness="1" Padding="8,6"
+                     CaretBrush="{StaticResource Accent}" SelectionBrush="{StaticResource RichTextSelection}" SelectionOpacity="1"
                      IsInactiveSelectionHighlightEnabled="True"
                      HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
                      ContextMenu="{StaticResource EditMenu}" TextChanged="OnNotesChanged"
@@ -58,7 +58,7 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                            <Setter TargetName="Frame" Property="BorderBrush" Value="{StaticResource Accent}"/>
+                            <Setter TargetName="Frame" Property="BorderBrush" Value="{StaticResource FocusBorder}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

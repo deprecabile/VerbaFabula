@@ -10,6 +10,8 @@
     <RootNamespace>VerbaFabula.Desktop</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Consente ai TextBox di disegnare le lettere selezionate con SelectionTextBrush. -->
+    <RuntimeHostConfigurationOption Include="Switch.System.Windows.Controls.Text.UseAdornerForTextboxSelectionRendering" Value="false" />
     <ProjectReference Include="../VerbaFabula.Core/VerbaFabula.Core.csproj" />
     <ProjectReference Include="../VerbaFabula.Codex/VerbaFabula.Codex.csproj" />
     <!-- A distribution includes only the shipped setting, even when the local catalog contains personal worlds. -->

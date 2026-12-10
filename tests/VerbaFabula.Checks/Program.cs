@@ -73,6 +73,7 @@ try
     }
     else
     {
+        await ThemeChecks.RunAsync(repo.FullName);
         await StoreChecks.RunAsync(scratch.FullName, settings);
         await NotesAutosaveChecks.RunAsync();
         await EngineChecks.RunAsync(scratch.FullName, settings);

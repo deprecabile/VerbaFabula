@@ -13,6 +13,12 @@ public partial class NotesSaveErrorWindow : Window
         Details.Text = details;
     }
 
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        NativeTitleBar.Apply(this);
+    }
+
     private void RetryClick(object sender, RoutedEventArgs e)
     {
         Retry = true;

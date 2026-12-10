@@ -12,7 +12,11 @@ public partial class CharacterSheetPanel : UserControl
     private CharacterMarkdown? rendered;
     private bool updating;
 
-    public CharacterSheetPanel() => InitializeComponent();
+    public CharacterSheetPanel()
+    {
+        InitializeComponent();
+        RichTextSelection.Attach(Page);
+    }
 
     internal void Show(string name, IReadOnlyList<CharacterSection> sections, bool changing)
     {

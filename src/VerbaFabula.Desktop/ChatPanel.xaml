@@ -44,7 +44,8 @@
                                 <local:ChatMessageView IsReadOnly="True" IsUndoEnabled="False" IsTabStop="False"
                                                        Background="Transparent" BorderThickness="0" Padding="0"
                                                        FontFamily="{StaticResource Serif}" FontSize="18"
-                                                       Foreground="{StaticResource Ink}" SelectionBrush="#75ACA6"
+                                                       Foreground="{StaticResource Ink}" SelectionBrush="{StaticResource RichTextSelection}"
+                                                       SelectionOpacity="1"
                                                        HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Disabled"/>
                             </StackPanel>
                         </DataTemplate>

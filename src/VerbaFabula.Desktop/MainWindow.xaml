@@ -13,8 +13,8 @@
                     <Viewbox Width="31" Height="31" Margin="0,0,10,0" AutomationProperties.Name="Libro aperto">
                         <Canvas Width="32" Height="32">
                             <Path Data="M 2,6 Q 11,4 16,9 Q 21,4 30,6 L 30,24 Q 22,22 16,27 Q 10,22 2,24 Z M 16,9 L 16,27"
-                                  Stroke="#DBCBA0" StrokeThickness="1.6" StrokeLineJoin="Round"/>
-                            <Path Data="M 6,10 Q 10,10 13,12 M 19,12 Q 23,10 26,10" Stroke="#DBCBA0" StrokeThickness="1.4"/>
+                                  Stroke="{StaticResource Accent}" StrokeThickness="1.6" StrokeLineJoin="Round"/>
+                            <Path Data="M 6,10 Q 10,10 13,12 M 19,12 Q 23,10 26,10" Stroke="{StaticResource Accent}" StrokeThickness="1.4"/>
                         </Canvas>
                     </Viewbox>
                     <TextBlock Text="VerbaFabula" FontFamily="{StaticResource Serif}" FontSize="26" Foreground="{StaticResource Ink}"/>
@@ -47,7 +47,7 @@
                             <StackPanel Margin="0,0,6,0">
                                 <Label Target="{Binding ElementName=SettingsList}" Content="A_mbientazione" Padding="0,0,0,4" FontWeight="SemiBold"/>
                                 <ComboBox x:Name="SettingsList" DisplayMemberPath="Title"
-                                         BorderBrush="{StaticResource Rule}" SelectionChanged="SettingChanged"/>
+                                         BorderBrush="{StaticResource ControlBorder}" SelectionChanged="SettingChanged"/>
                                 <TextBlock x:Name="SettingDescription" Style="{StaticResource Hint}" Margin="0,8,0,16"/>
                                 <Border Height="1" Background="{StaticResource Rule}" Margin="0,2,0,14"/>
                                 <TextBlock Text="Personaggio" FontWeight="SemiBold" Margin="0,0,0,6"/>
@@ -134,7 +134,7 @@
                                                                 <Setter Property="Visibility" Value="Visible"/>
                                                             </DataTrigger>
                                                             <Trigger Property="IsMouseOver" Value="True">
-                                                                <Setter Property="Foreground" Value="#FFD1CB"/>
+                                                                <Setter Property="Foreground" Value="{StaticResource DangerInk}"/>
                                                             </Trigger>
                                                         </Style.Triggers>
                                                     </Style>
@@ -204,7 +204,7 @@
                 <TextBlock x:Name="StatusText" VerticalAlignment="Center" Margin="0,0,8,0" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
             </DockPanel>
         </Border>
-        <Grid x:Name="DeleteOverlay" Grid.RowSpan="3" Visibility="Collapsed" Background="#B0081015"
+        <Grid x:Name="DeleteOverlay" Grid.RowSpan="3" Visibility="Collapsed" Background="{StaticResource Overlay}"
               KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.ControlTabNavigation="Cycle"
               KeyboardNavigation.DirectionalNavigation="Cycle" PreviewKeyDown="DeleteOverlayKeyDown"
               PreviewMouseLeftButtonDown="DeleteOverlayMouseDown">
@@ -233,7 +233,7 @@
                     <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,22,0,0">
                         <Button x:Name="CancelDeleteButton" Content="Annulla" IsDefault="True" Click="CancelDeleteClick" Margin="0,0,10,0"/>
                         <Button x:Name="ConfirmDeleteButton" Content="Elimina definitivamente" Click="ConfirmDeleteClick"
-                                Background="#522F32" BorderBrush="#A65E5D" Foreground="#FFD1CB"/>
+                                Style="{StaticResource DangerButton}"/>
                     </StackPanel>
                 </Grid>
             </Border>

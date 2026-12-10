@@ -53,6 +53,12 @@ public partial class AgentSettingsWindow : Window
         Closed += (_, _) => loading?.Cancel();
     }
 
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        NativeTitleBar.Apply(this);
+    }
+
     private static ComboBox Selector(string name)
     {
         var box = new ComboBox { Margin = new Thickness(0, 5, 6, 5), DisplayMemberPath = "Name", SelectedValuePath = "Id" };

@@ -19,6 +19,7 @@ public partial class NotesPanel : UserControl
     public NotesPanel()
     {
         InitializeComponent();
+        RichTextSelection.Attach(NotesEditor);
         DataObject.AddPastingHandler(NotesEditor, OnPasting);
     }
 

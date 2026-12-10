@@ -80,6 +80,10 @@ Per compilare, eseguire i controlli offline e creare il pacchetto Windows x64:
 
 La release include il runtime desktop .NET 11 e crea `release\VerbaFabula.exe` e `release\VerbaFabula-win-x64.zip`. Per l'archivio con le sole ambientazioni ufficiali usa `--publicOnly`. Sono disponibili anche `--testOnly`, `--skipTest`, `--skipZip` e `--help`. Estrai l'intera cartella prima di avviare l'eseguibile. La release precedente viene mantenuta se compilazione o verifica falliscono.
 
+## Colori dell’interfaccia
+
+Per cambiare i colori dell’intera applicazione, modifica [Palette.xaml](src/VerbaFabula.Desktop/Theme/Palette.xaml) e ricompila. Usa le chiavi delle risorse con `StaticResource` in XAML e `FindResource` in C#. I controlli offline verificano la centralizzazione dei colori e il contrasto.
+
 ## Ambientazioni e prompt
 
 Le ambientazioni sono cartelle sotto `ambientazioni/` (nella release, accanto all'eseguibile). Un pacchetto v2 contiene `ambientazione.json`, `personaggio.md` e una wiki Markdown iniziale sotto `wiki/pubblica/` e `wiki/privata/`. Per crearne una, copia una cartella esistente e modifica il manifesto, la scheda predefinita e le pagine wiki. Esempio di manifesto:

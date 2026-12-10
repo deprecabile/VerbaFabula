@@ -35,6 +35,7 @@
             <Border Grid.Column="2" Background="{StaticResource Inset}" BorderBrush="{StaticResource Rule}" BorderThickness="1" CornerRadius="4" Padding="12,8,6,8">
                 <RichTextBox x:Name="Page" BorderThickness="0" Background="Transparent" MaxWidth="790" Padding="0"
                              Foreground="{StaticResource Ink}" IsReadOnly="True" IsDocumentEnabled="True"
+                             SelectionBrush="{StaticResource RichTextSelection}" SelectionOpacity="1" CaretBrush="{StaticResource Accent}"
                              VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                              AutomationProperties.LabeledBy="{Binding ElementName=CharacterName}"/>
             </Border>

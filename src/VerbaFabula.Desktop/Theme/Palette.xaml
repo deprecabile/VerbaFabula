@@ -1,0 +1,46 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Superfici e separatori -->
+    <Color x:Key="NearBlack">#080809</Color>
+    <SolidColorBrush x:Key="Ground" Color="{StaticResource NearBlack}"/>
+    <SolidColorBrush x:Key="Inset" Color="#101011"/>
+    <SolidColorBrush x:Key="Surface" Color="#151516"/>
+    <SolidColorBrush x:Key="Raised" Color="#222224"/>
+    <SolidColorBrush x:Key="Rule" Color="#424246"/>
+    <SolidColorBrush x:Key="ControlBorder" Color="#74797E"/>
+
+    <!-- Testo e accenti -->
+    <Color x:Key="Ivory">#F3F0E7</Color>
+    <Color x:Key="Gold">#E9C387</Color>
+    <SolidColorBrush x:Key="Ink" Color="{StaticResource Ivory}"/>
+    <SolidColorBrush x:Key="Muted" Color="#C5C6C2"/>
+    <SolidColorBrush x:Key="DisabledInk" Color="#8C9C9E"/>
+    <SolidColorBrush x:Key="Accent" Color="{StaticResource Gold}"/>
+    <SolidColorBrush x:Key="Cool" Color="#9BCBC3"/>
+
+    <!-- Interazioni. Hover e Pressed si sovrappongono allo sfondo del pulsante. -->
+    <SolidColorBrush x:Key="FocusBorder" Color="{StaticResource Gold}"/>
+    <SolidColorBrush x:Key="Hover" Color="#1AFFFFFF"/>
+    <SolidColorBrush x:Key="Pressed" Color="#2EFFFFFF"/>
+    <SolidColorBrush x:Key="Selected" Color="#2D4140"/>
+    <SolidColorBrush x:Key="TextSelection" Color="#C3F5EC"/>
+    <SolidColorBrush x:Key="TextSelectionInk" Color="{StaticResource NearBlack}"/>
+    <!-- Evidenziazione provvisoria finché RichTextBox non ha disposto il testo. -->
+    <SolidColorBrush x:Key="RichTextSelection" Color="#4390FFED"/>
+    <SolidColorBrush x:Key="ScrollThumbBrush" Color="#82918F"/>
+
+    <!-- Finestre modali e azioni distruttive -->
+    <SolidColorBrush x:Key="Overlay" Color="#B0080809"/>
+    <SolidColorBrush x:Key="DangerBackground" Color="#522F32"/>
+    <SolidColorBrush x:Key="DangerBorder" Color="#CD8986"/>
+    <SolidColorBrush x:Key="DangerInk" Color="#FFD1CB"/>
+
+    <!-- Carta e rosa dei venti -->
+    <SolidColorBrush x:Key="ChartContours" Color="#40514F"/>
+    <SolidColorBrush x:Key="ChartRoute" Color="#8A9B89"/>
+    <SolidColorBrush x:Key="ChartMarker" Color="#D4B781"/>
+    <SolidColorBrush x:Key="CompassLines" Color="#5A706D"/>
+    <SolidColorBrush x:Key="CompassShadow" Color="#A58B61"/>
+    <SolidColorBrush x:Key="CompassLight" Color="#EAD09D"/>
+    <SolidColorBrush x:Key="CompassCenter" Color="#28393C"/>
+</ResourceDictionary>

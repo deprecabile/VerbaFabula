@@ -15,6 +15,7 @@ public sealed partial class ChatMessageView : RichTextBox
     public ChatMessageView()
     {
         Document.PagePadding = new Thickness(0);
+        RichTextSelection.Attach(this);
         DataContextChanged += (_, e) => ShowMessage(e.NewValue as ChatLine);
     }
 
