@@ -9,7 +9,8 @@ namespace VerbaFabula.Desktop;
 public sealed partial class ChatMessageView : RichTextBox
 {
     // Alcuni modelli restituiscono i delimitatori con gli asterischi già sottoposti a escape.
-    [GeneratedRegex(@"(?<marker>\*\*|\\\*\\\*)(?<text>.+?)\k<marker>")]
+    [GeneratedRegex(@"(?<marker>\*\*|\\\*\\\*)(?<text>.+?)\k<marker>" +
+                    @"|(?<!\*)(?<single>\\?\*)(?!\s)(?<text>[^*]+?)(?<!\s)\k<single>(?!\*)")]
     private static partial Regex BoldSpans();
 
     public ChatMessageView()
