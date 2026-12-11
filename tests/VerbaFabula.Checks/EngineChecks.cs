@@ -745,7 +745,7 @@ internal static class EngineChecks
         if (!success) throw new InvalidOperationException("Verifica motore fallita: " + label);
     }
 
-    private sealed class ScriptedRunner : IAgentRunner
+    internal sealed class ScriptedRunner : IAgentRunner
     {
         public Dictionary<AgentRole, string> Instructions { get; } = [];
         public int AuthorCalls { get; private set; }

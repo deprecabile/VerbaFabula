@@ -58,6 +58,21 @@ Nelle prove locali un’opzione sconosciuta o un valore mancante hanno restituit
 dotnet run --project tests/VerbaFabula.Checks
 ```
 
+`GameSessionChecks` verifica la sessione condivisa tra due osservatori, il rifiuto degli invii concorrenti, il recupero dei turni interrotti e il rilascio dei blocchi. `SessionNotesChecks` prova l'accesso in sola lettura, il passaggio dell'editor e il recupero dopo errori di lettura o scrittura.
+
+### Reattività WPF
+
+Esegui la prova su Windows, senza altre compilazioni o test in corso.
+
+```powershell
+dotnet run --project tests/VerbaFabula.WpfChecks -c Release
+dotnet run --project tests/VerbaFabula.WpfChecks -c Release -- --long
+```
+
+La prova usa la finestra WPF invisibile, una campagna temporanea e agenti simulati. La versione lunga aggiunge 100 turni, misurando anche la risposta del dispatcher durante aggiornamenti, salvataggi e revisioni. Entrambe ripetono 20 volte i cambi di scheda, la scrittura nelle note e la ricerca in chat a riposo e durante le richieste al Game Master e al Consulente. La bozza viene scritta a riposo e resta in sola lettura durante le richieste. La prova controlla anche che le note siano integre dopo la riapertura.
+
+Il cronometro parte prima di accodare l'operazione da un altro thread a priorità `Input`. Si ferma quando il controllo ha raggiunto lo stato atteso e il dispatcher ha eseguito un passaggio a priorità `Background`. I valori includono l'attesa in coda e il lavoro WPF necessario ad aggiornare i controlli. Sono esclusi la tastiera fisica e il tempo di visualizzazione sul monitor. Il test riporta mediana, 95° percentile e massimo in millisecondi. Per i gruppi di almeno 20 campioni segnala un errore se il 95° percentile supera 100 ms o il massimo supera 500 ms. Sono soglie diagnostiche locali e la prova rimane separata dalla CI.
+
 ### Benchmark di sincronizzazione
 
 ```powershell

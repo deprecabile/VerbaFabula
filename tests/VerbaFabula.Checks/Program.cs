@@ -104,6 +104,8 @@ try
         WorkspaceChecks.Run(scratch.FullName, settings);
         IncrementalChecks.Run(scratch.FullName, settings);
         await NotesAutosaveChecks.RunAsync();
+        await GameSessionChecks.RunAsync(scratch.FullName, settings);
+        await SessionNotesChecks.RunAsync(scratch.FullName, settings);
         await EngineChecks.RunAsync(scratch.FullName, settings);
         await LongCampaignChecks.RunAsync(scratch.FullName, settings);
         await ProviderChecks.RunAsync(scratch.FullName);

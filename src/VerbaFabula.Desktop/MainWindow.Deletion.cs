@@ -2,7 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using VerbaFabula.Core;
+using VerbaFabula.Application;
 
 namespace VerbaFabula.Desktop;
 
@@ -20,7 +20,7 @@ public partial class MainWindow
 
     private void DeleteCampaignClick(object sender, RoutedEventArgs e)
     {
-        if (!MenuArea.IsEnabled || IsDeleteDialogOpen || sender is not Button { DataContext: CampaignInfo selected } button
+        if (!MenuArea.IsEnabled || IsDeleteDialogOpen || sender is not Button { DataContext: CampaignEntry selected } button
             || !selected.Equals(SavesList.SelectedItem)) return;
 
         deleteOrigin = button;
@@ -66,40 +66,8 @@ public partial class MainWindow
 
     private async void ConfirmDeleteClick(object sender, RoutedEventArgs e)
     {
-        if (!IsDeleteDialogOpen || DeleteOverlay.DataContext is not CampaignInfo selected) return;
+        if (!IsDeleteDialogOpen || DeleteOverlay.DataContext is not CampaignEntry selected) return;
         CancelDelete();
-        if (!selected.Equals(SavesList.SelectedItem) || deleting || activeRequest is not null || campaign is not null) return;
-
-        deleting = true;
-        UpdateControls();
-        SetStatus("Eliminazione della campagna…");
-        string? error = null;
-        try
-        {
-            try { await Task.Run(() => store.DeleteCampaign(selected)); }
-            catch (Exception ex)
-            {
-                error = $"Eliminazione non completata. {ex.Message}";
-                if (ex is System.IO.IOException or UnauthorizedAccessException)
-                    error += " Chiudi eventuali file aperti e premi «Aggiorna elenco».";
-            }
-
-            // A failed cleanup can still remove the entry from the catalog.
-            ShowSaves(await Task.Run(store.ListCampaigns), clearSelection: true);
-        }
-        catch (Exception ex)
-        {
-            SavesList.ItemsSource = null;
-            NoSaves.Visibility = Visibility.Collapsed;
-            error = $"{error} Impossibile leggere le campagne salvate. {ex.Message}".TrimStart();
-        }
-        finally
-        {
-            deleting = false;
-            SetStatus(error);
-            UpdateControls();
-            if (closeWhenFinished && error is null) Close();
-            closeWhenFinished = false;
-        }
+        if (selected.Equals(SavesList.SelectedItem)) await session.DeleteCampaignAsync(selected.Selection);
     }
 }

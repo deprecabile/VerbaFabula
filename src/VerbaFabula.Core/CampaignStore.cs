@@ -83,7 +83,7 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
     }
 
     // The lock lives beside the save so it can stay open across the directory rename.
-    // A game window keeps its shared handle until the player returns to the menu.
+    // The game session keeps its shared handle until the player returns to the menu.
     private static FileStream SessionLock(string path, bool exclusive = false)
     {
         var file = Path.Combine(Path.GetDirectoryName(path)!, $".{Path.GetFileName(path)}.sessione.lock");

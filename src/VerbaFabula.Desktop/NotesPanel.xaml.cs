@@ -6,10 +6,11 @@ using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
+using VerbaFabula.Application;
 
 namespace VerbaFabula.Desktop;
 
-public partial class NotesPanel : UserControl
+public partial class NotesPanel : UserControl, INotesEditor
 {
     private bool loading;
 
@@ -21,6 +22,18 @@ public partial class NotesPanel : UserControl
         InitializeComponent();
         RichTextSelection.Attach(NotesEditor);
         DataObject.AddPastingHandler(NotesEditor, OnPasting);
+    }
+
+    public void SetReadOnly(bool value) => NotesEditor.IsReadOnly = value;
+
+    Task INotesEditor.InvokeAsync(Func<Task> action) =>
+        Dispatcher.CheckAccess() ? action() : Dispatcher.InvokeAsync(action).Task.Unwrap();
+
+    NotesDecision INotesEditor.ResolveSaveError(string? details)
+    {
+        var dialog = new NotesSaveErrorWindow(details) { Owner = Window.GetWindow(this) };
+        dialog.ShowDialog();
+        return dialog.Retry ? NotesDecision.Retry : dialog.Discard ? NotesDecision.Discard : NotesDecision.Stay;
     }
 
     public void LoadDocument(byte[]? rtf)

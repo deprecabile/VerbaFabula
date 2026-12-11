@@ -5,33 +5,28 @@ using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using VerbaFabula.Core;
+using VerbaFabula.Application;
 using VerbaFabula.Agents;
 
 namespace VerbaFabula.Desktop;
 
 public partial class MainWindow : Window
 {
-    private readonly CampaignStore store;
-    private readonly GameEngine engine;
+    private readonly IGameSession session;
     private readonly AgentPreferencesStore preferences;
     private readonly string settingsRoot;
-    private CancellationTokenSource? activeRequest;
-    private CampaignView? campaign;
-    private IDisposable? campaignSession;
-    private bool deleting;
+    private GameSessionState rendered = new();
     private bool initialized;
-    private bool closeWhenFinished;
-    private string? notesPath;
+    private bool closing;
+    private bool canClose;
 
-    public MainWindow(string settingsRoot, CampaignStore store, GameEngine engine, AgentPreferencesStore preferences)
+    public MainWindow(string settingsRoot, IGameSession session, AgentPreferencesStore preferences)
     {
         InitializeComponent();
         this.settingsRoot = settingsRoot;
-        this.store = store;
-        this.engine = engine;
+        this.session = session;
         this.preferences = preferences;
         preferences.Restored += PreferencesRestored;
-        engine.Progress += EngineProgress;
         GameMaster.Configure("Game Master", "Le tue azioni fanno avanzare la storia.",
             "La scena iniziale comparirà qui.", "Invia azione", "Azione per il Game Master");
         Advisor.Configure("Consulente", "Ragiona sugli indizi a tempo fermo.",
@@ -40,12 +35,8 @@ public partial class MainWindow : Window
         Advisor.Submitted += async (_, _) => await SendAsync(Advisor);
         Advisor.ClearChatButton.Visibility = Visibility.Visible;
         Advisor.ClearChatButton.Click += ClearAdvisorClick;
-        Notes.Changed += (_, _) => notesAutosave?.MarkChanged();
         Notes.EditorLostFocus += SavePendingNotes;
-        Notes.IsVisibleChanged += (_, e) =>
-        {
-            if (e.NewValue is false) SavePendingNotes(Notes, EventArgs.Empty);
-        };
+        Notes.IsVisibleChanged += NotesVisibilityChanged;
         Deactivated += SavePendingNotes;
         initialized = true;
     }
@@ -56,41 +47,63 @@ public partial class MainWindow : Window
         NativeTitleBar.Apply(this);
     }
 
-    private void WindowLoaded(object sender, RoutedEventArgs e) => OpenMenu();
-    private async void MenuNavClick(object sender, RoutedEventArgs e) => await LeaveCampaignAsync();
-
-    private void OpenMenu()
+    private async void WindowLoaded(object sender, RoutedEventArgs e)
     {
-        ReleaseSession();
-        campaign = null;
-        Notes.LoadDocument(null);
-        GameMaster.ClearDraft();
-        Advisor.ClearDraft();
-        Title = "VerbaFabula";
-        GameNav.Visibility = SessionArea.Visibility = Visibility.Collapsed;
-        MenuArea.Visibility = Visibility.Visible;
-        SetStatus(null);
-        ScanCatalogs();
+        session.StateChanged += SessionStateChanged;
+        Render(session.Current);
+        if (rendered.InMenu) await session.RefreshCatalogAsync();
     }
 
-    private void ReleaseSession()
+    private void SessionStateChanged(GameSessionState state) => Dispatcher.InvokeAsync(() => Render(state));
+
+    private void Render(GameSessionState next)
     {
-        notesAutosave?.Dispose();
-        notesAutosave = null;
-        campaignSession?.Dispose();
-        campaignSession = null;
-        notesPath = null;
+        if (canClose || next.Version <= rendered.Version) return;
+        var previous = rendered;
+        rendered = next;
+        if (previous.Catalog != next.Catalog) ShowCatalog(next.Catalog, next.Operation == GameOperation.Delete);
+        if (previous.Campaign?.SessionId != next.Campaign?.SessionId)
+        {
+            ResetNotes();
+            GameMaster.ClearDraft();
+            Advisor.ClearDraft();
+            SideTabs.SelectedIndex = 0;
+        }
+        if (next.Campaign is { } campaign)
+        {
+            if (previous.Campaign != campaign)
+                ShowCampaign(campaign, previous.Campaign?.SessionId != campaign.SessionId);
+            if (Notes.IsVisible && access == NotesAccess.ReadOnly && next.Notes is { } notes &&
+                (previous.Notes?.Revision != notes.Revision || !notes.InUse))
+                _ = OpenNotesAsync();
+            ShowNotesStatus(next.Notes);
+        }
+        else
+        {
+            Title = "VerbaFabula";
+            GameNav.Visibility = SessionArea.Visibility = Visibility.Collapsed;
+            MenuArea.Visibility = Visibility.Visible;
+        }
+        SetStatus(next.Status);
+        UpdateControls();
+    }
+
+    private async void MenuNavClick(object sender, RoutedEventArgs e)
+    {
+        if (rendered.Campaign is not { } campaign) return;
+        var result = await session.LeaveCampaignAsync(campaign.SessionId);
+        Render(session.Current);
+        if (result.Outcome == CommandOutcome.Cancelled) FocusNotes();
     }
 
     protected override void OnClosed(EventArgs e)
     {
         preferences.Restored -= PreferencesRestored;
-        engine.Progress -= EngineProgress;
-        ReleaseSession();
+        session.StateChanged -= SessionStateChanged;
         base.OnClosed(e);
     }
 
-    private void RefreshClick(object sender, RoutedEventArgs e) => ScanCatalogs();
+    private async void RefreshClick(object sender, RoutedEventArgs e) => await session.RefreshCatalogAsync();
 
     private void PreferencesRestored(CliProvider provider, string backup)
     {
@@ -98,58 +111,36 @@ public partial class MainWindow : Window
         {
             var message = $"Le impostazioni IA non erano valide. Ho ripristinato i valori predefiniti.\n" +
                 $"CLI attiva: {provider}\nCopia delle impostazioni precedenti: {backup}";
-            if (activeRequest is null)
+            var current = session.Current;
+            if (!current.Cancellable)
                 MessageBox.Show(this, message, "Impostazioni IA ripristinate", MessageBoxButton.OK, MessageBoxImage.Information);
             else if (MessageBox.Show(this, message + $"\n\nInviare la richiesta a {provider}?",
                 "Impostazioni IA ripristinate", MessageBoxButton.YesNo, MessageBoxImage.Question,
                 MessageBoxResult.No) != MessageBoxResult.Yes)
-                activeRequest.Cancel();
+                session.CancelCurrentOperation(current.OperationId);
         });
     }
 
     private void AgentSettingsClick(object sender, RoutedEventArgs e)
     {
-        if (activeRequest != null) return;
+        if (!session.Current.Idle) return;
         try { new AgentSettingsWindow(preferences) { Owner = this }.ShowDialog(); }
         catch (Exception ex) { SetStatus(ex.Message); }
     }
 
-    private void ScanCatalogs()
+    private void ShowCatalog(GameCatalog catalog, bool clearSelection)
     {
-        var previousSetting = (SettingsList.SelectedItem as SettingInfo)?.Id;
-        SetStatus(null);
-        try
-        {
-            var settings = store.ListSettings(message => SetStatus(message));
-            SettingsList.ItemsSource = settings;
-            SettingsList.SelectedItem = settings.FirstOrDefault(x => x.Id == previousSetting) ?? settings.FirstOrDefault();
-            UpdateSetting();
-        }
-        catch (Exception ex)
-        {
-            SettingsList.ItemsSource = null;
-            UpdateSetting();
-            SetStatus($"Impossibile leggere le ambientazioni. {ex.Message}");
-        }
-        try { ShowSaves(store.ListCampaigns(SetStatus)); }
-        catch (Exception ex)
-        {
-            SavesList.ItemsSource = null;
-            NoSaves.Visibility = Visibility.Collapsed;
-            SetStatus($"Impossibile leggere le campagne salvate. {ex.Message}");
-        }
-        UpdateControls();
-    }
-
-    private void ShowSaves(IReadOnlyList<CampaignInfo> campaigns, bool clearSelection = false)
-    {
-        var previousSave = (SavesList.SelectedItem as CampaignInfo)?.Path;
-        var saves = campaigns.Select(info => info with { UpdatedAt = info.UpdatedAt.ToLocalTime() }).ToList();
+        var previousSetting = (SettingsList.SelectedItem as SettingEntry)?.Id;
+        SettingsList.ItemsSource = catalog.Settings;
+        SettingsList.SelectedItem = catalog.Settings.FirstOrDefault(x => x.Id == previousSetting) ?? catalog.Settings.FirstOrDefault();
+        UpdateSetting();
+        var previousSave = (SavesList.SelectedItem as CampaignEntry)?.Selection;
+        var saves = catalog.Campaigns.Select(info => info with { UpdatedAt = info.UpdatedAt.ToLocalTime() }).ToList();
         var view = new ListCollectionView(saves);
-        view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(CampaignInfo.SettingId)));
+        view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(CampaignEntry.SettingId)));
         SavesList.ItemsSource = view;
         SavesList.SelectedItem = clearSelection ? null :
-            saves.FirstOrDefault(x => x.Path == previousSave) ?? saves.FirstOrDefault();
+            saves.FirstOrDefault(x => x.Selection == previousSave) ?? saves.FirstOrDefault();
         NoSaves.Visibility = saves.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         SavesList.Visibility = saves.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
@@ -161,7 +152,7 @@ public partial class MainWindow : Window
 
     private void UpdateSetting()
     {
-        var setting = SettingsList.SelectedItem as SettingInfo;
+        var setting = SettingsList.SelectedItem as SettingEntry;
         SettingDescription.Text = setting?.Description ?? $"Nessuna ambientazione disponibile. Aggiungi un pacchetto in {settingsRoot} e aggiorna l’elenco.";
         PresetName.Text = setting?.DefaultCharacter ?? "";
         UpdateControls();
@@ -185,14 +176,9 @@ public partial class MainWindow : Window
 
     private async void CreateClick(object sender, RoutedEventArgs e)
     {
-        if (SettingsList.SelectedItem is not SettingInfo setting) return;
+        if (SettingsList.SelectedItem is not SettingEntry setting) return;
         string? character = Custom.IsChecked == true ? CharacterBox.Text : null;
-        await RunGameRequestAsync("Preparazione della campagna e della scena iniziale…", ct =>
-        {
-            ct.ThrowIfCancellationRequested();
-            var created = store.Create(setting, character, out campaignSession);
-            return engine.PrepareAsync(created.Path, ct);
-        });
+        await session.CreateCampaignAsync(setting.Id, character);
     }
 
     private async void LoadClick(object sender, RoutedEventArgs e) => await LoadSelectionAsync();
@@ -205,35 +191,15 @@ public partial class MainWindow : Window
 
     private async Task LoadSelectionAsync()
     {
-        if (activeRequest is not null || SavesList.SelectedItem is not CampaignInfo selected) return;
-        await RunGameRequestAsync("Caricamento della campagna…", ct =>
-        {
-            campaignSession = store.AcquireSession(selected);
-            var saved = store.LoadView(selected.Path);
-            ct.ThrowIfCancellationRequested();
-            return saved.PendingWikiReview ? engine.PrepareAsync(selected.Path, ct) : Task.FromResult(saved);
-        });
+        if (!IsDeleteDialogOpen && SavesList.SelectedItem is CampaignEntry selected)
+            await session.LoadCampaignAsync(selected.Selection);
     }
 
-    private void EngineProgress(string message, CampaignView? view)
+    private void ShowCampaign(PlayingCampaign next, bool changing)
     {
-        Dispatcher.Invoke(() =>
-        {
-            if (activeRequest is null) return;
-            SetStatus(message);
-            if (view is null) return;
-            if (notesPath != view.Info.Path) Notes.IsEnabled = false;
-            ShowCampaign(view);
-        });
-    }
-
-    private void ShowCampaign(CampaignView next)
-    {
-        var changing = campaign?.Info.Path != next.Info.Path;
-        campaign = next;
-        Title = $"{next.Info.SettingTitle} • Campagna {next.Info.Number} | VerbaFabula";
-        CampaignHeader.Text = $"{next.Info.CharacterName}  ·  {next.Info.SettingTitle}";
-        TurnHeader.Text = $"Campagna {next.Info.Number}  ·  Turno {next.Turn}";
+        Title = $"{next.SettingTitle} • Campagna {next.Number} | VerbaFabula";
+        CampaignHeader.Text = $"{next.CharacterName}  ·  {next.SettingTitle}";
+        TurnHeader.Text = $"Campagna {next.Number}  ·  Turno {next.Turn}";
         SceneHeader.Text = next.Scene is { } scene
             ? $"{scene.LocationName} · {scene.Day} {scene.Month} {scene.Year}, {scene.Time} · {scene.TemperatureC}°C {scene.Weather}"
             : next.Phase == CampaignPhase.AwaitingAnswer ? "Il Game Master attende un chiarimento sul personaggio."
@@ -246,12 +212,11 @@ public partial class MainWindow : Window
         }
         GameMaster.ShowHistory(next.GameChat);
         Advisor.ShowHistory(next.AdvisorChat);
-        CharacterSheet.Show(next.Info.CharacterName, next.CharacterSections, changing);
+        CharacterSheet.Show(next.CharacterName, next.CharacterSections, changing);
         JournalText.Text = string.IsNullOrWhiteSpace(next.Journal) ? "Qui troverai le tue scoperte e le missioni emerse durante la storia." : next.Journal;
         MenuArea.Visibility = Visibility.Collapsed;
         GameNav.Visibility = SessionArea.Visibility = Visibility.Visible;
         if (changing) SelectPage(showJournal: false);
-        UpdateControls();
     }
 
     private void PlayNavClick(object sender, RoutedEventArgs e) => SelectPage(showJournal: false);
@@ -271,18 +236,15 @@ public partial class MainWindow : Window
 
     private async void RetryClick(object sender, RoutedEventArgs e)
     {
-        if (campaign is null) return;
-        var path = campaign.Info.Path;
-        await RunGameRequestAsync("Preparazione della scena…", ct => engine.PrepareAsync(path, ct));
+        if (rendered.Campaign is { } campaign) await session.RetryPreparationAsync(campaign.SessionId);
     }
 
     private async void ClearAdvisorClick(object sender, RoutedEventArgs e)
     {
-        if (activeRequest is not null || campaign is null) return;
-        var path = campaign.Info.Path;
-        await RunGameRequestAsync("Pulizia della chat del Consulente…",
-            ct => Task.FromResult(store.ClearAdvisorChat(path, ct)));
-        if (campaign.AdvisorChat.Count == 0)
+        if (rendered.Campaign is not { } campaign) return;
+        var result = await session.ClearAdvisorChatAsync(campaign.SessionId);
+        Render(session.Current);
+        if (result.Outcome == CommandOutcome.Completed && rendered.Campaign?.SessionId == campaign.SessionId)
         {
             Advisor.ClearSearch();
             if (CanFocusChat(Advisor)) Advisor.FocusDraft();
@@ -291,121 +253,68 @@ public partial class MainWindow : Window
 
     private async Task SendAsync(ChatPanel panel)
     {
-        if (activeRequest is not null || campaign is null || panel.Draft.Length == 0) return;
-        bool gm = panel == GameMaster;
-        var path = campaign.Info.Path;
+        if (rendered.Campaign is not { } campaign) return;
         var message = panel.Draft;
-        int previousLength = gm ? campaign.GameChat.Count : campaign.AdvisorChat.Count;
-        await RunGameRequestAsync(gm ? "Il Game Master sta risolvendo la tua azione…" : "Il Consulente sta rispondendo…",
-            ct => gm ? engine.ActAsync(path, message, ct) : engine.AdviseAsync(path, message, ct));
-        if (campaign is not null)
-        {
-            var chat = gm ? campaign.GameChat : campaign.AdvisorChat;
-            if (chat.Skip(previousLength).Any(line => line.Speaker == "Giocatore" && line.Text == message))
-                panel.ClearDraft();
-            if (CanFocusChat(panel)) panel.FocusDraft();
-        }
+        var result = panel == GameMaster
+            ? await session.ActAsync(campaign.SessionId, message)
+            : await session.AdviseAsync(campaign.SessionId, message);
+        Render(session.Current);
+        if (rendered.Campaign?.SessionId != campaign.SessionId) return;
+        if (result.MessageRecorded && panel.Draft == message) panel.ClearDraft();
+        if (CanFocusChat(panel)) panel.FocusDraft();
     }
 
-    private async Task RunGameRequestAsync(string activity, Func<CancellationToken, Task<CampaignView>> run)
-    {
-        if (activeRequest is not null || leavingCampaign || deleting || IsDeleteDialogOpen) return;
-        using var request = new CancellationTokenSource();
-        activeRequest = request;
-        UpdateControls();
-        SetStatus(activity);
-        try
-        {
-            // Store operations are synchronous. Disk and CLI activity both stay off the UI thread.
-            var result = await Task.Run(() => run(request.Token));
-            if (notesPath != result.Info.Path)
-            {
-                await OpenNotesAsync(result.Info.Path, CancellationToken.None);
-                notesPath = result.Info.Path;
-            }
-            ShowCampaign(result);
-            SetStatus(result.Notice ?? (result.NeedsPreparation ? "La preparazione della campagna è in sospeso." : null));
-        }
-        catch (Exception ex)
-        {
-            var message = ex is OperationCanceledException ? "Operazione annullata." : ex.Message;
-            if (campaign is not null)
-            {
-                try { ShowCampaign(store.LoadView(campaign.Info.Path)); }
-                catch (Exception reloadError) { message += $" Impossibile rileggere il salvataggio. {reloadError.Message}"; }
-            }
-            else
-            {
-                ReleaseSession();
-                ScanCatalogs();
-            }
-            SetStatus(message);
-        }
-        finally
-        {
-            activeRequest = null;
-            UpdateControls();
-            if (closeWhenFinished) Close();
-        }
-    }
+    private bool CanFocusChat(ChatPanel panel) => !closing && rendered.Idle && panel.IsVisible && !NotesTab.IsSelected;
 
     private void SetStatus(string? text)
     {
         StatusText.Text = text ?? "";
-        StatusArea.Visibility = string.IsNullOrWhiteSpace(text) && activeRequest is null && campaign?.NeedsPreparation != true
+        StatusArea.Visibility = string.IsNullOrWhiteSpace(text) && rendered.Idle && !rendered.CanPrepare
             ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void UpdateControls()
     {
         if (!initialized) return;
-        var idle = activeRequest is null && !leavingCampaign && !deleting && !IsDeleteDialogOpen;
-        MenuArea.IsEnabled = MenuNav.IsEnabled = AgentSettingsButton.IsEnabled = idle;
-        CreateButton.IsEnabled = SettingsList.SelectedItem is SettingInfo
+        MenuArea.IsEnabled = rendered.InMenu && !IsDeleteDialogOpen;
+        AgentSettingsButton.IsEnabled = rendered.Idle && !IsDeleteDialogOpen;
+        SessionArea.IsEnabled = GameNav.IsEnabled = !rendered.Stopping && rendered.Operation != GameOperation.Leave;
+        MenuNav.IsEnabled = rendered.CanLeave;
+        CreateButton.IsEnabled = rendered.CanCreate && SettingsList.SelectedItem is SettingEntry
             && (Custom.IsChecked != true || !string.IsNullOrWhiteSpace(CharacterBox.Text));
-        LoadButton.IsEnabled = SavesList.SelectedItem is CampaignInfo;
-        GameMaster.AllowSending(idle && campaign is { NeedsPreparation: false });
-        Advisor.AllowSending(idle && campaign is { Phase: CampaignPhase.Playing });
-        Advisor.ClearChatButton.IsEnabled = idle && campaign is { AdvisorChat.Count: > 0 };
-        RetryButton.Visibility = idle && campaign is { NeedsPreparation: true } ? Visibility.Visible : Visibility.Collapsed;
-        BusyBar.Visibility = activeRequest is not null || deleting ? Visibility.Visible : Visibility.Collapsed;
-        CancelButton.Visibility = activeRequest is null ? Visibility.Collapsed : Visibility.Visible;
-        CancelButton.IsEnabled = activeRequest?.IsCancellationRequested == false;
-        SetStatus(StatusText.Text);
+        LoadButton.IsEnabled = rendered.CanLoad && SavesList.SelectedItem is CampaignEntry;
+        GameMaster.AllowSending(rendered.CanAct);
+        Advisor.AllowSending(rendered.CanAdvise);
+        Advisor.ClearChatButton.IsEnabled = rendered.CanClearAdvisor;
+        RetryButton.Visibility = rendered.CanPrepare ? Visibility.Visible : Visibility.Collapsed;
+        BusyBar.Visibility = rendered.Idle ? Visibility.Collapsed : Visibility.Visible;
+        CancelButton.Visibility = rendered.Cancellable ? Visibility.Visible : Visibility.Collapsed;
+        CancelButton.IsEnabled = rendered.CanCancel;
     }
 
-    private void CancelClick(object sender, RoutedEventArgs e)
-    {
-        activeRequest?.Cancel();
-        CancelButton.IsEnabled = false;
-        SetStatus("Annullamento in corso…");
-    }
+    private void CancelClick(object sender, RoutedEventArgs e) => session.CancelCurrentOperation(rendered.OperationId);
 
     private async void WindowClosing(object? sender, CancelEventArgs e)
     {
+        if (canClose) return;
+        e.Cancel = true;
         if (IsDeleteDialogOpen)
         {
-            e.Cancel = true;
             CancelDelete();
             return;
         }
-        if (deleting || leavingCampaign)
+        if (closing) return;
+        closing = true;
+        // Close must run after WPF has returned from the initial Closing event.
+        await Task.Yield();
+        var result = await session.ShutdownAsync();
+        canClose = result.Outcome == CommandOutcome.Completed;
+        if (canClose) Close();
+        else
         {
-            e.Cancel = true;
-            closeWhenFinished = true;
-            return;
+            closing = false;
+            Render(session.Current);
+            if (result.Outcome == CommandOutcome.Cancelled) FocusNotes();
         }
-        if (activeRequest is null)
-        {
-            if (notesAutosave?.HasPendingChanges != true) return;
-            e.Cancel = true;
-            closeWhenFinished = true;
-            await LeaveCampaignAsync();
-            return;
-        }
-        e.Cancel = true;
-        closeWhenFinished = true;
-        activeRequest.Cancel();
-        SetStatus("Chiusura della campagna in corso…");
     }
 }

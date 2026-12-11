@@ -1,15 +1,27 @@
 # Architettura
 
-La soluzione `VerbaFabula.slnx` separa il motore narrativo, i runner delle CLI, l'interfaccia Windows e i controlli offline.
+La soluzione `VerbaFabula.slnx` separa il motore narrativo, la sessione applicativa, i runner delle CLI, l'interfaccia Windows e i controlli offline.
 
 | Progetto | Responsabilità |
 | --- | --- |
 | `src/VerbaFabula.Core/` | Risoluzione dei turni, campagne e salvataggi, wiki, ambientazioni e dati di gioco. |
+| `src/VerbaFabula.Application/` | Sessione condivisa, cataloghi, comandi di gioco, avanzamento e coordinamento delle note. Dipende solo da Core. |
 | `src/VerbaFabula.Agents/` | Avvio delle CLI Codex e Antigravity e caricamento dei profili per ruolo. |
 | `src/VerbaFabula.Desktop/` | Applicazione WPF, finestre, chat, diario e impostazioni. Stili e palette in `Theme/`. |
 | `tests/VerbaFabula.Checks/` | Controlli eseguibili con fixture temporanee e provider simulati. |
+| `tests/VerbaFabula.WpfChecks/` | Prove di reattività della finestra Windows con agenti simulati. |
 
-Il Desktop invia le azioni al motore. Il motore invoca i modelli attraverso un solo metodo, `IAgentRunner.RunAsync(request, ct)`. La richiesta contiene ruolo, istruzioni, contesto, eventuale schema JSON, conversazione e cartella di lavoro. La risposta contiene il testo e un eventuale identificatore opaco. Il Core conserva l’identificatore senza interpretarlo. Il provider attivo traduce le richieste in opzioni, permessi e sessioni della propria CLI.
+## Sessione applicativa
+
+All'avvio il Desktop costruisce un solo `GameSessionManager` e passa `IGameSession` alla finestra. La sessione mantiene il blocco della campagna dalla creazione o apertura fino al ritorno al menu o all'arresto. Una vista si iscrive a `StateChanged`, legge `Current` e applica soltanto versioni successive a quella visualizzata. Le notifiche arrivano in ordine fuori dal thread grafico. Scollegare un osservatore lascia proseguire il lavoro. La chiusura dell'applicazione richiede esplicitamente `ShutdownAsync`.
+
+La sessione accetta un comando di gioco alla volta e rifiuta subito quelli concorrenti. Il catalogo assegna identificatori opachi alle selezioni. Ogni apertura genera un nuovo `SessionId` e ogni comando riceve un `OperationId` per indirizzare l'annullamento. Un comando proveniente da una vecchia apertura non può agire sulla nuova partita. Le viste ricevono scena, storico, diario, scheda e comandi disponibili. I percorsi dei salvataggi, i riferimenti alle conversazioni IA e le trame private restano interni.
+
+La sessione mostra anche i turni confermati mentre il Curatore è al lavoro. L'esito del comando distingue un'interruzione della preparazione dall'effettiva registrazione del messaggio. Solo la vista che ha inviato la bozza può cancellarla, se `MessageRecorded` è vero e il testo è ancora quello inviato.
+
+`SessionNotes` coordina separatamente l'accesso a `note.rtf`. Un solo `INotesEditor` può modificarlo. Gli altri possono leggere l'ultima versione salvata e riaprirla al cambio di revisione. Il contesto dell'editor serializza importazione, acquisizione e notifiche delle modifiche. WPF converte il documento RTF. La perdita del focus salva mantenendo l'esclusiva, mentre l'uscita dalla scheda la cede dopo il salvataggio. Se la scrittura fallisce, l'editor conserva le modifiche fino al recupero o allo scarto esplicito. Il contenuto resta fuori dallo stato generale e dalle richieste IA.
+
+Il motore invoca i modelli attraverso un solo metodo, `IAgentRunner.RunAsync(request, ct)`. La richiesta contiene ruolo, istruzioni, contesto, eventuale schema JSON, conversazione e cartella di lavoro. La risposta contiene il testo e un eventuale identificatore opaco. Il Core conserva l’identificatore senza interpretarlo. Il provider attivo traduce le richieste in opzioni, permessi e sessioni della propria CLI.
 
 ## Integrare una nuova CLI
 

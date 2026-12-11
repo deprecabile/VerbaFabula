@@ -51,11 +51,12 @@ internal static class CliProcess
         {
             throw new InvalidOperationException($"Impossibile avviare {start.FileName}. Verifica l’installazione della CLI e il percorso dell’eseguibile.", error);
         }
-        using var cancellation = ct.Register(() =>
+        void Stop()
         {
             try { process.Kill(entireProcessTree: true); }
-            catch (Exception e) when (e is InvalidOperationException or Win32Exception) { }
-        });
+            catch (Exception e) when (e is InvalidOperationException or Win32Exception or AggregateException) { }
+        }
+        using var cancellation = ct.Register(Stop);
         var stdout = process.StandardOutput.ReadToEndAsync(ct);
         var stderr = process.StandardError.ReadToEndAsync(ct);
         try
@@ -76,7 +77,23 @@ internal static class CliProcess
         {
             // A descendant may still hold the pipes after the CLI parent has exited.
             try { await Task.WhenAll(stdout, stderr).WaitAsync(ct).ConfigureAwait(false); }
-            finally { ct.ThrowIfCancellationRequested(); }
+            finally
+            {
+                if (ct.IsCancellationRequested)
+                {
+                    // The pipe or WaitForExit callback can resume this method before
+                    // Stop runs. Disposing the registration alone would skip the kill.
+                    await cancellation.DisposeAsync().ConfigureAwait(false);
+                    if (!process.HasExited)
+                    {
+                        Stop();
+                        using var grace = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                        try { await process.WaitForExitAsync(grace.Token).ConfigureAwait(false); }
+                        catch (OperationCanceledException) when (grace.IsCancellationRequested) { }
+                    }
+                    ct.ThrowIfCancellationRequested();
+                }
+            }
         }
         ct.ThrowIfCancellationRequested();
         return new(process.ExitCode, await stdout.ConfigureAwait(false), await stderr.ConfigureAwait(false));

@@ -99,6 +99,7 @@ internal static class ProviderChecks
         }
         if (context == "attendi")
         {
+            using var held = File.Open(Path.Combine(workspace, ".in-attesa"), FileMode.Create, FileAccess.Write, FileShare.None);
             await Task.Delay(TimeSpan.FromMinutes(1));
             return true;
         }
@@ -279,12 +280,19 @@ internal static class ProviderChecks
         await DiagnosticsChecks.ExpectFailureAsync<TimeoutException>("scadenza Codex",
             "Codex ha superato il limite di 1 secondo.",
             () => CodexAgentRunner.RunAsync(profile with { TimeoutSeconds = 1 }, request with { Context = "attendi" }, default));
-        using var cancel = new CancellationTokenSource(300);
+        var marker = Path.Combine(workspace, ".in-attesa");
+        File.Delete(marker);
+        using var cancel = new CancellationTokenSource();
+        var pending = runner.RunAsync(request with { Context = "attendi" }, cancel.Token);
+        for (int i = 0; i < 500 && !File.Exists(marker) && !pending.IsCompleted; i++) await Task.Delay(10);
+        await cancel.CancelAsync();
         try
         {
-            await runner.RunAsync(request with { Context = "attendi" }, cancel.Token);
+            await pending;
             throw new InvalidDataException("Il sottoprocesso non ha rispettato l’annullamento.");
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
+        // The fake process holds this file exclusively until it has actually exited.
+        using var released = File.Open(marker, FileMode.Open, FileAccess.Read, FileShare.None);
     }
 }

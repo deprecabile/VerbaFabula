@@ -33,12 +33,16 @@ public sealed record Plot(string Id, string Title, string Kind, string LocationI
 
 public sealed record CharacterSection(string Path, string Title, string Markdown, bool HasContent);
 
+public enum PreparationInterruption { Failed, Cancelled }
+
 public sealed record CampaignView(CampaignInfo Info, int Turn, string LocationName, string Journal,
     IReadOnlyList<ChatLine> GameChat, IReadOnlyList<ChatLine> AdvisorChat, bool NeedsPreparation, SceneState? Scene = null)
 {
     [JsonIgnore]
     public required IReadOnlyList<CharacterSection> CharacterSections { get; init; }
     public string? Notice { get; init; }
+    [JsonIgnore]
+    public PreparationInterruption? Interruption { get; init; }
     public CampaignPhase Phase { get; init; }
     public bool PendingWikiReview { get; init; }
 }

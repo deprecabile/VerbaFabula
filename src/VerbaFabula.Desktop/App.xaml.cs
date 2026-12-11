@@ -1,11 +1,12 @@
 using System.IO;
 using System.Windows;
 using VerbaFabula.Agents;
+using VerbaFabula.Application;
 using VerbaFabula.Core;
 
 namespace VerbaFabula.Desktop;
 
-public partial class App : Application
+public partial class App : System.Windows.Application
 {
     private SingleInstance? singleInstance;
 
@@ -86,8 +87,9 @@ public partial class App : Application
         var store = new CampaignStore(settings, Path.Combine(userDirectory, "campagne"));
         var preferences = new AgentPreferencesStore(root, userDirectory);
         var prompts = new NarrativeInstructions(Path.Combine(root, "prompts"));
-        return new MainWindow(settings, store, new GameEngine(store, new ConfiguredAgentRunner(preferences), prompts,
-            Path.Combine(root, "gioco.settings.json")), preferences);
+        var session = new GameSessionManager(store, new ConfiguredAgentRunner(preferences), prompts,
+            Path.Combine(root, "gioco.settings.json"));
+        return new MainWindow(settings, session, preferences);
     }
 
     private static string FindContentRoot()

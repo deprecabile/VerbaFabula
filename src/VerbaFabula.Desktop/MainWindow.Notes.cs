@@ -1,94 +1,68 @@
 using System.Windows;
-using VerbaFabula.Core;
+using VerbaFabula.Application;
 
 namespace VerbaFabula.Desktop;
 
 public partial class MainWindow
 {
-    private NotesAutosave? notesAutosave;
-    private bool leavingCampaign;
+    private SessionNotes? displayedNotes;
+    private NotesAccess? access;
 
-    private bool CanFocusChat(ChatPanel panel) =>
-        !closeWhenFinished && !leavingCampaign && panel.IsVisible && !NotesTab.IsSelected;
-
-    private async Task OpenNotesAsync(string path, CancellationToken ct)
+    private void ResetNotes()
     {
-        SideTabs.SelectedIndex = 0;
-        Notes.IsEnabled = true;
-        try
+        displayedNotes = null;
+        access = null;
+        Notes.LoadDocument(null);
+        Notes.SetReadOnly(true);
+        NotesTab.Header = "Note";
+    }
+
+    private async void NotesVisibilityChanged(object sender, DependencyPropertyChangedEventArgs args)
+    {
+        if (args.NewValue is true) await OpenNotesAsync();
+        else if (displayedNotes is { } previous)
         {
-            var content = await store.LoadNotesAsync(path, ct);
-            ct.ThrowIfCancellationRequested();
-            Notes.LoadDocument(content);
-            SetNotesStatus(content is null ? "Note personali · Escluse dalle richieste IA" : "Note salvate", false);
-            notesAutosave = new NotesAutosave(Notes.CaptureDocument, bytes => store.SaveNotesAsync(path, bytes), SetNotesStatus);
-        }
-        catch (Exception ex) when (!ct.IsCancellationRequested)
-        {
-            // Never attach autosave to a blank document after an unsuccessful import.
-            Notes.LoadDocument(null);
-            Notes.IsEnabled = false;
-            SetNotesStatus($"Impossibile aprire note.rtf. Il file è rimasto intatto. {ex.Message}", true);
+            displayedNotes = null;
+            await previous.ReleaseAsync(Notes);
         }
     }
 
-    private void SetNotesStatus(string text, bool error)
+    private async Task OpenNotesAsync()
     {
-        NotesTab.Header = error ? "Note ⚠" : "Note";
-        Notes.SetStatus(text, error);
+        if (session.Notes is not { } notes) return;
+        displayedNotes = notes;
+        access = null;
+        Notes.SetStatus("Apertura delle note…");
+        Notes.SetReadOnly(true);
+        var result = await notes.OpenAsync(Notes);
+        if (displayedNotes != notes || !Notes.IsVisible) return;
+        access = result;
+        ShowNotesStatus(session.Current.Notes);
     }
 
-    private async void SavePendingNotes(object? sender, EventArgs e)
+    private void ShowNotesStatus(NotesState? state)
     {
-        if (!leavingCampaign && notesAutosave is { HasPendingChanges: true } pending)
-            await pending.FlushAsync();
+        if (state is null) return;
+        NotesTab.Header = state.Error ? "Note ⚠" : "Note";
+        if (access is null) return;
+        if (access == NotesAccess.ReadOnly)
+            Notes.SetStatus("Sola lettura · Note aperte in un’altra interfaccia");
+        else if (access == NotesAccess.Unavailable && Notes.IsVisible)
+            Notes.SetStatus("Impossibile aprire note.rtf. Il file è rimasto intatto.", true);
+        else
+            Notes.SetStatus(state.Status, state.Error);
     }
 
-    private async Task LeaveCampaignAsync()
+    private async void SavePendingNotes(object? sender, EventArgs args)
     {
-        if (leavingCampaign || activeRequest is not null) return;
-        leavingCampaign = true;
-        SessionArea.IsEnabled = GameNav.IsEnabled = false;
-        UpdateControls();
-        // Let WPF finish its Closing event before a successful flush can call Close again.
-        await Task.Yield();
-        bool stay = false;
-        try
-        {
-            if (notesAutosave is { } pending)
-            {
-                while (!await pending.FlushAsync(retryOnError: false))
-                {
-                    var dialog = new NotesSaveErrorWindow(pending.LastError?.Message) { Owner = this };
-                    dialog.ShowDialog();
-                    if (dialog.Discard) break;
-                    if (dialog.Retry) continue;
-                    stay = true;
-                    closeWhenFinished = false;
-                    pending.ScheduleRetry();
-                    break;
-                }
-            }
-        }
-        finally
-        {
-            leavingCampaign = false;
-            SessionArea.IsEnabled = GameNav.IsEnabled = true;
-            UpdateControls();
-        }
+        if (displayedNotes is { } notes) await notes.FlushAsync(Notes);
+    }
 
-        if (stay)
-        {
-            SelectPage(showJournal: false);
-            NotesTab.IsSelected = true;
-            Notes.UpdateLayout();
-            Notes.FocusEditor();
-        }
-        else if (closeWhenFinished)
-        {
-            ReleaseSession();
-            Close();
-        }
-        else OpenMenu();
+    private void FocusNotes()
+    {
+        SelectPage(showJournal: false);
+        NotesTab.IsSelected = true;
+        Notes.UpdateLayout();
+        Notes.FocusEditor();
     }
 }

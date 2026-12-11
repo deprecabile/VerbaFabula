@@ -132,8 +132,12 @@ public sealed partial class GameEngine(CampaignStore store, IAgentRunner runner,
         {
             var current = CampaignStore.View(store.Read(data.Path));
             var reason = ex is OperationCanceledException ? "Operazione annullata." : ex.Message;
-            return current with { Notice = JoinNotice(notice, "Partita salvata. " + reason +
-                (current.NeedsPreparation ? " Puoi riprendere la preparazione." : "")) };
+            return current with
+            {
+                Interruption = ex is OperationCanceledException ? PreparationInterruption.Cancelled : PreparationInterruption.Failed,
+                Notice = JoinNotice(notice, "Partita salvata. " + reason +
+                    (current.NeedsPreparation ? " Puoi riprendere la preparazione." : ""))
+            };
         }
     }
 

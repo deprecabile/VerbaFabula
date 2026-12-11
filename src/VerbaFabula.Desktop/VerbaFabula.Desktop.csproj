@@ -13,6 +13,7 @@
     <!-- Consente ai TextBox di disegnare le lettere selezionate con SelectionTextBrush. -->
     <RuntimeHostConfigurationOption Include="Switch.System.Windows.Controls.Text.UseAdornerForTextboxSelectionRendering" Value="false" />
     <ProjectReference Include="../VerbaFabula.Core/VerbaFabula.Core.csproj" />
+    <ProjectReference Include="../VerbaFabula.Application/VerbaFabula.Application.csproj" />
     <ProjectReference Include="../VerbaFabula.Agents/VerbaFabula.Agents.csproj" />
     <!-- A distribution includes only the shipped setting, even when the local catalog contains personal worlds. -->
     <Content Condition="'$(StageAllSettings)' != 'true'" Include="../../ambientazioni/fantasy/ambientazione.json;../../ambientazioni/fantasy/personaggio.md"
