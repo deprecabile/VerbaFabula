@@ -29,6 +29,21 @@ Il gioco legge un solo profilo completo alla volta. In ordine di precedenza cerc
 
 Per personalizzare i valori iniziali, copia il file distribuito nel file locale. Mantieni `active`, entrambi i profili, un eseguibile e un timeout fra 1 e 86400 secondi per profilo, oltre a tutti e quattro i ruoli. Un oggetto vuoto per un ruolo usa le scelte della CLI. I file locali restano fuori dallo ZIP. Le configurazioni precedenti specifiche di Codex non vengono importate. Riporta a mano eventuali personalizzazioni nel nuovo profilo.
 
+## CI e release su GitHub
+
+Su ogni push e pull request, il [workflow CI](../.github/workflows/ci.yml) parte da un checkout pulito su `windows-latest` con .NET 11 stabile. Il job **Build e controlli offline** ripristina le dipendenze con la cache NuGet, compila in Release trattando gli avvisi come errori ed esegue la suite senza Codex e Antigravity nel `PATH`. Le prove live e il benchmark restano manuali. Se `git status --porcelain --untracked-files=all` segnala modifiche, eliminazioni o file non tracciati, il job elenca i percorsi e fallisce.
+
+Per integrare modifiche in `main`, i collaboratori devono aprire una pull request, aggiornare il ramo rispetto a `main` e superare **Build e controlli offline**. Gli amministratori possono continuare a fare push diretti su `main`. In quel caso la CI verifica il commit dopo il push.
+
+Per preparare una versione, attendi che la CI su `main` sia verde, crea un tag annotato sul commit verificato e invia solo quel tag. Sostituisci `0.1.0` con la nuova versione.
+
+```powershell
+git tag -a 0.1.0 -m "VerbaFabula 0.1.0"
+git push origin refs/tags/0.1.0
+```
+
+Su ogni tag, dopo i controlli, **Pacchetto Windows** esegue `.\build_release.ps1 --publicOnly`, verifica l'installazione e allega `verba_fabula.zip` a una release in bozza. Una nuova esecuzione può sostituire lo ZIP della bozza. Se la release è già pubblicata, il job si ferma. Confronta l'hash SHA-256 dello ZIP con quello nel log del job e pubblica la bozza manualmente da GitHub Releases.
+
 ## Controlli
 
 I controlli offline usano campagne temporanee e simulano entrambi i provider. Il test di isolamento apre tre partite in due ambientazioni, verifica la cartella effettiva del processo e i documenti di ogni ruolo e riapre le partite in ordine inverso. Verifica anche che un identificatore di conversazione di un’altra partita o fase venga scartato. I controlli incrementali esercitano salvataggi e viste con campagne sintetiche di 500 pagine, verificando aggiornamenti e recupero dei contenuti senza usare date dei file per saltare confronti.
