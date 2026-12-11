@@ -1,0 +1,97 @@
+name: CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Build e controlli offline
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '11.0.x'
+
+      - name: Verifica SDK
+        id: sdk
+        run: |
+          $version = dotnet --version
+          if ($LASTEXITCODE -ne 0 -or $version -notmatch '^11\.0\.\d+$') {
+            throw "SDK .NET 11 stabile richiesto, versione rilevata $version"
+          }
+          Write-Host "SDK .NET $version"
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      # Senza PackageReference il restore può lasciare la cartella assente.
+      - name: Prepara la cartella dei pacchetti NuGet
+        run: New-Item -ItemType Directory -Force -Path "$HOME/.nuget/packages" | Out-Null
+
+      - name: Cache NuGet
+        uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ steps.sdk.outputs.version }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props', 'VerbaFabula.slnx') }}
+
+      - run: dotnet restore VerbaFabula.slnx
+      - run: dotnet build VerbaFabula.slnx -c Release -warnaserror --no-restore
+
+      - name: Controlli offline senza CLI dei provider
+        run: |
+          $env:PATH = "$(Split-Path (Get-Command dotnet.exe).Source);$env:SystemRoot\System32;$env:SystemRoot"
+          if (Get-Command codex, agy -CommandType Application -ErrorAction SilentlyContinue) {
+            throw 'CLI dei provider presente nel PATH dei controlli offline.'
+          }
+          dotnet run --project tests/VerbaFabula.Checks -c Release --no-build
+
+      - name: Verifica checkout pulito
+        if: ${{ !cancelled() }}
+        run: |
+          $changes = git status --porcelain --untracked-files=all
+          if ($LASTEXITCODE -ne 0) { throw 'git status non riuscito.' }
+          if ($changes) {
+            $changes | Write-Output
+            throw 'Il checkout contiene modifiche o file non tracciati.'
+          }
+
+  package:
+    name: Pacchetto Windows
+    needs: checks
+    if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '11.0.x'
+
+      - name: Crea e verifica il pacchetto pubblico
+        run: .\build_release.ps1 --publicOnly
+
+      - name: Allega lo ZIP alla bozza della release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $zip = 'release/verba_fabula.zip'
+          if (!(Test-Path -LiteralPath $zip -PathType Leaf)) { throw "Archivio mancante $zip" }
+          $tag = $env:GITHUB_REF_NAME
+          $release = gh api --paginate "repos/$env:GITHUB_REPOSITORY/releases" --jq '.[] | {tag_name, draft}' |
+            ConvertFrom-Json | Where-Object { $_.tag_name -ceq $tag }
+          if ($LASTEXITCODE -ne 0) { throw 'Impossibile leggere le release.' }
+          if (!$release) {
+            gh release create --verify-tag --draft --title $tag --generate-notes -- $tag $zip
+          } elseif ($release.draft) {
+            gh release upload --clobber -- $tag $zip
+          } else {
+            throw "La release $tag è già pubblicata."
+          }
