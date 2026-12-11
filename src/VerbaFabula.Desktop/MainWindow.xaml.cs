@@ -131,7 +131,7 @@ public partial class MainWindow : Window
             UpdateSetting();
             SetStatus($"Impossibile leggere le ambientazioni. {ex.Message}");
         }
-        try { ShowSaves(store.ListCampaigns()); }
+        try { ShowSaves(store.ListCampaigns(SetStatus)); }
         catch (Exception ex)
         {
             SavesList.ItemsSource = null;

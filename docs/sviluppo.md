@@ -29,7 +29,9 @@ Per personalizzare i valori iniziali, copia il file distribuito nel file locale.
 
 ## Controlli
 
-I controlli offline usano campagne temporanee e simulano entrambi i provider. Il test di isolamento apre tre partite in due ambientazioni, verifica la cartella effettiva del processo e i documenti di ogni ruolo e riapre le partite in ordine inverso. Verifica anche che un identificatore di conversazione di un’altra partita o fase venga scartato.
+I controlli offline usano campagne temporanee e simulano entrambi i provider. Il test di isolamento apre tre partite in due ambientazioni, verifica la cartella effettiva del processo e i documenti di ogni ruolo e riapre le partite in ordine inverso. Verifica anche che un identificatore di conversazione di un’altra partita o fase venga scartato. I controlli incrementali esercitano salvataggi e viste con campagne sintetiche di 500 pagine, verificando aggiornamenti e recupero dei contenuti senza usare date dei file per saltare confronti.
+
+Lo stato usa la cartella stabile `stato/`. Le scritture registrano le operazioni confermate in `.transazione/confermata.json` e archiviano i nuovi contenuti in `.transazione/dati/` solo quando necessari. Diagnosi e strumenti di recupero devono preservare questi dati. I blocchi della campagna coordinano gli aggiornamenti. Il motore rimanda la sostituzione dei soli file occupati e applica i metadati per ultimi. Le viste persistenti dei ruoli sono sotto la cartella sorella `workspace/` e restano fino all’eliminazione della campagna. `workspace.txt` nella radice della campagna contiene la chiave informativa della vista e si rigenera dopo uno spostamento.
 
 `DiagnosticsChecks` verifica la classificazione e i messaggi, inclusi i dati strutturati ambigui o malformati. `CatalogChecks` copre gli errori del catalogo. `ProviderChecks` e `SwitchingChecks` simulano le CLI per verificare anche timeout, annullamento, risposte parziali e il singolo tentativo di recupero della sessione GM. Nessuna di queste prove invia richieste a un modello.
 
@@ -38,6 +40,29 @@ Nelle prove locali un’opzione sconosciuta o un valore mancante hanno restituit
 ```powershell
 dotnet run --project tests/VerbaFabula.Checks
 ```
+
+### Benchmark di sincronizzazione
+
+```powershell
+dotnet run --project tests/VerbaFabula.Checks -c Release -- --benchmark-sync
+```
+
+Il benchmark offline usa due campagne temporanee con 500 e 2.000 pagine wiki totali. Dopo il riscaldamento, esegue quattro ripetizioni per ogni limite di concorrenza (1, 2, 4 e 8), variandone l’ordine. Cambia una pagina oppure il 5% delle pagine, mantenendo invariata la lunghezza dei file. Controlla i contenuti su disco fuori dalla misurazione.
+
+Il ciclo comprende lettura della campagna, salvataggio e sincronizzazione della vista del GM. Il programma riporta la mediana del ciclo e misura a parte la riapertura della vista invariata. Per scegliere il limite predefinito confronta la media geometrica dei tempi mediani relativi all’esecuzione sequenziale, con lo stesso peso per ciascuno dei quattro scenari. Esegui la prova senza altre compilazioni o test in corso.
+
+Il collaudo locale su Windows con 16 processori logici ha dato i seguenti tempi mediani del ciclo, in millisecondi. I risultati dipendono dall’hardware e dal carico della macchina.
+
+| Pagine totali | Modificate | Limite 1 | Limite 2 | Limite 4 | Limite 8 |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 500 | 1 | 756,3 | 448,7 | **292,0** | 316,5 |
+| 500 | 25 | 1.157,4 | 687,3 | **499,3** | 503,1 |
+| 2.000 | 1 | 2.688,8 | 1.648,2 | **1.052,4** | 1.195,1 |
+| 2.000 | 100 | 4.343,2 | 2.614,7 | **1.559,4** | 1.746,8 |
+
+Il limite scelto è **4**. Il tempo relativo complessivo è del 39,1% rispetto al sequenziale, contro il 60,0% con due operazioni e il 42,5% con otto.
+
+### Prove con le CLI
 
 Per le prove live autentica la CLI interessata. I test usano campagne e dati sintetici temporanei. `--live-opening Codex` usa Codex con `gpt-6-luna` e ragionamento `low`. Su Windows la versione di Codex installata deve supportare la sandbox MXC richiesta dal runner. `--live-opening Antigravity` usa Antigravity con `gemini-4-hydrogen` e ragionamento `low`. Entrambi verificano ideazione e scelta della premessa, preparazione della scheda e delle trame, apertura, quindi due azioni in una sessione di gioco ripresa. Queste prove consumano quota.
 

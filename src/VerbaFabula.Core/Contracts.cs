@@ -61,6 +61,8 @@ public sealed record CampaignData
     public List<string> ReviewedArcIds { get; init; } = [];
     public bool PendingWikiReview { get; init; }
     [JsonIgnore]
+    internal IReadOnlyDictionary<string, string>? CommittedFiles { get; init; }
+    [JsonIgnore]
     internal string? ReviewWarning { get; init; }
     [JsonIgnore]
     public string LocationId => Scene?.LocationId ?? Setting.StartLocation;

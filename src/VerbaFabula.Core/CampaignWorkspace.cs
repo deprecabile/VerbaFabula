@@ -1,5 +1,3 @@
-using System.Text.Json;
-using System.Text.Json.Serialization;
 using System.Security.Cryptography;
 using System.Text;
 using IOPath = System.IO.Path;
@@ -12,26 +10,56 @@ internal sealed class CampaignWorkspace(DirectoryInfo root, string lease) : IDis
     internal string Path => root.FullName;
     internal string WikiRoot => System.IO.Path.Combine(Path, "wiki");
 
-    private static readonly JsonSerializerOptions SourceJson = new(SettingPackage.Json)
-    {
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
-    };
+    private const string AdvisorView = "consulente";
 
     internal static string RootFor(string campaignPath, Guid campaignId)
     {
         var path = IOPath.TrimEndingDirectorySeparator(IOPath.GetFullPath(campaignPath));
         var user = Directory.GetParent(path)!.Parent!.Parent!;
+        return IOPath.Combine(user.FullName, "workspace", WorkspaceKey(path, campaignId));
+    }
+
+    internal static string WorkspaceKey(string campaignPath, Guid campaignId)
+    {
+        var path = IOPath.TrimEndingDirectorySeparator(IOPath.GetFullPath(campaignPath));
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(path.ToUpperInvariant()));
-        return IOPath.Combine(user.FullName, "workspace", $"{campaignId:N}-{Convert.ToHexString(hash.AsSpan(0, 8))}");
+        return $"{campaignId:N}-{Convert.ToHexString(hash.AsSpan(0, 8))}";
     }
 
     internal static void Remove(string campaignPath, Guid campaignId)
     {
         var rootPath = RootFor(campaignPath, campaignId);
         SettingPackage.RejectLink(rootPath);
-        if (Directory.Exists(rootPath)) Directory.Delete(rootPath, true);
+        if (Directory.Exists(rootPath)) DeleteEntry(new DirectoryInfo(rootPath));
     }
+
+    internal static void ClearAdvisorHistory(CampaignData data)
+    {
+        var path = RootFor(data.Path, data.CampaignId);
+        SettingPackage.RejectLink(path);
+        if (!Directory.Exists(path)) return;
+
+        foreach (var view in new DirectoryInfo(path).EnumerateDirectories())
+        {
+            if (!IsAdvisorView(view.Name)) continue;
+            SettingPackage.RejectLink(view.FullName);
+            var sources = new DirectoryInfo(IOPath.Combine(view.FullName, "fonti"));
+            SettingPackage.RejectLink(sources.FullName);
+            if (!sources.Exists) continue;
+
+            // A process may have died while replacing the transcript, leaving its
+            // temporary copy in a leased view which will never be synchronized again.
+            foreach (var entry in sources.EnumerateFileSystemInfos())
+                if (entry.Name.Equals("consulenze.json", StringComparison.OrdinalIgnoreCase) ||
+                    FileContent.IsReplacementTemp(entry.Name))
+                    DeleteEntry(entry);
+        }
+    }
+
+    private static bool IsAdvisorView(string name) =>
+        name.Equals(AdvisorView, StringComparison.OrdinalIgnoreCase) ||
+        (name.StartsWith(AdvisorView + "-", StringComparison.OrdinalIgnoreCase) &&
+         name[(AdvisorView.Length + 1)..] is { Length: > 0 } suffix && suffix.All(char.IsAsciiDigit));
 
     internal static string PathFor(CampaignData data, AgentRole role)
     {
@@ -41,16 +69,22 @@ internal sealed class CampaignWorkspace(DirectoryInfo root, string lease) : IDis
             AgentRole.GameMaster => "game-master",
             AgentRole.Author => "autore",
             AgentRole.WikiCurator => "curatore",
-            AgentRole.Advisor => "consulente",
+            AgentRole.Advisor => AdvisorView,
             _ => throw new ArgumentOutOfRangeException(nameof(role))
         };
         var basePath = IOPath.Combine(RootFor(data.Path, data.CampaignId), name);
         var path = basePath;
         // A CLI can outlive a crashed game. Never hand its working directory to a new
         // invocation. Normal exits release the lease and keep the same path for resume.
-        for (var suffix = 1; File.Exists(path + ".in-uso"); suffix++)
+        for (var suffix = 1; HasLease(path); suffix++)
             path = basePath + "-" + suffix;
         return path;
+    }
+
+    private static bool HasLease(string path)
+    {
+        var leasePath = path + ".in-uso";
+        return IOPath.Exists(leasePath) || new FileInfo(leasePath).LinkTarget != null;
     }
 
     internal static CampaignWorkspace Open(CampaignData data, AgentRole role)
@@ -63,8 +97,7 @@ internal sealed class CampaignWorkspace(DirectoryInfo root, string lease) : IDis
         var workspace = new CampaignWorkspace(directory, lease);
         try
         {
-            workspace.Clear();
-            workspace.Materialize(data, role);
+            CampaignFileSync.Instance.SyncWorkspace(data, role, path);
             return workspace;
         }
         catch
@@ -72,26 +105,6 @@ internal sealed class CampaignWorkspace(DirectoryInfo root, string lease) : IDis
             workspace.Dispose();
             throw;
         }
-    }
-
-    private void Materialize(CampaignData data, AgentRole role)
-    {
-        bool advisor = role == AgentRole.Advisor;
-        CampaignWiki.Write(WikiRoot, data.Wiki, publicOnly: advisor);
-        if (!advisor)
-        {
-            SettingPackage.CopyTo(data.Setting.Path, System.IO.Path.Combine(Path, "ambientazione"), data.CharacterInput);
-        }
-        var sources = root.CreateSubdirectory("fonti").FullName;
-        void Write(string name, string content) => File.WriteAllText(System.IO.Path.Combine(sources, name), content);
-
-        Write("diario.md", data.Journal);
-        Write("scene.json", Transcript(data.History, advisor: false));
-        if (advisor) Write("consulenze.json", Transcript(data.History, advisor: true));
-        else Write("trame.json", JsonSerializer.Serialize(data.Plots, SourceJson));
-        // Some native file readers have no directory listing tool. Index only this role's view.
-        Write("elenco-file.md", string.Join('\n', Directory.EnumerateFiles(Path, "*", SearchOption.AllDirectories)
-            .Select(file => IOPath.GetRelativePath(Path, file).Replace('\\', '/')).Order(StringComparer.Ordinal)));
     }
 
     internal IReadOnlyDictionary<string, string> ReadWiki(CampaignData data, string[] removePages)
@@ -116,33 +129,20 @@ internal sealed class CampaignWorkspace(DirectoryInfo root, string lease) : IDis
         return result;
     }
 
-    private static string Transcript(CampaignHistory history, bool advisor)
+    internal static void DeleteEntry(FileSystemInfo entry)
     {
-        // Turn zero remains in the player's transcript, outside the playable conversation.
-        var turns = history.Turni.Where(turn => turn.Turno > 0).Select(turn => turn with
+        if (entry is DirectoryInfo directory && !entry.Attributes.HasFlag(FileAttributes.ReparsePoint))
         {
-            Scambi = turn.Scambi.Where(s => advisor == (s.MessaggioConsulente != null)).ToList()
-        }).Where(t => t.Scambi.Count > 0);
-        return JsonSerializer.Serialize(turns, SourceJson);
-    }
-
-    private void Clear()
-    {
-        SettingPackage.RejectLink(Path);
-        foreach (var entry in root.EnumerateFileSystemInfos())
-        {
-            if (entry is DirectoryInfo directory)
-                directory.Delete(recursive: !entry.Attributes.HasFlag(FileAttributes.ReparsePoint));
-            else
-                entry.Delete();
+            foreach (var child in directory.EnumerateFileSystemInfos())
+                DeleteEntry(child);
         }
+        entry.Delete();
     }
 
     public void Dispose()
     {
         try
         {
-            Clear();
             File.Delete(lease);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }

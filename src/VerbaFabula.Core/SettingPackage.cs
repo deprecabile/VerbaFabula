@@ -67,14 +67,21 @@ internal sealed record SettingPackage(int FormatVersion, string Title, string De
 
     internal static SettingPackage CopyTo(string source, string destination, string? characterInput = null)
     {
-        Read(source, characterInput, out var pack, out var manifest, out var character, out var pages);
+        var (pack, manifest, character, pages) = Snapshot(source, characterInput);
         RejectLink(destination);
         Directory.CreateDirectory(destination);
-        // Rebuild custom manifests even for older snapshots that still name the preset.
-        WriteText(Path.Combine(destination, Manifest), characterInput is null ? manifest : JsonSerializer.Serialize(pack, Json));
+        WriteText(Path.Combine(destination, Manifest), manifest);
         WriteText(Path.Combine(destination, CharacterFile), character);
         CampaignWiki.Write(Path.Combine(destination, "wiki"), pages);
         return pack;
+    }
+
+    internal static (SettingPackage Package, string Manifest, string Character, IReadOnlyDictionary<string, string> Pages)
+        Snapshot(string source, string? characterInput)
+    {
+        Read(source, characterInput, out var pack, out var manifest, out var character, out var pages);
+        // Rebuild custom manifests even for older snapshots that still name the preset.
+        return (pack, characterInput is null ? manifest : JsonSerializer.Serialize(pack, Json), character, pages);
     }
 
     private static string ReadText(string path)
@@ -94,8 +101,11 @@ internal sealed record SettingPackage(int FormatVersion, string Title, string De
     {
         for (string? current = Path.GetFullPath(path); current != null; current = Path.GetDirectoryName(current))
         {
-            if (new FileInfo(current).LinkTarget != null ||
-                (Path.Exists(current) && File.GetAttributes(current).HasFlag(FileAttributes.ReparsePoint)))
+            var info = new FileInfo(current);
+            var attributes = info.Attributes;
+            // Missing entries return -1. Still probe for a dangling link before creation.
+            if (attributes == (FileAttributes)(-1) ? info.LinkTarget != null :
+                attributes.HasFlag(FileAttributes.ReparsePoint))
                 throw new InvalidDataException($"Collegamento non ammesso: {current}");
         }
     }

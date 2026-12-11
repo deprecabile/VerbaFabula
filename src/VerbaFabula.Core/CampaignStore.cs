@@ -1,9 +1,5 @@
 using System.Globalization;
-using System.Text.Encodings.Web;
 using System.Text.Json;
-using System.Text.Json.Serialization;
-using System.Text.Json.Serialization.Metadata;
-using System.Text.RegularExpressions;
 
 namespace VerbaFabula.Core;
 
@@ -11,34 +7,18 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
 {
     private readonly string settings = Path.GetFullPath(settingsRoot);
     private readonly string saves = Path.GetFullPath(savesRoot);
-    private const string State = "stato";
-    private const string NextState = ".stato-nuovo";
-    private const string PreviousState = ".stato-precedente";
-    private const string DeferredState = ".stato-confermato";
-    private const string PreviousDeferredState = ".stato-confermato-precedente";
-    private const string MetadataFile = "campagna.json";
-    private const string HistoryFile = "storico.json";
+    private static readonly ICampaignFileSync Files = CampaignFileSync.Instance;
     private const string NotesFile = "note.rtf";
     private const string WriterLock = ".turno.lock";
-    private static readonly JsonSerializerOptions MetadataJson = new(SettingPackage.Json)
-    {
-        TypeInfoResolver = new DefaultJsonTypeInfoResolver
-        {
-            Modifiers = { OmitDerivedFields }
-        }
-    };
-    private static readonly JsonSerializerOptions HistoryJson = new(SettingPackage.Json)
-    {
-        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
-    };
 
     public IReadOnlyList<SettingInfo> ListSettings(Action<string>? report = null) => Scan(settings, path =>
         SettingPackage.Open(path).Info(Path.GetFileName(path), path), report).OrderBy(x => x.Title).ToList();
 
-    public IReadOnlyList<CampaignInfo> ListCampaigns()
+    public IReadOnlyList<CampaignInfo> ListCampaigns() => ListCampaigns(null);
+
+    public IReadOnlyList<CampaignInfo> ListCampaigns(Action<string>? report)
     {
-        return Scan(saves, path => Scan(path, ReadInfo)).SelectMany(entries => entries)
+        return Scan(saves, path => Scan(path, ReadInfo, report)).SelectMany(entries => entries)
             .OrderBy(x => x.SettingTitle).ThenByDescending(x => x.UpdatedAt).ToList();
     }
 
@@ -48,7 +28,7 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
         RequireState(folder);
         using var session = SessionLock(folder);
         using var guard = Lock(folder);
-        return Info(ReadCommitted(folder), folder, id, number);
+        return Info(Files.ReadState(folder, includeContents: false), folder, id, number);
     }
 
     public CampaignData Create(SettingInfo setting, string? character)
@@ -85,10 +65,11 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
                 CharacterName = copied.DefaultCharacter ?? "Personaggio personale",
                 CampaignId = Guid.NewGuid(), Wiki = WikiSeed.Create(snapshot)
             };
-            data = Commit(stage, data);
+            data = Files.SaveState(stage, data, CancellationToken.None);
             session = SessionLock(path);
             try
             {
+                CampaignWorkspaceLink.Ensure(path, data.CampaignId, stage);
                 Directory.Move(stage, path);
                 return data;
             }
@@ -127,7 +108,7 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
         try
         {
             using var guard = Lock(path);
-            CheckSelection(campaign, ReadCommitted(path), path, id, number);
+            CheckSelection(campaign, Files.ReadState(path, includeContents: false), path, id, number);
             return session;
         }
         catch
@@ -158,7 +139,7 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
             using (Lock(path, WriterLock))
             using (Lock(path))
             {
-                var data = ReadCommitted(path, cleanUp: false);
+                var data = Files.ReadState(path);
                 CheckSelection(campaign, data, path, id, number);
                 campaignId = data.CampaignId;
             }
@@ -200,9 +181,10 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
         RequireState(path);
         using var session = SessionLock(path);
         using var guard = Lock(path);
-        var data = ReadCommitted(path, includeContents: true);
+        var data = Files.ReadState(path);
         var snapshot = Path.Combine(path, "ambientazione");
         var setting = SettingPackage.OpenManifest(snapshot, includeDefaultCharacter: data.CharacterInput is null).Info(id, snapshot);
+        CampaignWorkspaceLink.Ensure(path, data.CampaignId);
         return data with { Path = path, Number = number, Setting = setting };
     }
 
@@ -272,8 +254,16 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
 
     public CampaignView ClearAdvisorChat(string path, CancellationToken ct)
     {
+        path = Path.GetFullPath(path);
+        Identify(path);
+        RequireState(path);
+        using var session = SessionLock(path);
+        using var writer = Lock(path, WriterLock);
         var data = Read(path);
-        return View(Save(data with { History = data.History.ClearAdvisorChat() }, ct));
+        ct.ThrowIfCancellationRequested();
+        // Remove the disposable projection first. If the commit fails it can be rebuilt.
+        CampaignWorkspace.ClearAdvisorHistory(data);
+        return View(SaveRevision(data with { History = data.History.ClearAdvisorChat() }, ct));
     }
 
     public static CampaignView View(CampaignData data) => new(
@@ -308,230 +298,16 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
         using var session = SessionLock(data.Path);
         using var writer = Lock(data.Path, WriterLock);
         using (Lock(data.Path))
-        {
-            CheckRevision(data, ReadCommitted(data.Path));
-            RequireStagingSpace(data.Path);
-        }
+            Files.EnsureCurrent(data);
         var saved = SaveRevision(await update(), ct);
         committed?.Invoke();
         return saved;
     }
 
-    private static void CheckRevision(CampaignData data, CampaignData current)
-    {
-        if (data.CampaignId != current.CampaignId || data.Revision != current.Revision || data.UpdatedAt != current.UpdatedAt)
-            throw new InvalidOperationException("Questa campagna è stata aggiornata. Riaprila per leggere l’ultimo turno.");
-    }
-
     private static CampaignData SaveRevision(CampaignData data, CancellationToken ct)
     {
         using var guard = Lock(data.Path);
-        CheckRevision(data, ReadCommitted(data.Path));
-        ct.ThrowIfCancellationRequested();
-        return Commit(data.Path, data, ct);
-    }
-
-    private static void ValidateCharacter(CampaignData data, IReadOnlyDictionary<string, string> wiki)
-    {
-        if (!Enum.IsDefined(data.Phase) || string.IsNullOrWhiteSpace(data.CharacterName))
-            throw new InvalidDataException("Fase della campagna o nome del protagonista non valido.");
-        ProtagonistWiki.Validate(wiki, data.Phase is CampaignPhase.Character or CampaignPhase.AwaitingAnswer
-            ? null : data.CharacterName);
-    }
-
-    private static void RequireStagingSpace(string root)
-    {
-        if (StateDirectoryExists(Path.Combine(root, NextState)) || StateDirectoryExists(Path.Combine(root, PreviousState)) ||
-            StateDirectoryExists(Path.Combine(root, PreviousDeferredState)))
-            throw new IOException("Impossibile liberare le cartelle temporanee del salvataggio.");
-    }
-
-    private static CampaignData Commit(string root, CampaignData value, CancellationToken ct = default)
-    {
-        ValidateCharacter(value, value.Wiki);
-        var data = value with
-        {
-            Revision = checked(value.Revision + 1), UpdatedAt = DateTimeOffset.UtcNow,
-            PlotIds = value.Plots.Select(plot => plot.Id).Order(StringComparer.Ordinal).ToArray()
-        };
-        ValidateProgress(data);
-        var state = Path.Combine(root, State);
-        var next = Path.Combine(root, NextState);
-        var previous = Path.Combine(root, PreviousState);
-        var deferred = Path.Combine(root, DeferredState);
-        RequireStagingSpace(root);
-        Directory.CreateDirectory(next);
-        try
-        {
-            WriteSnapshot(next, data);
-            ct.ThrowIfCancellationRequested();
-            if (StateDirectoryExists(deferred))
-                Publish(next, deferred, Path.Combine(root, PreviousDeferredState));
-            else
-                Publish(next, state, previous, deferred);
-        }
-        finally { TryRemoveTree(next); }
-        return data;
-    }
-
-    private static void Publish(string source, string destination, string backup, string? deferred = null)
-    {
-        if (StateDirectoryExists(destination))
-        {
-            RejectLinkedEntries(destination);
-            try { Directory.Move(destination, backup); }
-            catch (Exception ex) when (OperatingSystem.IsWindows() && (ex is IOException or UnauthorizedAccessException) &&
-                (ex.HResult & 0xffff) is 5 or 32 or 33 && deferred != null)
-            {
-                // An open Markdown file can block renaming its parent on Windows. Commit
-                // the full snapshot beside it, or leave an already committed one in place.
-                if (source != deferred) Directory.Move(source, deferred);
-                return;
-            }
-        }
-        try { Directory.Move(source, destination); }
-        catch
-        {
-            if (StateDirectoryExists(backup)) Directory.Move(backup, destination);
-            throw;
-        }
-        TryRemoveTree(backup);
-    }
-
-    private static CampaignData ReadCommitted(string root, bool includeContents = false, bool cleanUp = true)
-    {
-        var state = Path.Combine(root, State);
-        var previous = Path.Combine(root, PreviousState);
-        var next = Path.Combine(root, NextState);
-        var deferred = Path.Combine(root, DeferredState);
-        var backup = Path.Combine(root, PreviousDeferredState);
-        var restoring = !StateDirectoryExists(state);
-        if (restoring && !StateDirectoryExists(previous))
-            throw new InvalidDataException("Stato della campagna mancante.");
-
-        var folder = restoring ? previous : state;
-        var data = ReadMetadata(folder);
-        var confirmed = StateDirectoryExists(deferred) ? deferred : StateDirectoryExists(backup) ? backup : null;
-        if (confirmed != null)
-        {
-            var latest = ReadMetadata(confirmed);
-            if (latest.CampaignId != data.CampaignId || latest.Revision <= data.Revision)
-                throw new InvalidDataException("Lo stato confermato non corrisponde alla campagna.");
-            data = ReadContents(confirmed, latest);
-            RejectLinkedEntries(confirmed);
-        }
-
-        // Validate the chosen state before restoring it or discarding a remaining snapshot.
-        var hasDebris = Path.Exists(previous) || Path.Exists(next);
-        if (confirmed == null && (includeContents || restoring || (cleanUp && hasDebris)))
-            data = ReadContents(folder, data);
-
-        if (restoring)
-        {
-            RejectLinkedEntries(previous);
-            Directory.Move(previous, state);
-        }
-        if (cleanUp && hasDebris)
-        {
-            TryRemoveTree(next);
-            if (!restoring) TryRemoveTree(previous);
-        }
-        if (cleanUp && confirmed != null)
-        {
-            if (confirmed == backup) Directory.Move(backup, deferred);
-            else TryRemoveTree(backup);
-            // Never promote while an older fallback could be mistaken for the current turn.
-            if (!StateDirectoryExists(backup) && !StateDirectoryExists(previous))
-                Publish(deferred, state, previous, deferred);
-        }
-        return data;
-    }
-
-    private static CampaignData ReadMetadata(string folder)
-    {
-        var data = ReadJson<CampaignData>(Path.Combine(folder, MetadataFile), MetadataJson);
-        if (data.Revision <= 0 || data.UpdatedAt == default || data.CampaignId == Guid.Empty ||
-            string.IsNullOrWhiteSpace(data.Setting?.Title) || string.IsNullOrWhiteSpace(data.CharacterName) ||
-            !Enum.IsDefined(data.Phase))
-            throw new InvalidDataException("Dati della campagna non validi.");
-        return data;
-    }
-
-    private static CampaignData ReadContents(string folder, CampaignData data)
-    {
-        var wikiRoot = Path.Combine(folder, "wiki");
-        if (!StateDirectoryExists(wikiRoot))
-            throw new InvalidDataException("La wiki manca da questo salvataggio.");
-        var wiki = CampaignWiki.Read(wikiRoot);
-        ValidateCharacter(data, wiki);
-        var history = ReadJson<CampaignHistory>(Path.Combine(folder, HistoryFile));
-        if (history.Turni is null || history.Turni.Any(turn => turn is null || turn.Scambi is null ||
-            turn.Scambi.Any(exchange => exchange is null)))
-            throw new InvalidDataException("Storico della campagna non valido.");
-        var plotsRoot = Path.Combine(folder, "trame");
-        if (!StateDirectoryExists(plotsRoot))
-            throw new InvalidDataException("Le trame mancano da questo salvataggio.");
-        var plots = new List<Plot>();
-        foreach (var file in Directory.EnumerateFileSystemEntries(plotsRoot).Order(StringComparer.Ordinal))
-        {
-            var plot = ReadJson<Plot>(file);
-            if (Path.GetFileName(file) != PlotFileName(plot.Id))
-                throw new InvalidDataException("Nome del file di trama non valido.");
-            plots.Add(plot);
-        }
-        var loaded = data with { Wiki = wiki, History = history, Plots = plots };
-        ValidateProgress(loaded);
-        return loaded;
-    }
-
-    private static void ValidateProgress(CampaignData data)
-    {
-        // A well-formed but incomplete snapshot must never displace a recoverable one.
-        var turns = data.History.Turni;
-        if (data.Turn < 0 || (data.Turn > 0) != (data.Phase == CampaignPhase.Playing) ||
-            (data.Turn == 0) != (data.Scene == null) ||
-            (turns.LastOrDefault()?.Turno ?? 0) != data.Turn || turns.LastOrDefault()?.Scene != data.Scene ||
-            turns.Count(t => t.Turno > 0) != data.Turn)
-            throw new InvalidDataException("Storico della campagna non coerente con la scena salvata.");
-        if (data.PlotIds == null || !data.PlotIds.SequenceEqual(data.Plots.Select(p => p.Id).Order(StringComparer.Ordinal)) ||
-            data.FollowedPlots == null || data.ReviewedArcIds == null ||
-            data.FollowedPlots.Concat(data.ReviewedArcIds).Except(data.PlotIds).Any() ||
-            (data.PendingPremise != null && (data.Phase != CampaignPhase.Opening ||
-                string.IsNullOrWhiteSpace(data.PendingPremise) || data.Plots.Any(p => p.Kind == "arc"))))
-            throw new InvalidDataException("Trame della campagna incomplete o non coerenti.");
-    }
-
-    private static void WriteSnapshot(string folder, CampaignData data)
-    {
-        CampaignWiki.Write(Path.Combine(folder, "wiki"), data.Wiki, durable: true);
-        var plots = Path.Combine(folder, "trame");
-        Directory.CreateDirectory(plots);
-        foreach (var plot in data.Plots)
-            WriteNew(Path.Combine(plots, PlotFileName(plot.Id)), plot);
-        WriteNew(Path.Combine(folder, HistoryFile), data.History, HistoryJson);
-        WriteNew(Path.Combine(folder, MetadataFile), data, MetadataJson);
-    }
-
-    private static string PlotFileName(string id)
-    {
-        // The prefix also avoids Windows device names.
-        if (id is null || !Regex.IsMatch(id, @"\A[A-Za-z0-9_-]{1,120}\z"))
-            throw new InvalidDataException("ID trama non valido.");
-        return $"trama_{id}.json";
-    }
-
-    private static void OmitDerivedFields(JsonTypeInfo type)
-    {
-        foreach (var property in type.Properties)
-        {
-            // Paths come from the selected directory and plots from their own files.
-            if ((type.Type == typeof(CampaignData) && property.Name is "path" or "plots") ||
-                (type.Type == typeof(SettingInfo) && property.Name == "path"))
-            {
-                property.IsRequired = false;
-                property.ShouldSerialize = static (_, _) => false;
-            }
-        }
+        return Files.SaveState(data.Path, data, ct);
     }
 
     private static bool StateDirectoryExists(string path)
@@ -550,9 +326,7 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
     private static void RequireState(string path)
     {
         if (!Directory.Exists(path)) throw new DirectoryNotFoundException(path);
-        var state = Path.Combine(path, State);
-        // The second probe covers a publication between the first two checks.
-        if (!Path.Exists(state) && !Path.Exists(Path.Combine(path, PreviousState)) && !Path.Exists(state))
+        if (!StateDirectoryExists(Path.Combine(path, "stato")))
             throw new InvalidDataException("Stato della campagna mancante.");
     }
 
@@ -620,7 +394,7 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
             try { SettingPackage.RejectLink(path); result.Add(read(path)); }
             catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or UnauthorizedAccessException)
             {
-                if (report != null && File.Exists(Path.Combine(path, SettingPackage.Manifest)))
+                if (report != null && (CampaignNumber(path) > 0 || File.Exists(Path.Combine(path, SettingPackage.Manifest))))
                     report($"{Path.GetFileName(path)} — {ex.Message}");
             }
         }
@@ -642,19 +416,5 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
             stream.Dispose();
             throw;
         }
-    }
-
-    private static T ReadJson<T>(string path, JsonSerializerOptions? options = null)
-    {
-        using var stream = OpenRegularFile(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
-        return JsonSerializer.Deserialize<T>(stream, options ?? SettingPackage.Json) ??
-            throw new InvalidDataException($"File vuoto: {path}");
-    }
-
-    private static void WriteNew<T>(string path, T data, JsonSerializerOptions? options = null)
-    {
-        using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-        JsonSerializer.Serialize(stream, data, options ?? SettingPackage.Json);
-        stream.Flush(true);
     }
 }

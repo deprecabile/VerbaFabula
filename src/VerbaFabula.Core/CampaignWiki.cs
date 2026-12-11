@@ -64,7 +64,7 @@ public static partial class CampaignWiki
         }
     }
 
-    private static void ValidatePages(IReadOnlyDictionary<string, string> pages, bool publicOnly)
+    internal static void ValidatePages(IReadOnlyDictionary<string, string> pages, bool publicOnly)
     {
         if (!pages.Keys.Contains("pubblica/indice.md", StringComparer.Ordinal) ||
             (!publicOnly && !pages.Keys.Contains("privata/indice.md", StringComparer.Ordinal)))
@@ -98,7 +98,7 @@ public static partial class CampaignWiki
             ResolveLink(name, destination);
     }
 
-    private static void ValidateName(string name, bool isDirectory)
+    internal static void ValidateName(string name, bool isDirectory)
     {
         var parts = name.Split('/');
         if (parts[0] is not ("pubblica" or "privata") ||
@@ -126,6 +126,11 @@ public static partial class CampaignWiki
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         RequireSingleLink(stream, "La wiki richiede pagine ordinarie senza collegamenti fisici.");
+        return ReadPage(stream);
+    }
+
+    internal static string ReadPage(Stream stream)
+    {
         using var reader = new StreamReader(stream, Utf8, detectEncodingFromByteOrderMarks: false);
         try
         {

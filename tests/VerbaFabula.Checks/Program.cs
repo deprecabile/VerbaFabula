@@ -11,7 +11,11 @@ var settings = Path.Combine(repo.FullName, "ambientazioni");
 var scratch = Directory.CreateTempSubdirectory("verbafabula-checks-");
 try
 {
-    if (args is ["--live-opening", var openingProvider] && openingProvider is "Codex" or "Antigravity")
+    if (args is ["--benchmark-sync"])
+    {
+        SyncBenchmark.Run(scratch.FullName, settings);
+    }
+    else if (args is ["--live-opening", var openingProvider] && openingProvider is "Codex" or "Antigravity")
     {
         await LiveOpeningChecks.RunAsync(scratch.FullName, repo.FullName, Enum.Parse<CliProvider>(openingProvider));
     }
@@ -86,7 +90,10 @@ try
         await DiagnosticsChecks.RunAsync();
         await CatalogChecks.RunAsync();
         PreferencesChecks.Run(scratch.FullName, repo.FullName);
+        FileContentChecks.Run(scratch.FullName);
         await StoreChecks.RunAsync(scratch.FullName, settings);
+        WorkspaceChecks.Run(scratch.FullName, settings);
+        IncrementalChecks.Run(scratch.FullName, settings);
         await NotesAutosaveChecks.RunAsync();
         await EngineChecks.RunAsync(scratch.FullName, settings);
         await LongCampaignChecks.RunAsync(scratch.FullName, settings);

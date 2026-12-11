@@ -65,6 +65,16 @@ internal static class StoreChecks
         Check(campaigns.Select(x => x.Number).Order().SequenceEqual([1, 2]), "numerazione concorrente");
         var personal = store.Create(orbital, null);
         var sibling = store.Create(orbital, null);
+        var workspaceFile = Path.Combine(personal.Path, "workspace.txt");
+        var workspaceKey = File.ReadAllText(workspaceFile);
+        Check(workspaceKey == Path.GetFileName(CampaignWorkspace.RootFor(personal.Path, personal.CampaignId)) &&
+            workspaceKey != File.ReadAllText(Path.Combine(sibling.Path, "workspace.txt")),
+            "ogni campagna indica la cartella di lavoro con il proprio hash");
+        File.WriteAllText(workspaceFile, "../../altra-partita");
+        store.Read(personal.Path);
+        Check(File.ReadAllText(workspaceFile) == workspaceKey, "il riferimento informativo non seleziona la vista");
+        using (File.Open(workspaceFile, FileMode.Open, FileAccess.Read, FileShare.Read))
+            store.Read(personal.Path);
         Check(personal.Number == 1 && personal.CharacterName == "Ren", "numerazione per ambientazione");
         var seed = personal.Wiki;
         var character = store.LoadView(personal.Path).CharacterSections;
@@ -238,7 +248,7 @@ internal static class StoreChecks
         RefuseInvalid(() => load.Read(next.Path), "La wiki manca da questo salvataggio");
         Check(!Directory.Exists(nextWiki) && File.Exists(Path.Combine(nextFolder, "campagna.json")),
             "partita incompleta conservata senza modifiche");
-        CheckStateRecovery(Path.Combine(root, "recupero"), packs, fantasy);
+        TransactionChecks.Run(Path.Combine(root, "recupero"), packs, fantasy);
         await CheckDeletionAsync(Path.Combine(root, "eliminazione"), packs, fantasy);
 
         void WritePackagePage(string page, string content)
@@ -284,104 +294,6 @@ internal static class StoreChecks
         RefuseInvalid(() => store.Create(info, null), "verso la wiki privata");
         File.Delete(index);
         RefuseInvalid(() => store.Create(info, null), "conservare i propri indici");
-    }
-
-    private static void CheckStateRecovery(string root, string packs, SettingInfo setting)
-    {
-        var store = new CampaignStore(packs, root);
-        var campaign = store.Create(setting, null);
-        var state = Path.Combine(campaign.Path, "stato");
-        var previous = Path.Combine(campaign.Path, ".stato-precedente");
-        var next = Path.Combine(campaign.Path, ".stato-nuovo");
-        Directory.CreateDirectory(next);
-        File.WriteAllText(Path.Combine(next, "storico.json"), "Scrittura non completata");
-        Check(store.Read(campaign.Path).Revision == campaign.Revision && !Directory.Exists(next),
-            "lo stato pubblicato ha precedenza su una scrittura incompleta");
-
-        Directory.Move(state, previous);
-        Directory.CreateDirectory(next);
-        string stagedMetadata = Path.Combine(next, "campagna.json");
-        var staged = JsonNode.Parse(File.ReadAllText(Path.Combine(previous, "campagna.json")))!;
-        staged["revision"] = campaign.Revision + 1;
-        staged["journal"] = "Scrittura non pubblicata";
-        File.WriteAllText(stagedMetadata, staged.ToJsonString());
-        var catalog = new CampaignStore(packs, root);
-        Check(catalog.ListCampaigns().Single().Path == campaign.Path &&
-            catalog.Read(campaign.Path).Journal == campaign.Journal && Directory.Exists(state) &&
-            !Directory.Exists(previous) && !Directory.Exists(next),
-            "il catalogo ripristina lo stato precedente dopo un’interruzione della pubblicazione");
-
-        Directory.Move(state, previous);
-        var previousHistory = Path.Combine(previous, "storico.json");
-        var history = File.ReadAllBytes(previousHistory);
-        File.WriteAllText(previousHistory, "{}");
-        RefuseInvalid(() => catalog.Read(campaign.Path), "Storico della campagna non valido");
-        Check(catalog.ListCampaigns().Count == 0 && !Directory.Exists(state) &&
-            File.Exists(previousHistory), "una copia di ripristino incompleta resta intatta");
-        File.WriteAllBytes(previousHistory, history);
-        Check(catalog.Read(campaign.Path).Revision == campaign.Revision, "ripresa dopo la correzione della copia");
-
-        var committed = store.Save(campaign with { Journal = "Turno pubblicato" });
-        Directory.CreateDirectory(previous);
-        File.WriteAllText(Path.Combine(previous, "storico.json"), "Pulizia non completata");
-        Check(catalog.Read(campaign.Path).Journal == committed.Journal && !Directory.Exists(previous),
-            "una pubblicazione riuscita rimane valida con una copia precedente residua");
-
-        if (OperatingSystem.IsWindows())
-        {
-            Directory.CreateDirectory(next);
-            var linkedHistory = Path.Combine(next, "storico.json");
-            var liveHistory = Path.Combine(state, "storico.json");
-            Check(CreateHardLink(linkedHistory, liveHistory, IntPtr.Zero), "collegamento fisico nella cartella temporanea");
-            try
-            {
-                RefuseInvalid(() => catalog.Read(campaign.Path), "Collegamento fisico non ammesso");
-                Check(File.Exists(linkedHistory) && File.Exists(liveHistory),
-                    "il recupero conserva i file quando trova un collegamento fisico");
-            }
-            finally { File.Delete(linkedHistory); }
-            Check(catalog.Read(campaign.Path).Revision == committed.Revision && !Directory.Exists(next),
-                "lo stato resta leggibile dopo aver eliminato il collegamento fisico");
-
-            CheckDeferredRecovery(store, catalog, committed);
-        }
-    }
-
-    private static void CheckDeferredRecovery(CampaignStore store, CampaignStore catalog, CampaignData original)
-    {
-        var root = original.Path;
-        var state = Path.Combine(root, "stato");
-        var previous = Path.Combine(root, ".stato-precedente");
-        var next = Path.Combine(root, ".stato-nuovo");
-        var deferred = Path.Combine(root, ".stato-confermato");
-        var backup = Path.Combine(root, ".stato-confermato-precedente");
-        CampaignData latest;
-        using (File.Open(Path.Combine(state, "wiki", "pubblica", "indice.md"), FileMode.Open, FileAccess.Read, FileShare.Read))
-        {
-            var saved = store.Save(original with { Journal = "Salvato con editor aperto" });
-            Directory.Move(deferred, backup);
-            Directory.CreateDirectory(next);
-            File.WriteAllText(Path.Combine(next, "campagna.json"), "Scrittura interrotta");
-            Check(catalog.Read(root).Journal == saved.Journal && Directory.Exists(deferred) &&
-                !Directory.Exists(backup) && !Directory.Exists(next), "recupero durante la sostituzione dello stato confermato");
-            try { store.Save(original); throw new Exception("Revisione superata accettata con editor aperto."); }
-            catch (InvalidOperationException) { }
-            latest = store.Save(saved with { Journal = "Secondo aggiornamento" });
-            var metadata = Path.Combine(deferred, "campagna.json");
-            var json = File.ReadAllText(metadata);
-            var foreign = JsonNode.Parse(json)!;
-            foreign["campaignId"] = Guid.NewGuid();
-            File.WriteAllText(metadata, foreign.ToJsonString());
-            RefuseInvalid(() => catalog.Read(root), "non corrisponde alla campagna");
-            Check(Directory.Exists(deferred) && Directory.Exists(state), "copie discordanti conservate");
-            File.WriteAllText(metadata, json);
-        }
-
-        // Interruption after moving the stale state aside, before promoting the latest one.
-        Directory.Move(state, previous);
-        Check(catalog.Read(root).Journal == latest.Journal && store.Read(root).Revision == latest.Revision &&
-            Directory.Exists(state) && !Directory.EnumerateDirectories(root, ".stato-*").Any(),
-            "riallineamento interrotto e ripreso senza tornare a una revisione precedente");
     }
 
     private static string PackagePage(string package, string page) => Path.Combine(package, "wiki", page);

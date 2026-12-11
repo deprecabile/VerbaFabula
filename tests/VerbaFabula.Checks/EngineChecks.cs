@@ -150,10 +150,19 @@ internal static class EngineChecks
 
         await engine.AdviseAsync(path, "Quali indizi ho raccolto?", ct);
         Check(runner.AdvisorContextLines == 2 && runner.AdvisorSourceTurns == 1, "il Consulente ritrova il primo scambio");
+        var cachedAdvice = Path.Combine(runner.LastWorkspace!, "fonti", "consulenze.json");
+        Check(File.ReadAllText(cachedAdvice).Contains("successo"), "consulenze conservate tra le invocazioni");
+        var abandoned = Directory.CreateDirectory(Path.Combine(runner.LastWorkspace! + "-1", "fonti"));
+        var abandonedAdvice = Path.Combine(abandoned.FullName, "consulenze.json");
+        File.Copy(cachedAdvice, abandonedAdvice);
+        var partialAdvice = Path.Combine(abandoned.FullName, $".contenuto-{Guid.NewGuid():N}.tmp");
+        File.Copy(cachedAdvice, partialAdvice);
         SceneState?[] ReadScenes() => JsonNode.Parse(File.ReadAllText(historyPath))!["turni"]!.AsArray()
             .Select(t => t!["scene"]?.Deserialize<SceneState>(SceneJson)).ToArray();
         var beforeClear = ReadScenes();
         store.ClearAdvisorChat(path, ct);
+        Check(!File.Exists(cachedAdvice) && !File.Exists(abandonedAdvice) && !File.Exists(partialAdvice),
+            "cancellazione immediata delle consulenze anche dalle viste precedenti");
         Check(beforeClear.All(s => s != null) && ReadScenes().SequenceEqual(beforeClear),
             "la pulizia delle consulenze conserva tutte le scene");
         Check((await store.LoadNotesAsync(path))!.SequenceEqual(privateNotes), "note conservate dopo la pulizia della chat");
@@ -273,12 +282,16 @@ internal static class EngineChecks
         var movedRoot = Path.Combine(root, "altro-pc");
         var movedParent = Directory.CreateDirectory(Path.Combine(movedRoot, setting.Id));
         var movedPath = Path.Combine(movedParent.FullName, Path.GetFileName(partial.Info.Path));
+        var previousKey = File.ReadAllText(Path.Combine(partial.Info.Path, "workspace.txt"));
         Directory.Move(partial.Info.Path, movedPath);
         var movedStore = new CampaignStore(settingsRoot, movedRoot);
         var movedRunner = new ScriptedRunner { Unavailable = playSession };
         var movedEngine = new GameEngine(movedStore, movedRunner);
         var resumed = await movedEngine.ActAsync(movedPath, "proseguo", ct);
         var replacement = movedStore.Read(movedPath).GameMasterSession;
+        var movedKey = File.ReadAllText(Path.Combine(movedPath, "workspace.txt"));
+        Check(movedKey != previousKey && movedKey == Directory.GetParent(movedRunner.LastWorkspace!)!.Name,
+            "il riferimento testuale segue il nuovo percorso della partita");
         Check(resumed.Turn == 3 && resumed.GameChat.Count == firstAction.GameChat.Count + 2 && resumed.Notice == null
             && resumed.Scene == firstAction.Scene && movedRunner.LastConversation?.Previous == null &&
             replacement != null && replacement != playSession,
@@ -327,7 +340,7 @@ internal static class EngineChecks
         var store = new CampaignStore(settingsRoot, saves);
         var path = store.Create(setting, null).Path;
         var state = Path.Combine(path, "stato");
-        var deferred = Path.Combine(path, ".stato-confermato");
+        var transaction = Path.Combine(path, ".transazione");
         var page = CharacterFixture.Page(state, "pubblica/registro.md");
         var runner = new ScriptedRunner();
         FileStream? editor = null;
@@ -350,7 +363,10 @@ internal static class EngineChecks
             var turn = await new GameEngine(reopened, runner).ActAsync(path, "parlo", default);
             latest = reopened.Read(path);
             Check(turn.Turn == 2 && latest.Turn == 2 && latest.Wiki["pubblica/appunti/prova.md"] == "parlo" &&
-                latest.Wiki["pubblica/registro.md"] != File.ReadAllText(page) && Directory.Exists(deferred),
+                latest.Wiki["pubblica/registro.md"] != File.ReadAllText(page) &&
+                File.Exists(Path.Combine(transaction, "confermata.json")) &&
+                File.ReadAllText(CharacterFixture.Page(state, "pubblica/appunti/prova.md")) == "parlo" &&
+                JsonNode.Parse(File.ReadAllText(Path.Combine(state, "campagna.json")))!["turn"]!.GetValue<int>() == 2,
                 "un turno successivo aggiorna anche la pagina ancora aperta nella versione precedente");
         }
         finally { editor?.Dispose(); }
@@ -358,7 +374,7 @@ internal static class EngineChecks
         var restored = store.Read(path);
         Check(restored.Revision == latest.Revision && restored.GameChat.SequenceEqual(latest.GameChat) &&
             File.ReadAllText(page) == latest.Wiki["pubblica/registro.md"] &&
-            !Directory.EnumerateDirectories(path, ".stato-*").Any(),
+            !Directory.Exists(transaction),
             "dopo la chiusura dell’editor lo stato torna al percorso abituale senza perdere il turno");
     }
 
@@ -390,20 +406,19 @@ internal static class EngineChecks
         const string page = "pubblica/appunti/prova.md";
         var confirmed = store.Read(path);
         var state = Path.Combine(path, "stato");
-        var recovery = Directory.CreateDirectory(Path.Combine(path, ".stato-precedente"));
         var savedHistory = Path.Combine(state, "storico.json");
         var originalHistory = File.ReadAllBytes(savedHistory);
         File.WriteAllText(savedHistory, """{"turni":[]}""");
         try { store.Read(path); throw new Exception("Accettato uno storico senza i turni di gioco."); }
         catch (InvalidDataException) { }
-        Check(Directory.Exists(recovery.FullName), "uno storico incompleto conserva la copia di recupero");
+        Check(File.ReadAllText(savedHistory) == """{"turni":[]}""", "uno storico incoerente resta intatto");
         File.WriteAllBytes(savedHistory, originalHistory);
         var plotFile = Directory.EnumerateFiles(Path.Combine(state, "trame")).First();
         var originalPlot = File.ReadAllBytes(plotFile);
         File.Delete(plotFile);
         try { store.Read(path); throw new Exception("Accettato uno stato privo di una trama."); }
         catch (InvalidDataException) { }
-        Check(Directory.Exists(recovery.FullName), "una trama mancante conserva la copia di recupero");
+        Check(!File.Exists(plotFile), "nessuna trama ricreata implicitamente");
         File.WriteAllBytes(plotFile, originalPlot);
         foreach (var action in new[] { "rimozione diretta", "rimozione protetta", "rimozione esterna" })
         {
@@ -416,16 +431,16 @@ internal static class EngineChecks
         Check(!store.Read(path).Wiki.ContainsKey(page) && removed.Turn == next.Turn + 2,
             "rimozione dichiarata dal GM e pubblicata dal motore");
 
-        var blocked = Directory.CreateDirectory(Path.Combine(path, ".stato-precedente"));
-        string blocker = Path.Combine(blocked.FullName, "occupato");
-        File.WriteAllText(blocker, "in uso");
-        using (File.Open(blocker, FileMode.Open, FileAccess.Read, FileShare.None))
+        var blocker = Path.Combine(path, ".transazione");
+        File.WriteAllText(blocker, "percorso della transazione occupato");
+        try
         {
             var last = runner.LastConversation;
             try { await engine.ActAsync(path, "Attendo", default); throw new Exception("Pubblicazione bloccata ignorata."); }
-            catch (IOException) { }
+            catch (Exception ex) when (ex is IOException or InvalidDataException) { }
             Check(ReferenceEquals(last, runner.LastConversation), "il blocco sul disco precede la chiamata al GM");
         }
+        finally { File.Delete(blocker); }
         store.DeleteCampaign(store.LoadView(path).Info);
         Check(!Directory.Exists(root), "eliminazione delle viste di lavoro con la campagna");
     }
