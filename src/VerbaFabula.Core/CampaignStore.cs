@@ -14,6 +14,8 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
     private const string State = "stato";
     private const string NextState = ".stato-nuovo";
     private const string PreviousState = ".stato-precedente";
+    private const string DeferredState = ".stato-confermato";
+    private const string PreviousDeferredState = ".stato-confermato-precedente";
     private const string MetadataFile = "campagna.json";
     private const string HistoryFile = "storico.json";
     private const string NotesFile = "note.rtf";
@@ -339,7 +341,8 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
 
     private static void RequireStagingSpace(string root)
     {
-        if (StateDirectoryExists(Path.Combine(root, NextState)) || StateDirectoryExists(Path.Combine(root, PreviousState)))
+        if (StateDirectoryExists(Path.Combine(root, NextState)) || StateDirectoryExists(Path.Combine(root, PreviousState)) ||
+            StateDirectoryExists(Path.Combine(root, PreviousDeferredState)))
             throw new IOException("Impossibile liberare le cartelle temporanee del salvataggio.");
     }
 
@@ -355,28 +358,44 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
         var state = Path.Combine(root, State);
         var next = Path.Combine(root, NextState);
         var previous = Path.Combine(root, PreviousState);
+        var deferred = Path.Combine(root, DeferredState);
         RequireStagingSpace(root);
         Directory.CreateDirectory(next);
         try
         {
             WriteSnapshot(next, data);
             ct.ThrowIfCancellationRequested();
-            if (StateDirectoryExists(state))
-            {
-                RejectLinkedEntries(state);
-                Directory.Move(state, previous);
-            }
-            try { Directory.Move(next, state); }
-            catch
-            {
-                if (StateDirectoryExists(previous)) Directory.Move(previous, state);
-                throw;
-            }
+            if (StateDirectoryExists(deferred))
+                Publish(next, deferred, Path.Combine(root, PreviousDeferredState));
+            else
+                Publish(next, state, previous, deferred);
         }
         finally { TryRemoveTree(next); }
-        // The publish succeeded even if an open handle prevents removing the old state.
-        TryRemoveTree(previous);
         return data;
+    }
+
+    private static void Publish(string source, string destination, string backup, string? deferred = null)
+    {
+        if (StateDirectoryExists(destination))
+        {
+            RejectLinkedEntries(destination);
+            try { Directory.Move(destination, backup); }
+            catch (Exception ex) when (OperatingSystem.IsWindows() && (ex is IOException or UnauthorizedAccessException) &&
+                (ex.HResult & 0xffff) is 5 or 32 or 33 && deferred != null)
+            {
+                // An open Markdown file can block renaming its parent on Windows. Commit
+                // the full snapshot beside it, or leave an already committed one in place.
+                if (source != deferred) Directory.Move(source, deferred);
+                return;
+            }
+        }
+        try { Directory.Move(source, destination); }
+        catch
+        {
+            if (StateDirectoryExists(backup)) Directory.Move(backup, destination);
+            throw;
+        }
+        TryRemoveTree(backup);
     }
 
     private static CampaignData ReadCommitted(string root, bool includeContents = false, bool cleanUp = true)
@@ -384,20 +403,27 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
         var state = Path.Combine(root, State);
         var previous = Path.Combine(root, PreviousState);
         var next = Path.Combine(root, NextState);
+        var deferred = Path.Combine(root, DeferredState);
+        var backup = Path.Combine(root, PreviousDeferredState);
         var restoring = !StateDirectoryExists(state);
         if (restoring && !StateDirectoryExists(previous))
             throw new InvalidDataException("Stato della campagna mancante.");
 
         var folder = restoring ? previous : state;
-        var data = ReadJson<CampaignData>(Path.Combine(folder, MetadataFile), MetadataJson);
-        if (data.Revision <= 0 || data.UpdatedAt == default || data.CampaignId == Guid.Empty ||
-            string.IsNullOrWhiteSpace(data.Setting?.Title) || string.IsNullOrWhiteSpace(data.CharacterName) ||
-            !Enum.IsDefined(data.Phase))
-            throw new InvalidDataException("Dati della campagna non validi.");
+        var data = ReadMetadata(folder);
+        var confirmed = StateDirectoryExists(deferred) ? deferred : StateDirectoryExists(backup) ? backup : null;
+        if (confirmed != null)
+        {
+            var latest = ReadMetadata(confirmed);
+            if (latest.CampaignId != data.CampaignId || latest.Revision <= data.Revision)
+                throw new InvalidDataException("Lo stato confermato non corrisponde alla campagna.");
+            data = ReadContents(confirmed, latest);
+            RejectLinkedEntries(confirmed);
+        }
 
         // Validate the chosen state before restoring it or discarding a remaining snapshot.
         var hasDebris = Path.Exists(previous) || Path.Exists(next);
-        if (includeContents || restoring || (cleanUp && hasDebris))
+        if (confirmed == null && (includeContents || restoring || (cleanUp && hasDebris)))
             data = ReadContents(folder, data);
 
         if (restoring)
@@ -410,6 +436,24 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
             TryRemoveTree(next);
             if (!restoring) TryRemoveTree(previous);
         }
+        if (cleanUp && confirmed != null)
+        {
+            if (confirmed == backup) Directory.Move(backup, deferred);
+            else TryRemoveTree(backup);
+            // Never promote while an older fallback could be mistaken for the current turn.
+            if (!StateDirectoryExists(backup) && !StateDirectoryExists(previous))
+                Publish(deferred, state, previous, deferred);
+        }
+        return data;
+    }
+
+    private static CampaignData ReadMetadata(string folder)
+    {
+        var data = ReadJson<CampaignData>(Path.Combine(folder, MetadataFile), MetadataJson);
+        if (data.Revision <= 0 || data.UpdatedAt == default || data.CampaignId == Guid.Empty ||
+            string.IsNullOrWhiteSpace(data.Setting?.Title) || string.IsNullOrWhiteSpace(data.CharacterName) ||
+            !Enum.IsDefined(data.Phase))
+            throw new InvalidDataException("Dati della campagna non validi.");
         return data;
     }
 

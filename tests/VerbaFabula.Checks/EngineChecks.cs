@@ -314,10 +314,52 @@ internal static class EngineChecks
             "una sola richiesta all'Autore durante la preparazione concorrente");
 
         await CheckCharacterChangesAsync(root, store, setting);
+        if (OperatingSystem.IsWindows()) await CheckOpenWikiAsync(root, settingsRoot, setting);
         await CheckWorkspaceRecoveryAsync(store, setting);
         await CheckTimelineAsync(root, store, setting);
         await CheckPromptsAsync(root, store, setting);
         await CheckWikiReviewsAsync(root, store, setting);
+    }
+
+    private static async Task CheckOpenWikiAsync(string root, string settingsRoot, SettingInfo setting)
+    {
+        var saves = Path.Combine(root, "editor", "campagne");
+        var store = new CampaignStore(settingsRoot, saves);
+        var path = store.Create(setting, null).Path;
+        var state = Path.Combine(path, "stato");
+        var deferred = Path.Combine(path, ".stato-confermato");
+        var page = CharacterFixture.Page(state, "pubblica/registro.md");
+        var runner = new ScriptedRunner();
+        FileStream? editor = null;
+        runner.BeforeAuthorOnce = () =>
+        {
+            // The player opens a page after character creation, while the Author works.
+            editor = File.Open(page, FileMode.Open, FileAccess.Read, FileShare.Read);
+            return Task.CompletedTask;
+        };
+        CampaignData latest;
+        try
+        {
+            var opened = await new GameEngine(store, runner).PrepareAsync(path, default);
+            Check(editor != null && opened is { Turn: 1, NeedsPreparation: false, Notice: null } &&
+                runner is { CharacterCalls: 1, IdeationCalls: 1, AuthorCalls: 1, OpeningCalls: 1 },
+                opened.Notice ?? "apertura senza ripetere le chiamate con una pagina Markdown aperta");
+            var reopened = new CampaignStore(settingsRoot, saves);
+            Check(reopened.ListCampaigns().Single() == opened.Info && reopened.Read(path).Plots.Count == 3,
+                "il catalogo e la riapertura leggono la versione confermata");
+            var turn = await new GameEngine(reopened, runner).ActAsync(path, "parlo", default);
+            latest = reopened.Read(path);
+            Check(turn.Turn == 2 && latest.Turn == 2 && latest.Wiki["pubblica/appunti/prova.md"] == "parlo" &&
+                latest.Wiki["pubblica/registro.md"] != File.ReadAllText(page) && Directory.Exists(deferred),
+                "un turno successivo aggiorna anche la pagina ancora aperta nella versione precedente");
+        }
+        finally { editor?.Dispose(); }
+
+        var restored = store.Read(path);
+        Check(restored.Revision == latest.Revision && restored.GameChat.SequenceEqual(latest.GameChat) &&
+            File.ReadAllText(page) == latest.Wiki["pubblica/registro.md"] &&
+            !Directory.EnumerateDirectories(path, ".stato-*").Any(),
+            "dopo la chiusura dell’editor lo stato torna al percorso abituale senza perdere il turno");
     }
 
     private static async Task CheckWorkspaceRecoveryAsync(CampaignStore store, SettingInfo setting)

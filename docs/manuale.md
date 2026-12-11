@@ -38,7 +38,9 @@ Ogni campagna possiede una copia indipendente dell'ambientazione. La wiki distin
 
 I dati si trovano sotto `%LOCALAPPDATA%\VerbaFabula\campagne\<id-ambientazione>\campagna_<numero>\`. La cartella contiene `ambientazione/`, `stato/` e, dopo il primo salvataggio, `note.rtf`. Dentro `stato/` trovi `campagna.json`, `storico.json`, `wiki/` e `trame/`. La wiki pubblica inizia da `stato/wiki/pubblica/indice.md`. Le cartelle `stato/wiki/privata/` e `stato/trame/` possono contenere spoiler. Il gioco prepara viste di lavoro distinte per i ruoli in `%LOCALAPPDATA%\VerbaFabula\workspace\`. Le note personali non entrano in queste viste.
 
-Copia l'intera cartella della campagna a gioco chiuso per fare un backup o trasferire la partita. Le campagne non condividono memoria. Gli aggiornamenti dello stato vengono pubblicati da una copia temporanea e mantengono lo stato precedente per il recupero. Dopo un’interruzione riapri la partita e controlla l’ultimo scambio salvato prima di ripetere un’azione. Se la conversazione del GM è rimasta in sospeso, il gioco ne apre una nuova usando lo stato confermato. Per una preparazione interrotta usa **Riprendi preparazione**.
+Puoi tenere aperta una pagina della wiki in lettura mentre giochi. Se l’editor blocca la cartella, il gioco continua a salvare in `.stato-confermato`. La pagina aperta può mostrare una versione precedente. Chiudi il file e riapri la campagna oppure prosegui il gioco per aggiornare `stato`.
+
+Copia l'intera cartella della campagna a gioco chiuso per fare un backup o trasferire la partita. Includi anche le cartelle che iniziano con un punto, perché possono contenere l’ultimo turno salvato. Dopo un’interruzione riapri la partita e controlla l’ultimo scambio salvato prima di ripetere un’azione. Se la conversazione del GM è rimasta in sospeso, il gioco ne apre una nuova usando lo stato confermato. Per una preparazione interrotta usa **Riprendi preparazione**.
 
 ## Note personali
 

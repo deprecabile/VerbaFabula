@@ -342,7 +342,46 @@ internal static class StoreChecks
             finally { File.Delete(linkedHistory); }
             Check(catalog.Read(campaign.Path).Revision == committed.Revision && !Directory.Exists(next),
                 "lo stato resta leggibile dopo aver eliminato il collegamento fisico");
+
+            CheckDeferredRecovery(store, catalog, committed);
         }
+    }
+
+    private static void CheckDeferredRecovery(CampaignStore store, CampaignStore catalog, CampaignData original)
+    {
+        var root = original.Path;
+        var state = Path.Combine(root, "stato");
+        var previous = Path.Combine(root, ".stato-precedente");
+        var next = Path.Combine(root, ".stato-nuovo");
+        var deferred = Path.Combine(root, ".stato-confermato");
+        var backup = Path.Combine(root, ".stato-confermato-precedente");
+        CampaignData latest;
+        using (File.Open(Path.Combine(state, "wiki", "pubblica", "indice.md"), FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            var saved = store.Save(original with { Journal = "Salvato con editor aperto" });
+            Directory.Move(deferred, backup);
+            Directory.CreateDirectory(next);
+            File.WriteAllText(Path.Combine(next, "campagna.json"), "Scrittura interrotta");
+            Check(catalog.Read(root).Journal == saved.Journal && Directory.Exists(deferred) &&
+                !Directory.Exists(backup) && !Directory.Exists(next), "recupero durante la sostituzione dello stato confermato");
+            try { store.Save(original); throw new Exception("Revisione superata accettata con editor aperto."); }
+            catch (InvalidOperationException) { }
+            latest = store.Save(saved with { Journal = "Secondo aggiornamento" });
+            var metadata = Path.Combine(deferred, "campagna.json");
+            var json = File.ReadAllText(metadata);
+            var foreign = JsonNode.Parse(json)!;
+            foreign["campaignId"] = Guid.NewGuid();
+            File.WriteAllText(metadata, foreign.ToJsonString());
+            RefuseInvalid(() => catalog.Read(root), "non corrisponde alla campagna");
+            Check(Directory.Exists(deferred) && Directory.Exists(state), "copie discordanti conservate");
+            File.WriteAllText(metadata, json);
+        }
+
+        // Interruption after moving the stale state aside, before promoting the latest one.
+        Directory.Move(state, previous);
+        Check(catalog.Read(root).Journal == latest.Journal && store.Read(root).Revision == latest.Revision &&
+            Directory.Exists(state) && !Directory.EnumerateDirectories(root, ".stato-*").Any(),
+            "riallineamento interrotto e ripreso senza tornare a una revisione precedente");
     }
 
     private static string PackagePage(string package, string page) => Path.Combine(package, "wiki", page);

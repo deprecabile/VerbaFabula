@@ -63,7 +63,9 @@ La prima richiesta all’Autore produce sei proposte. Il Core ne verifica numero
 
 Le campagne sono in `%LOCALAPPDATA%\VerbaFabula\campagne\<id-ambientazione>\campagna_<numero>\`. La cartella contiene `ambientazione/`, `note.rtf` quando sono state salvate note, e `stato/`. Dentro `stato/` si trovano `campagna.json`, `storico.json`, `wiki/` e `trame/`. Le note restano fuori dalle viste di lavoro e dalle richieste alle CLI.
 
-Per pubblicare un aggiornamento il motore scrive prima una copia completa in `.stato-nuovo`, sposta lo stato attuale in `.stato-precedente` e poi rinomina la copia come `stato`. In caso di interruzione, al caricamento il motore convalida e ripristina lo stato precedente quando quello pubblicato manca. Le modifiche non ancora salvate non vengono presentate come completate.
+Per ogni fase salvata il motore ricostruisce in `.stato-nuovo` una copia completa dai dati di gioco e dalle modifiche convalidate della wiki. Le viste dei ruoli restano separate. Il motore sposta lo stato attuale in `.stato-precedente` e poi rinomina la copia come `stato`. Se il processo si interrompe fra le due operazioni, il caricamento convalida e ripristina la copia precedente. Una cartella `.stato-nuovo` rimasta sul disco non costituisce mai un salvataggio confermato.
+
+Su Windows una pagina aperta in un editor può impedire la rinomina di `stato`. In questo caso il motore pubblica la copia completa in `.stato-confermato`. Questa versione ha precedenza anche alla riapertura, dopo la verifica dell’identità della campagna, della revisione e dei contenuti. Gli aggiornamenti successivi usano `.stato-confermato-precedente` per il recupero durante lo scambio. Appena possibile, una lettura del catalogo o della partita oppure un salvataggio riporta la versione confermata in `stato`. Il riallineamento avviene localmente, senza invocare le CLI.
 
 `storico.json` registra gli scambi in ordine cronologico. Una scena risolta conserva luogo (`locationId`, `locationName`), data e ora (`day`, `month`, `year`, `time` in formato `HH:mm`) e condizioni esterne (`temperatureC`, `weather`). Le note RTF vengono salvate separatamente con aggiornamento automatico.
 
