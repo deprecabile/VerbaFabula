@@ -1,6 +1,7 @@
 using VerbaFabula.Agents;
 using VerbaFabula.Core;
 
+if (CatalogChecks.TryRunFake(args)) return;
 if (await SwitchingChecks.TryRunFakeAsync(args)) return;
 if (await ProviderChecks.TryRunFakeAsync(args)) return;
 var repo = new DirectoryInfo(AppContext.BaseDirectory);
@@ -83,6 +84,7 @@ try
         await ThemeChecks.RunAsync(repo.FullName);
         DocumentationChecks.Run(repo.FullName);
         await DiagnosticsChecks.RunAsync();
+        await CatalogChecks.RunAsync();
         PreferencesChecks.Run(scratch.FullName, repo.FullName);
         await StoreChecks.RunAsync(scratch.FullName, settings);
         await NotesAutosaveChecks.RunAsync();

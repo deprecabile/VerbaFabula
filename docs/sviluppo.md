@@ -31,6 +31,10 @@ Per personalizzare i valori iniziali, copia il file distribuito nel file locale.
 
 I controlli offline usano campagne temporanee e simulano entrambi i provider. Il test di isolamento apre tre partite in due ambientazioni, verifica la cartella effettiva del processo e i documenti di ogni ruolo e riapre le partite in ordine inverso. Verifica anche che un identificatore di conversazione di un’altra partita o fase venga scartato.
 
+`DiagnosticsChecks` verifica la classificazione e i messaggi, inclusi i dati strutturati ambigui o malformati. `CatalogChecks` copre gli errori del catalogo. `ProviderChecks` e `SwitchingChecks` simulano le CLI per verificare anche timeout, annullamento, risposte parziali e il singolo tentativo di recupero della sessione GM. Nessuna di queste prove invia richieste a un modello.
+
+Nelle prove locali un’opzione sconosciuta o un valore mancante hanno restituito `2` sia con `codex exec` 0.175.0 sia con `agy` 1.5.28. Il catalogo illustra perché le associazioni vanno verificate per singolo comando. Un’opzione sconosciuta ha dato `2` con `codex debug models` e `1` con `agy models`. Quest’ultimo codice ha anche altre cause e resta generico.
+
 ```powershell
 dotnet run --project tests/VerbaFabula.Checks
 ```

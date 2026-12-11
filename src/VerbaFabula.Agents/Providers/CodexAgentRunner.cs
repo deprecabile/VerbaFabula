@@ -7,6 +7,7 @@ namespace VerbaFabula.Agents;
 
 internal static class CodexAgentRunner
 {
+    private const int InvalidArgumentsExitCode = 2;
     private static readonly UTF8Encoding Utf8 = new(false);
 
     internal static async Task<AgentResult> RunAsync(CliProfile options, AgentRequest request, CancellationToken ct)
@@ -32,19 +33,27 @@ internal static class CodexAgentRunner
             timeout.CancelAfter(TimeSpan.FromSeconds(options.TimeoutSeconds));
             try
             {
-                Task<string?> InvokeAsync(Guid? session)
+                Task<CliOutput> InvokeAsync(Guid? session)
                 {
                     var start = BuildStartInfo(workspace, options, request, instructions, schema, response, session);
                     var context = session.HasValue ? conversation?.ResumeContext ?? request.Context : request.Context;
-                    return ExecuteAsync(start, context, session, timeout.Token);
+                    return CliProcess.RunAsync(start, context, timeout.Token);
                 }
-                var events = await InvokeAsync(resume).ConfigureAwait(false);
-                if (events is null)
+                var unchanged = resume.HasValue ? CliSession.CaptureWikiCheck(workspace) : null;
+                var process = await InvokeAsync(resume).ConfigureAwait(false);
+                if (resume.HasValue && process.ExitCode != 0 && IsMissingSession(process.Error, resume.Value))
                 {
+                    if (process.ExitCode == InvalidArgumentsExitCode || unchanged?.Invoke() != true)
+                        throw new InvalidOperationException(CliDiagnostics.Failure(CliProvider.Codex,
+                            new(CliFailure.Unknown, process.ExitCode.ToString())));
                     resume = null;
-                    events = await InvokeAsync(null).ConfigureAwait(false);
+                    // The failed process may have left a partial response.
+                    File.Delete(response);
+                    process = await InvokeAsync(null).ConfigureAwait(false);
                 }
-                var session = conversation is null ? null : ReadSession(events!, resume, workspace);
+                if (process.ExitCode != 0)
+                    throw new InvalidOperationException(CliDiagnostics.Failure(CliProvider.Codex, DiagnoseExit(process.ExitCode)));
+                var session = conversation is null ? null : ReadSession(process.Output, resume, workspace);
                 var result = await File.ReadAllTextAsync(response, Utf8, timeout.Token).ConfigureAwait(false);
                 if (schema is null)
                 {
@@ -52,14 +61,14 @@ internal static class CodexAgentRunner
                         throw new InvalidOperationException("Codex ha terminato senza una risposta. Riprova il messaggio.");
                     return new AgentResult(result);
                 }
-                using var document = JsonDocument.Parse(result);
+                using var document = CliOutput.ParseJson(result);
                 if (document.RootElement.ValueKind != JsonValueKind.Object)
                     throw new JsonException();
                 return new AgentResult(result, session);
             }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested)
             {
-                throw new TimeoutException($"Codex ha superato il limite di {options.TimeoutSeconds} secondi. Puoi riprovare o modificare timeoutSeconds nella configurazione.");
+                throw new TimeoutException(CliDiagnostics.Timeout(CliProvider.Codex, options.TimeoutSeconds));
             }
             catch (Exception e) when (e is FileNotFoundException or JsonException)
             {
@@ -83,11 +92,12 @@ internal static class CodexAgentRunner
         while (lines.ReadLine() is { } line)
         {
             if (string.IsNullOrWhiteSpace(line)) continue;
-            using var json = JsonDocument.Parse(line);
+            using var json = CliOutput.ParseJson(line);
             var root = json.RootElement;
-            if (!root.TryGetProperty("type", out var type) || type.GetString() != "thread.started") continue;
-            if (root.TryGetProperty("thread_id", out var value) && value.TryGetGuid(out var id) &&
-                (!expected.HasValue || expected.Value == id))
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("type", out var type) ||
+                type.ValueKind != JsonValueKind.String || CliOutput.ReadString(type) != "thread.started") continue;
+            if (root.TryGetProperty("thread_id", out var value) && value.ValueKind == JsonValueKind.String &&
+                Guid.TryParseExact(CliOutput.ReadString(value), "D", out var id) && (!expected.HasValue || expected.Value == id))
                 return CliSession.Create(CliProvider.Codex, id, workspace);
             break;
         }
@@ -133,27 +143,24 @@ internal static class CodexAgentRunner
         return start;
     }
 
-    private static async Task<string?> ExecuteAsync(ProcessStartInfo start, string context, Guid? resume, CancellationToken ct)
+    private static bool IsMissingSession(string stderr, Guid id)
     {
-        var result = await CliProcess.RunAsync(start, context, ct).ConfigureAwait(false);
-        if (result.ExitCode != 0)
-        {
-            var error = result.Error;
-            // Only a failed lookup of this exact ID is safe to retry as a new conversation.
-            if (resume.HasValue && error.Split('\n').Any(line => line.StartsWith("Error: thread/resume:", StringComparison.Ordinal)
-                && line.Contains($"no rollout found for thread id {resume:D}", StringComparison.OrdinalIgnoreCase)))
-                return null;
-            throw new InvalidOperationException(CliDiagnostics.DescribeCodexFailure(result));
-        }
-        return result.Output;
+        var expected = $"Error: thread/resume: thread/resume failed: no rollout found for thread id {id:D} (code -32600)";
+        var errors = stderr.Split(["\r\n", "\n"], StringSplitOptions.None)
+            .Where(line => line.StartsWith("Error:", StringComparison.OrdinalIgnoreCase));
+        return errors.SequenceEqual([expected]);
     }
 
+    internal static CliDiagnostic DiagnoseExit(int exitCode) =>
+        exitCode == InvalidArgumentsExitCode ? new(CliFailure.InvalidArguments) :
+            new(CliFailure.Unknown, exitCode == 0 ? null : exitCode.ToString());
+
     internal static Task<IReadOnlyList<CliModel>> ReadModelsAsync(string executable, CancellationToken ct) =>
-        ModelCatalog.ReadAsync(CliProvider.Codex, executable, ["debug", "models"], ParseModels, ct);
+        ModelCatalog.ReadAsync(CliProvider.Codex, executable, ["debug", "models"], ParseModels, ct, DiagnoseExit);
 
     private static List<CliModel> ParseModels(string output)
     {
-        using var doc = JsonDocument.Parse(output);
+        using var doc = CliOutput.ParseJson(output);
         var models = new List<CliModel>();
         foreach (var model in doc.RootElement.GetProperty("models").EnumerateArray())
         {

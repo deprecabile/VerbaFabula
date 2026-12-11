@@ -128,15 +128,18 @@ internal static class AntigravityAgentRunner
                 return await CliProcess.RunAsync(start, prompt, token);
             }
 
+            var unchanged = resume.HasValue ? CliSession.CaptureWikiCheck(workspace) : null;
             var result = await InvokeAsync(resume);
-            if (resume.HasValue && result.ExitCode != 0 && result.Error.Split('\n').Any(line =>
-                line.Trim().Equals($"error: conversation \"{resume:D}\" not found", StringComparison.OrdinalIgnoreCase)))
+            if (resume.HasValue && result.ExitCode != 0 && IsMissingSession(result, resume.Value))
             {
+                if (result.ExitCode == InvalidArgumentsExitCode || unchanged?.Invoke() != true)
+                    throw new InvalidOperationException(CliDiagnostics.Failure(CliProvider.Antigravity,
+                        new(CliFailure.Unknown, result.ExitCode.ToString())));
                 resume = null;
                 result = await InvokeAsync(null);
             }
             if (result.ExitCode != 0)
-                throw new InvalidOperationException(CliDiagnostics.DescribeAntigravityFailure(result, schema is not null));
+                throw new InvalidOperationException(DescribeFailure(result, schema is not null));
             if (schema is null)
             {
                 var text = result.Output;
@@ -147,19 +150,19 @@ internal static class AntigravityAgentRunner
                 else if (text.EndsWith('\n')) text = text[..^1];
                 return new AgentResult(text);
             }
-            using var json = JsonDocument.Parse(result.Output);
+            using var json = CliOutput.ParseJson(result.Output);
             var root = json.RootElement;
-            if (root.ValueKind != JsonValueKind.Object || root.GetProperty("status").ValueKind != JsonValueKind.String)
+            if (root.ValueKind != JsonValueKind.Object)
                 throw new JsonException();
-            if (root.GetProperty("status").GetString() != "SUCCESS")
-                throw new InvalidOperationException(CliDiagnostics.DescribeAntigravityFailure(result, structuredOutput: true));
+            if (CliOutput.ReadString(root.GetProperty("status")) != "SUCCESS")
+                throw new InvalidOperationException(DescribeFailure(result, structuredOutput: true));
             var response = root.GetProperty("structured_output");
             if (response.ValueKind != JsonValueKind.Object) throw new JsonException();
             AgentSession? next = null;
             if (conversation is not null)
             {
                 var sessionId = root.GetProperty("conversation_id");
-                if (sessionId.ValueKind != JsonValueKind.String || !sessionId.TryGetGuid(out var nextId) || resume.HasValue && nextId != resume)
+                if (!Guid.TryParseExact(CliOutput.ReadString(sessionId), "D", out var nextId) || resume.HasValue && nextId != resume)
                     throw new JsonException();
                 next = CliSession.Create(CliProvider.Antigravity, nextId, workspace);
             }
@@ -167,7 +170,7 @@ internal static class AntigravityAgentRunner
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            throw new TimeoutException($"Antigravity ha superato il limite di {profile.TimeoutSeconds} secondi.");
+            throw new TimeoutException(CliDiagnostics.Timeout(CliProvider.Antigravity, profile.TimeoutSeconds));
         }
         catch (Exception e) when (e is JsonException or KeyNotFoundException)
         {
@@ -188,6 +191,96 @@ internal static class AntigravityAgentRunner
         try { action(); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
+
+    private const string ErrorPrefix = "AGY_ERROR:";
+    // Verified for headless requests only. The models command has different exit semantics.
+    private const int InvalidArgumentsExitCode = 2;
+
+    private static bool IsMissingSession(CliOutput result, Guid id)
+    {
+        var errors = result.Error.Split(["\r\n", "\n"], StringSplitOptions.None)
+            .Where(line => line.StartsWith("error:", StringComparison.OrdinalIgnoreCase) ||
+                line.StartsWith(ErrorPrefix, StringComparison.Ordinal));
+        return errors.SequenceEqual([$"error: conversation \"{id:D}\" not found"]) &&
+            ReadTerminalStatus(result.Output) is null;
+    }
+
+    internal static string DescribeFailure(CliOutput result, bool structuredOutput)
+    {
+        CliFailure kind;
+        try { kind = ReadFailure(result, structuredOutput); }
+        catch (Exception e) when (e is JsonException or InvalidOperationException) { kind = CliFailure.Unknown; }
+        var reference = kind == CliFailure.Unknown && result.ExitCode != 0 ? result.ExitCode.ToString() : null;
+        var message = CliDiagnostics.Failure(CliProvider.Antigravity, new(kind, reference));
+        return kind == CliFailure.Authentication ? $"{message} Avvia agy nel terminale, accedi e riprova." : message;
+    }
+
+    private static CliFailure ReadFailure(CliOutput result, bool structuredOutput)
+    {
+        CliFailure? failure = structuredOutput ? ReadTerminalStatus(result.Output) : null;
+        if (result.ExitCode == InvalidArgumentsExitCode)
+            failure = Combine(failure, CliFailure.InvalidArguments);
+        using var lines = new StringReader(result.Error);
+        while (lines.ReadLine() is { } line)
+        {
+            if (!line.StartsWith(ErrorPrefix, StringComparison.Ordinal)) continue;
+            using var error = CliOutput.ParseJson(line[ErrorPrefix.Length..]);
+            failure = Combine(failure, ReadError(error.RootElement));
+            if (failure == CliFailure.Unknown) return CliFailure.Unknown;
+        }
+        return failure ?? CliFailure.Unknown;
+    }
+
+    // Only an absent envelope or a generic error leaves the cause open.
+    private static CliFailure? ReadTerminalStatus(string output)
+    {
+        if (string.IsNullOrWhiteSpace(output)) return null;
+        try
+        {
+            using var envelope = CliOutput.ParseJson(output);
+            var root = envelope.RootElement;
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("status", out var status) ||
+                status.ValueKind != JsonValueKind.String) return CliFailure.Unknown;
+            if (status.ValueEquals("ERROR") || status.ValueEquals("FAILED") || status.ValueEquals("FAILURE")) return null;
+            if (status.ValueEquals("CANCELED")) return CliFailure.Canceled;
+            if (status.ValueEquals("INTERRUPTED")) return CliFailure.Interrupted;
+            return CliFailure.Unknown;
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException) { return CliFailure.Unknown; }
+    }
+
+    private static CliFailure ReadError(JsonElement error)
+    {
+        if (error.ValueKind != JsonValueKind.Object) return CliFailure.Unknown;
+        CliFailure? named = null;
+        if (error.TryGetProperty("status", out var status))
+        {
+            if (status.ValueKind != JsonValueKind.String) return CliFailure.Unknown;
+            if (status.ValueEquals("UNAUTHENTICATED")) named = CliFailure.Authentication;
+            else if (status.ValueEquals("RESOURCE_EXHAUSTED")) named = CliFailure.Resources;
+            else return CliFailure.Unknown;
+        }
+        var hasKind = error.TryGetProperty("code_kind", out var kind);
+        var hasCode = error.TryGetProperty("error_code", out var code);
+        if (!hasKind && !hasCode) return named ?? CliFailure.Unknown;
+        if (kind.ValueKind != JsonValueKind.String || code.ValueKind != JsonValueKind.Number ||
+            !code.TryGetInt32(out var number)) return CliFailure.Unknown;
+        var numeric = number switch
+        {
+            401 when kind.ValueEquals("http") => CliFailure.Authentication,
+            429 when kind.ValueEquals("http") => CliFailure.RequestLimit,
+            16 when kind.ValueEquals("grpc") => CliFailure.Authentication,
+            8 when kind.ValueEquals("grpc") => CliFailure.Resources,
+            _ => CliFailure.Unknown
+        };
+        return Combine(named, numeric);
+    }
+
+    private static CliFailure Combine(CliFailure? previous, CliFailure current) => (previous, current) switch
+    {
+        (CliFailure.Resources, CliFailure.RequestLimit) or (CliFailure.RequestLimit, CliFailure.Resources) => CliFailure.RequestLimit,
+        _ => previous is null || previous == current ? current : CliFailure.Unknown
+    };
 
     internal static Task<IReadOnlyList<CliModel>> ReadModelsAsync(string executable, CancellationToken ct) =>
         ModelCatalog.ReadAsync(CliProvider.Antigravity, ResolveExecutable(executable), ["models"], ParseModels, ct);

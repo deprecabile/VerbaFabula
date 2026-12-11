@@ -11,6 +11,16 @@ La soluzione `VerbaFabula.slnx` separa il motore narrativo, i runner delle CLI, 
 
 Il Desktop invia le azioni al motore. Il motore invoca i modelli attraverso un solo metodo, `IAgentRunner.RunAsync(request, ct)`. La richiesta contiene ruolo, istruzioni, contesto, eventuale schema JSON, conversazione e cartella di lavoro. La risposta contiene il testo e un eventuale identificatore opaco. Il Core conserva l’identificatore senza interpretarlo. Il provider attivo traduce le richieste in opzioni, permessi e sessioni della propria CLI.
 
+## Integrare una nuova CLI
+
+Queste regole valgono anche per un futuro adattatore, ad esempio per Claude Code.
+
+1. Verifica sulla versione supportata le opzioni non interattive, i canali di risposta, i codici di uscita e i limiti dei permessi. Documenta quali segnali sono affidabili e quali dipendono dalla versione.
+2. Implementa il runner in `VerbaFabula.Agents` e registralo nella configurazione e nella selezione del provider. Incapsula anche il catalogo dei modelli e la traduzione degli errori. Mantieni invariato il contratto di invocazione. Il Core, i prompt e la schermata di gioco devono funzionare senza conoscere le opzioni della nuova CLI.
+3. Avvia la CLI nella vista esatta del ruolo. Isola i file tecnici e le directory temporanee. Verifica con file di prova che le scritture non possano raggiungere i salvataggi o le altre viste. Affida al Core la validazione e la pubblicazione delle modifiche.
+4. Associa ogni sessione alla CLI, alla campagna e al percorso della fase corretta. Riprendi soltanto l’identificatore richiesto. Scarta le risposte parziali e impedisci che una bozza di un tentativo precedente venga accettata da quello successivo.
+5. Distingui l’esito del processo, lo stato dichiarato dal servizio e la validità della risposta. Aggiungi una prova offline per ogni diagnosi specifica e una controprova con dati ambigui. Simula anche cancellazione, timeout, ripresa e cambio di campagna. Mantieni separate le [prove con CLI autenticate](sviluppo.md).
+
 ## Ruoli e viste di lavoro
 
 La CLI parte in `%LOCALAPPDATA%\VerbaFabula\workspace\<id-campagna>-<hash-percorso>\<vista>\`. L’identificatore distingue anche le partite della stessa ambientazione. Il percorso distingue le copie di uno stesso salvataggio. Prima di ciascuna fase il gioco ripopola la vista dai dati confermati. A fine richiesta ne rimuove il contenuto. In caso di correzione della scheda, la seconda richiesta lavora sulla bozza della prima.
@@ -26,6 +36,18 @@ La CLI parte in `%LOCALAPPDATA%\VerbaFabula\workspace\<id-campagna>-<hash-percor
 `fonti/elenco-file.md` elenca soltanto i documenti presenti nella vista. Permette di orientarsi anche quando la CLI supporta la lettura di un file ma non elenca le cartelle. Le note personali e i file di salvataggio restano fuori dalla vista. I prompt chiedono di consultare solo le fonti assegnate. Le autorizzazioni effettive di lettura esterna dipendono dalla CLI.
 
 Codex usa la sandbox MXC di Windows con accesso ai componenti di sistema necessari e alla sola vista del ruolo. Antigravity usa un agente locale con strumenti nativi abilitati per ruolo, una sola cartella di lavoro e una directory temporanea privata. I profili richiedono che le scritture degli strumenti restino nella vista autorizzata. Il rispetto di questi limiti dipende dalla versione e dalle regole amministrative della CLI. Il motore importa soltanto la wiki prevista per la fase. Le rimozioni passano per `removePages`, un elenco di percorsi della wiki che il motore applica in memoria. Le eliminazioni dirette e le modifiche ai registri sono rifiutate.
+
+## Diagnostica delle CLI
+
+Ogni adattatore traduce i codici nativi in categorie di errore. Il livello comune presenta la categoria e l’eventuale riferimento diagnostico senza interpretarne il numero. Un nuovo provider parte senza associazioni predefinite. Verifica separatamente i comandi di generazione e di catalogo, anche se altre CLI restituiscono lo stesso codice.
+
+Una causa specifica richiede un errore locale accertato o un segnale univoco del provider. Se i dati sono assenti, malformati, sconosciuti o in conflitto, il gioco indica il provider e aggiunge il codice di uscita solo se diverso da zero. Il testo libero, gli identificatori e i numeri presenti nei messaggi non dimostrano una causa. Evita di mostrare o registrare output grezzo, prompt, credenziali e contenuti della campagna.
+
+Un processo terminato con errore può aver già prodotto testo o file parziali. Scarta quei risultati. Anche con codice zero verifica lo stato della risposta, il contenuto richiesto e l’eventuale identificatore di sessione. La CLI Codex restituisce eventi JSONL ma il testo dei suoi messaggi non permette una classificazione affidabile della causa.
+
+Antigravity può fornire una riga JSON `AGY_ERROR` su stderr. Il runner riconosce uno stato canonico oppure una coppia esplicita di protocollo e codice. `UNAUTHENTICATED`, HTTP 401 e gRPC 16 indicano un problema di autenticazione. HTTP 429 indica il limite delle richieste. `RESOURCE_EXHAUSTED` e gRPC 8 segnalano risorse esaurite. Il codice di uscita del processo è distinto da questi codici.
+
+L’unica eccezione all’esclusione del testo libero riguarda il recupero della conversazione del GM. Su una ripresa fallita, il runner può riconoscere una riga diagnostica completa che segnala la mancanza dell’esatto identificatore richiesto. Solo se la wiki è rimasta invariata e la diagnosi è univoca esegue un nuovo tentativo con il contesto completo, scartando gli eventuali file di risposta parziali.
 
 ## Continuità del Game Master
 

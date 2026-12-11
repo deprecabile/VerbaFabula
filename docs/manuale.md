@@ -10,6 +10,8 @@ Su Windows, la CLI Codex deve supportare la sandbox MXC usata dal gioco. Antigra
 
 Il gioco invia le richieste alla CLI scelta nelle **Impostazioni IA**. Con OpenAI Codex, installa la CLI, esegui `codex login` e controlla l'accesso con `codex login status`. Con Google Antigravity, avvia `agy` e completa l'accesso. Nel gioco scegli il provider, quindi modello e livello di ragionamento per Game Master, Consulente, Autore e Curatore. Le modifiche valgono dalle richieste successive e puoi cambiare provider durante una campagna.
 
+Se una CLI termina con un errore, il gioco mostra una diagnosi sintetica senza esporre log grezzi. Se la sessione del Game Master richiesta per la ripresa non esiste più, il gioco tenta automaticamente una volta dal contesto salvato.
+
 Il gioco salva le tue scelte in `%LOCALAPPDATA%\VerbaFabula\agenti.json`. Se il file manca usa i valori predefiniti. Se contiene dati danneggiati o incompatibili, lo archivia nella stessa cartella con data e suffisso `.bak`, ripristina le impostazioni e mostra il percorso della copia e la CLI attiva. Se avevi già avviato un’azione puoi scegliere se inviarla alla CLI ripristinata.
 
 Se Windows impedisce di leggere il file o di salvarne una copia, il gioco segnala il problema e interrompe la richiesta. Controlla i permessi, l’eventuale blocco da parte di un altro programma e lo spazio libero.

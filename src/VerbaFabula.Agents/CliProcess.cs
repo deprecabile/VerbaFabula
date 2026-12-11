@@ -1,10 +1,26 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
+using System.Text.Json;
 
 namespace VerbaFabula.Agents;
 
-internal sealed record CliOutput(int ExitCode, string Output, string Error);
+internal sealed record CliOutput(int ExitCode, string Output, string Error)
+{
+    internal static JsonDocument ParseJson(string json)
+    {
+        try { return JsonDocument.Parse(json, new JsonDocumentOptions { AllowDuplicateProperties = false }); }
+        // Duplicate detection decodes property names and can encounter an invalid UTF-16 escape.
+        catch (InvalidOperationException e) { throw new JsonException(null, e); }
+    }
+
+    // An invalid UTF-16 escape in a value may surface only when the field is read.
+    internal static string ReadString(JsonElement field)
+    {
+        try { return field.GetString() ?? throw new JsonException(); }
+        catch (InvalidOperationException e) { throw new JsonException(null, e); }
+    }
+}
 
 internal static class CliProcess
 {

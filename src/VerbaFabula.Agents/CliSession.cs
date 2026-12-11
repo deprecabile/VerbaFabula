@@ -24,4 +24,20 @@ internal static class CliSession
         return previous?.Id is { } token && token.StartsWith(prefix, StringComparison.Ordinal) &&
             Guid.TryParseExact(token.AsSpan(prefix.Length), "D", out var id) ? id : null;
     }
+
+    // A session lookup should fail before the agent edits anything. Never carry an
+    // uncommitted wiki change into the fresh conversation if that assumption fails.
+    internal static Func<bool> CaptureWikiCheck(string workspace)
+    {
+        var wiki = Path.Combine(workspace, "wiki");
+        var before = Snapshot();
+        return () => before != null && Snapshot() is { } after && before.Count == after.Count &&
+            before.All(page => after.GetValueOrDefault(page.Key) == page.Value);
+
+        IReadOnlyDictionary<string, string>? Snapshot()
+        {
+            try { return CampaignWiki.Read(wiki); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { return null; }
+        }
+    }
 }

@@ -6,7 +6,23 @@ using VerbaFabula.Core;
 internal static class SwitchingChecks
 {
     private const string Missing = "3a910d87-d4c2-42de-be37-88e05d00842a";
+    private const string OtherSession = "ce228a09-c494-41e7-9cbd-1e231c580bfc";
+    private const string WithSuffix = "a86b5f24-e26e-4128-8ba2-e7733ab53a7f";
+    private const string Conflicting = "ac81545d-2ac0-42d2-b11b-81b55f27011c";
+    private const string WithCanceledStatus = "187d02f0-a6ef-49c7-8cb9-443d106b4631";
+    private const string WithInvalidStatus = "26af0263-9411-4467-a39b-eeb2a703274a";
+    private const string WithChangedWiki = "75bec602-f97b-4557-9d6c-1c825963aaf4";
+    private const string WithAuth = "671780bd-e2e1-4ce5-8136-ac0a043ebc8e";
+    private const string StdoutOnly = "eef903ae-3b4b-4cdf-bf83-7797e9058a4e";
+    private const string ArgumentConflict = "a32e25ad-4ea9-4d36-8067-c6cb23be6a13";
+    private const string DifferentId = "e1a7253d-269f-4d5d-8927-d9689d0c7725";
+    private const string CheckResume = "Controllo della ripresa";
+    private const string Attempts = ".tentativi-cli";
+    private const string FailedPage = "pubblica/prova-errore.md";
     private const string Advice = "«Il libro è sul tavolo.»\n\n- **Chiedi ad Ada** se l’ha già consultato.";
+
+    private static string MissingLine(string id) => $"error: conversation \"{id}\" not found";
+
     private static void Require(bool condition, string message)
     {
         if (!condition) throw new InvalidDataException(message);
@@ -66,12 +82,6 @@ internal static class SwitchingChecks
         Require(model == $"fixture-{provider}-{role}", "Instradamento errato.");
         var resume = Option(agy ? "--conversation" : "resume");
         var text = await Console.In.ReadToEndAsync();
-        if (agy && resume == Missing)
-        {
-            Console.Error.WriteLine($"error: conversation \"{Missing}\" not found");
-            Environment.ExitCode = 1;
-            return true;
-        }
         var view = Directory.GetCurrentDirectory();
         bool writer = role is AgentRole.GameMaster or AgentRole.WikiCurator;
         var schemaPath = Option(agy ? "--json-schema" : "--output-schema");
@@ -144,7 +154,8 @@ internal static class SwitchingChecks
             Console.Error.WriteLine("Diagnostica riservata del provider.");
             if (context.GetProperty("question").GetString() == "Errore di consulenza")
             {
-                Console.WriteLine("Risposta parziale da scartare.");
+                if (!agy) File.WriteAllText(Option("--output-last-message")!, "Risposta parziale da scartare.");
+                Console.WriteLine("""{"status":"CANCELED","response":"Risposta parziale da scartare."}""");
                 Environment.ExitCode = 7;
                 return true;
             }
@@ -185,10 +196,71 @@ internal static class SwitchingChecks
                 sceneFields.SetEquals(["locationId", "locationName", "day", "month", "year", "time", "temperatureC", "weather"]),
                 "Schema della scena incompleto nel provider CLI.");
             var action = context.GetProperty("action").GetString();
+            if (agy && action == CheckResume)
+            {
+                File.AppendAllText(view + Attempts, (resume ?? "nuova") + Environment.NewLine);
+                if (resume is not null)
+                {
+                    if (resume == DifferentId)
+                    {
+                        Console.WriteLine(JsonSerializer.Serialize(new
+                        {
+                            status = "SUCCESS", conversation_id = Missing, structured_output = new { narration = "Bozza" }
+                        }));
+                        return true;
+                    }
+                    if (resume == WithChangedWiki)
+                        File.WriteAllText(Path.Combine(view, "wiki", FailedPage), "Risposta parziale da scartare.");
+                    if (resume == WithCanceledStatus)
+                        Console.WriteLine("""{"status":"CANCELED","response":"Risposta parziale da scartare."}""");
+                    if (resume == WithInvalidStatus)
+                        Console.WriteLine("""{"status":"ERROR" """);
+                    if (resume == StdoutOnly) Console.WriteLine(MissingLine(resume));
+                    if (resume == WithAuth) Console.Error.WriteLine("""AGY_ERROR: {"status":"UNAUTHENTICATED"}""");
+                    Console.Error.WriteLine(resume switch
+                    {
+                        Missing or WithCanceledStatus or WithInvalidStatus or WithChangedWiki or WithAuth or ArgumentConflict => MissingLine(resume),
+                        StdoutOnly => "",
+                        OtherSession => MissingLine(Missing),
+                        WithSuffix => MissingLine(resume) + " Segreto di prova",
+                        Conflicting => MissingLine(resume) + "\n" + MissingLine(Missing),
+                        _ => "Error: HTTP 401 Unauthorized: token-di-prova"
+                    });
+                    Environment.ExitCode = resume == ArgumentConflict ? 2 : 1;
+                    return true;
+                }
+            }
             if (action == "attendi") await Task.Delay(TimeSpan.FromMinutes(1));
             if (action == "errore")
             {
+                File.WriteAllText(Path.Combine(view, "wiki", FailedPage), "Risposta parziale da scartare.");
                 Console.WriteLine("""{"status":"ERROR","error":"model unavailable: Segreto di prova"}""");
+                return true;
+            }
+            if (action == "accesso")
+            {
+                Console.Error.WriteLine("""AGY_ERROR: {"code_kind":"http","error_code":401,"short_error":"Segreto di prova"}""");
+                Environment.ExitCode = 3;
+                return true;
+            }
+            if (action == "argomenti")
+            {
+                Environment.ExitCode = 2;
+                return true;
+            }
+            if (action == "JSON non valido")
+            {
+                Console.WriteLine("""{"status":"SUCCESS","structured_output":"Segreto di prova"}""");
+                return true;
+            }
+            if (action == "JSON duplicato")
+            {
+                Console.WriteLine("""{"status":"ERROR","status":"SUCCESS","conversation_id":"ce228a09-c494-41e7-9cbd-1e231c580bfc","structured_output":{"narration":"Segreto di prova"}}""");
+                return true;
+            }
+            if (action == "stato Unicode non valido")
+            {
+                Console.WriteLine("""{"status":"SUC\uD800CESS","structured_output":{}}""");
                 return true;
             }
             if (action == "incompleta")
@@ -263,6 +335,12 @@ internal static class SwitchingChecks
         Require((await store.ReadModelsAsync(CliProvider.Codex, default)).Single().Efforts.Single() == "medium", "Catalogo Codex errato.");
 
         CampaignStore Open() => new(Path.Combine(repo, "ambientazioni"), Path.Combine(root, "partite"));
+        void CheckUnchanged(CampaignData before, CampaignData after)
+        {
+            Require(after.Revision == before.Revision && after.Turn == before.Turn && after.Scene == before.Scene &&
+                after.GameMasterSession == before.GameMasterSession && !after.Wiki.ContainsKey(FailedPage),
+                "Errore con effetti sullo stato salvato.");
+        }
         var engineSettingsPath = Path.Combine(root, "motore.json");
         File.WriteAllText(engineSettingsPath, """{"wikiReviewIntervalTurns":1}""");
         var campaigns = Open();
@@ -294,27 +372,43 @@ internal static class SwitchingChecks
             var scene = campaigns.LoadView(path).Scene;
             if (provider == CliProvider.Antigravity && CliSession.Resume(provider, previous, gameView) == null)
             {
-                try { await engine.ActAsync(path, "errore", default); throw new InvalidDataException("Accettato un errore CLI."); }
-                catch (Exception e) when (e.Message.Contains("rifiutato il modello") && !e.Message.Contains("Segreto")) { }
+                var before = campaigns.Read(path);
+                await DiagnosticsChecks.ExpectFailureAsync<InvalidOperationException>("errore Antigravity con uscita zero",
+                    "Antigravity non ha completato la richiesta.", () => engine.ActAsync(path, "errore", default));
+                CheckUnchanged(before, campaigns.Read(path));
+                await DiagnosticsChecks.ExpectFailureAsync<InvalidOperationException>("accesso Antigravity",
+                    "Antigravity richiede l’accesso. Avvia agy nel terminale, accedi e riprova.",
+                    () => engine.ActAsync(path, "accesso", default));
+                CheckUnchanged(before, campaigns.Read(path));
+                await DiagnosticsChecks.ExpectFailureAsync<InvalidOperationException>("argomenti Antigravity",
+                    "Antigravity non ha accettato gli argomenti di avvio.",
+                    () => engine.ActAsync(path, "argomenti", default));
+                CheckUnchanged(before, campaigns.Read(path));
+                await DiagnosticsChecks.ExpectFailureAsync<InvalidDataException>("risposta Antigravity non valida",
+                    "Antigravity ha restituito una risposta di gioco non valida.",
+                    () => engine.ActAsync(path, "JSON non valido", default));
+                CheckUnchanged(before, campaigns.Read(path));
+                await DiagnosticsChecks.ExpectFailureAsync<InvalidDataException>("risposta Antigravity con stato duplicato",
+                    "Antigravity ha restituito una risposta di gioco non valida.",
+                    () => engine.ActAsync(path, "JSON duplicato", default));
+                await DiagnosticsChecks.ExpectFailureAsync<InvalidDataException>("stato Antigravity con Unicode non valido",
+                    "Antigravity ha restituito una risposta di gioco non valida.",
+                    () => engine.ActAsync(path, "stato Unicode non valido", default));
+                CheckUnchanged(before, campaigns.Read(path));
                 try { await engine.ActAsync(path, "incompleta", default); throw new Exception("Risposta incompleta accettata."); }
                 catch (InvalidDataException e) when (e.Message.Contains("incompleta")) { }
                 using var cancel = new CancellationTokenSource(250);
                 try { await engine.ActAsync(path, "attendi", cancel.Token); throw new InvalidDataException("Annullamento ignorato."); }
                 catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
-                Require(campaigns.Read(path).GameMasterSession == previous && campaigns.Read(path).Turn == turn &&
-                    campaigns.Read(path).Scene == scene, "Errore con effetti sul turno.");
+                CheckUnchanged(before, campaigns.Read(path));
             }
             if (reopen)
             {
-                var revision = campaigns.Read(path).Revision;
-                try
-                {
-                    await engine.AdviseAsync(path, "Errore di consulenza", default);
-                    throw new InvalidDataException("Salvata una risposta parziale del Consulente.");
-                }
-                catch (InvalidOperationException e) when (e.Message.Contains("codice 7") &&
-                    !e.Message.Contains("Diagnostica") && !e.Message.Contains("Risposta parziale")) { }
-                Require(campaigns.Read(path).Revision == revision, "Consulenza fallita con effetti sul salvataggio.");
+                var before = campaigns.Read(path);
+                await DiagnosticsChecks.ExpectFailureAsync<InvalidOperationException>("errore in consulenza",
+                    $"{provider} non ha completato la richiesta (codice 7).",
+                    () => engine.AdviseAsync(path, "Errore di consulenza", default));
+                CheckUnchanged(before, campaigns.Read(path));
             }
             var advised = await engine.AdviseAsync(path, "Un indizio?", default);
             Require(advised.Turn == turn && advised.Scene == scene && advised.AdvisorChat.Last().Text == Advice,
@@ -335,10 +429,64 @@ internal static class SwitchingChecks
         var firstAction = await engine.ActAsync(newGame.Info.Path, "Cerco il libro.", default);
         var saved = campaigns.Read(newGame.Info.Path);
         var nextView = GameView(saved);
-        Require(firstAction.Turn == 2 && CliSession.Resume(CliProvider.Antigravity, saved.GameMasterSession, nextView) != null, "Prima azione persistente.");
-        campaigns.Save(saved with { GameMasterSession = CliSession.Create(CliProvider.Antigravity, Guid.Parse(Missing), nextView) });
-        var recovered = await engine.ActAsync(newGame.Info.Path, "Cerco il libro.", default);
-        Require(recovered.Turn == 3 && CliSession.Resume(CliProvider.Antigravity, campaigns.Read(newGame.Info.Path).GameMasterSession, nextView) is { } restored && restored != Guid.Parse(Missing),
+        var savedId = CliSession.Resume(CliProvider.Antigravity, saved.GameMasterSession, nextView);
+        Require(firstAction.Turn == 2 && savedId != null, "Prima azione persistente.");
+        var preferences = store.Load();
+        try
+        {
+            store.Save(preferences with { Antigravity = preferences.Antigravity with { TimeoutSeconds = 1 } });
+            await DiagnosticsChecks.ExpectFailureAsync<TimeoutException>("scadenza Antigravity",
+                "Antigravity ha superato il limite di 1 secondo.",
+                () => engine.ActAsync(newGame.Info.Path, "attendi", default));
+            CheckUnchanged(saved, campaigns.Read(newGame.Info.Path));
+        }
+        finally { store.Save(preferences); }
+        var attempts = nextView + Attempts;
+        async Task<CampaignData> SetUpResumeAsync(string id)
+        {
+            // Each rejected action invalidates the local receipt. Establish a new committed
+            // conversation before substituting the provider ID for the next scenario.
+            await engine.ActAsync(newGame.Info.Path, "Cerco il libro.", default);
+            return campaigns.Save(campaigns.Read(newGame.Info.Path) with
+            {
+                GameMasterSession = CliSession.Create(CliProvider.Antigravity, Guid.Parse(id), nextView)
+            });
+        }
+        const string genericFailure = "Antigravity non ha completato la richiesta (codice 1).";
+        (string Id, string Expected)[] rejected =
+        [
+            (OtherSession, genericFailure),
+            (WithSuffix, genericFailure),
+            (Conflicting, genericFailure),
+            (WithCanceledStatus, "Antigravity ha annullato la richiesta."),
+            (WithInvalidStatus, genericFailure),
+            (WithChangedWiki, genericFailure),
+            (StdoutOnly, genericFailure),
+            (ArgumentConflict, "Antigravity non ha completato la richiesta (codice 2)."),
+            (WithAuth, "Antigravity richiede l’accesso. Avvia agy nel terminale, accedi e riprova."),
+            (savedId!.Value.ToString("D"), genericFailure)
+        ];
+        foreach (var (id, expected) in rejected)
+        {
+            File.Delete(attempts);
+            var before = await SetUpResumeAsync(id);
+            await DiagnosticsChecks.ExpectFailureAsync<InvalidOperationException>("ripresa Antigravity rifiutata", expected,
+                () => engine.ActAsync(newGame.Info.Path, CheckResume, default));
+            Require(File.ReadAllLines(attempts).SequenceEqual([id]), "Tentativo Antigravity aggiuntivo dopo un errore di ripresa ambiguo.");
+            CheckUnchanged(before, campaigns.Read(newGame.Info.Path));
+        }
+        File.Delete(attempts);
+        var beforeMismatch = await SetUpResumeAsync(DifferentId);
+        await DiagnosticsChecks.ExpectFailureAsync<InvalidDataException>("identificatore Antigravity inatteso",
+            "Antigravity ha restituito una risposta di gioco non valida.",
+            () => engine.ActAsync(newGame.Info.Path, CheckResume, default));
+        CheckUnchanged(beforeMismatch, campaigns.Read(newGame.Info.Path));
+        Require(File.ReadAllLines(attempts).SequenceEqual([DifferentId]), "Ripresa con identificatore diverso ripetuta.");
+        File.Delete(attempts);
+        var beforeRecovery = await SetUpResumeAsync(Missing);
+        var recovered = await engine.ActAsync(newGame.Info.Path, CheckResume, default);
+        Require(recovered.Turn == beforeRecovery.Turn + 1 && CliSession.Resume(CliProvider.Antigravity, campaigns.Read(newGame.Info.Path).GameMasterSession, nextView) is { } restored && restored != Guid.Parse(Missing),
             "Conversazione locale mancante non recuperata.");
+        Require(File.ReadAllLines(attempts).SequenceEqual([Missing, "nuova"]), "Ripresa Antigravity con un numero di tentativi inatteso.");
     }
 }
