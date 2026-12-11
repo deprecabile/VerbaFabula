@@ -1,6 +1,6 @@
 <Solution>
   <Project Path="src/VerbaFabula.Core/VerbaFabula.Core.csproj" />
-  <Project Path="src/VerbaFabula.Codex/VerbaFabula.Codex.csproj" />
+  <Project Path="src/VerbaFabula.Agents/VerbaFabula.Agents.csproj" />
   <Project Path="src/VerbaFabula.Desktop/VerbaFabula.Desktop.csproj" />
   <Project Path="tests/VerbaFabula.Checks/VerbaFabula.Checks.csproj" />
 </Solution>

@@ -20,12 +20,11 @@ internal static class EngineChecks
         runner.CustomProfile = description;
         string path = seededCampaign.Path;
         CheckPersonalProfile(seededCampaign, description);
-        var headVersion = JsonNode.Parse(File.ReadAllText(Path.Combine(path, "campagna.json")))!["formatVersion"]?.GetValue<int>();
-        Check(headVersion == 3 && seededCampaign.Phase == CampaignPhase.Character &&
+        Check(File.Exists(Path.Combine(path, "stato", "campagna.json")) && seededCampaign.Phase == CampaignPhase.Character &&
             seededCampaign.Wiki.ContainsKey("pubblica/avventura/impegni.md") &&
             seededCampaign.Wiki.ContainsKey("privata/continuita-del-mondo.md") &&
             File.Exists(Path.Combine(path, "ambientazione", "wiki", "pubblica", "indice.md")),
-            "campagna v3 con wiki inizializzata e copia dell’ambientazione");
+            "campagna con wiki inizializzata e copia dell’ambientazione");
         const string privateNoteSentinel = "NOTE_PRIVATE_SENTINEL_7F3A";
         var privateNotes = System.Text.Encoding.UTF8.GetBytes("{\\rtf1\\ansi " + privateNoteSentinel + "}");
         await store.SaveNotesAsync(path, privateNotes);
@@ -93,14 +92,14 @@ internal static class EngineChecks
                 "annullamento dopo una modifica wiki");
         }
         var clue = await engine.ActAsync(path, "parlo", ct);
-        Check(runner.LastConversation?.Previous == firstSession && store.Read(path).GameMasterSession == firstSession,
-            "la seconda azione riprende la sessione salvata dal chiarimento in gioco");
+        Check(runner.LastConversation?.Previous == null && store.Read(path).GameMasterSession != firstSession,
+            "una scena scartata e un annullamento invalidano la conversazione");
         Check(clue.Scene == openingScene with { Weather = "Nebbia" }, "condizioni cambiate nello stesso minuto");
         Check((await store.LoadNotesAsync(path))!.SequenceEqual(privateNotes),
             "appunti conservati dopo un turno");
         Check(clue.Journal.Contains("traghettatore") && store.Read(path).FollowedPlots.Count == 1 && runner.AuthorCalls == 1, "scoperta");
         Check(store.Read(path).Wiki[page] == "parlo", "il nuovo tentativo pubblica una volta la scena e la wiki");
-        var historyPath = Path.Combine(path, "storico.json");
+        var historyPath = Path.Combine(path, "stato", "storico.json");
         var transcript = File.ReadAllText(historyPath);
         var turns = JsonNode.Parse(transcript)!["turni"]!.AsArray();
         Check(turns[0]!["scene"].Deserialize<SceneState>(SceneJson) == start.Scene &&
@@ -117,27 +116,16 @@ internal static class EngineChecks
             (string?)second[0]!["messaggioGm"] == clue.GameChat[^1].Text, "scambi completi e ordinati per turno");
         Check(transcript.Contains("Cos’è successo?") && !transcript.Contains("SEGRETO"), "storico offline leggibile e pubblico");
 
-        // Simulate interruption between the pointer commit and the publication of the transcript.
-        var head = JsonNode.Parse(File.ReadAllText(Path.Combine(path, "campagna.json")))!;
-        File.Move(historyPath, Path.Combine(path, (string)head["folder"]!, "storico.json"));
-        File.WriteAllText(historyPath, """{"turni":[]}""");
         var reloaded = store.LoadView(path);
         Check(reloaded.GameChat.SequenceEqual(clue.GameChat) && reloaded.AdvisorChat.SequenceEqual(clue.AdvisorChat)
             && reloaded.Scene == clue.Scene && File.ReadAllText(historyPath) == transcript,
-            "ripristino dello storico e delle chat dopo interruzione");
-
-        if (OperatingSystem.IsWindows())
-        {
-            using (var openInEditor = new FileStream(historyPath, FileMode.Open, FileAccess.Read, FileShare.Read))
-            {
-                var accepted = await engine.ActAsync(path, "attendo al molo", ct);
-                Check(accepted.Turn == clue.Turn + 1 && store.LoadView(path).Turn == accepted.Turn
-                    && store.Read(path).Wiki[page] == "attendo al molo", "turno leggibile anche con storico aperto in un editor");
-                clue = accepted;
-            }
-            store.LoadView(path);
-            Check(File.ReadAllText(historyPath).Contains("attendo al molo"), "storico pubblicato dopo la chiusura dell'editor");
-        }
+            "storico e chat dalla stessa copia confermata");
+        var confirmedSession = store.Read(path).GameMasterSession;
+        var gameplayPath = runner.LastWorkspace;
+        File.WriteAllText(Path.Combine(gameplayPath!, "residuo.txt"), "bozza non confermata");
+        clue = await new GameEngine(store, runner, settingsPath: settings).ActAsync(path, "attendo al molo", ct);
+        Check(runner.LastWorkspace == gameplayPath && runner.LastConversation?.Previous == confirmedSession &&
+            File.ReadAllText(historyPath).Contains("attendo al molo"), "workspace e conversazione stabili alla riapertura");
 
         runner.FailAuthorOnce = true;
         var arrival = await engine.ActAsync(path, "parto", ct);
@@ -183,9 +171,33 @@ internal static class EngineChecks
         Check(pending.Turn == 0 && pending.NeedsPreparation && pending.Phase == CampaignPhase.Opening &&
             pending.CharacterSections.Count(section => section.HasContent) == 7 && store.Read(pending.Info.Path).Plots.Count == 0, "nuova partita riprendibile con scheda già salvata");
         var characterCalls = runner.CharacterCalls;
-        var opened = await engine.PrepareAsync(pending.Info.Path, ct);
+        var ideations = runner.IdeationCalls;
+        var chosen = store.Read(pending.Info.Path).PendingPremise;
+        Check(chosen != null && PremiseFixture.Ideas.Contains(chosen) &&
+            PremiseFixture.Ideas.Count(idea => Directory.EnumerateFiles(pending.Info.Path, "*", SearchOption.AllDirectories)
+                .Any(file => File.ReadAllText(file).Contains(idea, StringComparison.Ordinal))) == 1,
+            "prima dello sviluppo viene conservata soltanto la premessa selezionata");
+        var opened = await new GameEngine(store, runner).PrepareAsync(pending.Info.Path, ct);
         Check(opened.Turn == 1 && !opened.NeedsPreparation && runner.CharacterCalls == characterCalls &&
-            store.Read(pending.Info.Path).Plots.Count == 3, "apertura dopo errore iniziale senza rigenerare la scheda");
+            runner.IdeationCalls == ideations && (string?)runner.LastAuthorContext?["premise"] == chosen &&
+            store.Read(pending.Info.Path) is { PendingPremise: null, Plots.Count: 3 },
+            "ripresa con la stessa premessa senza rigenerare la scheda o le sei proposte");
+
+        foreach (var invalid in new[] { PremiseFixture.Ideas[..5], [.. PremiseFixture.Ideas, "settima"],
+                     [.. PremiseFixture.Ideas[..5], "  "], [.. PremiseFixture.Ideas[..5], " " + PremiseFixture.Ideas[0].ToUpperInvariant()] })
+        {
+            runner.InvalidIdeasOnce = invalid;
+            var callsBefore = runner.AuthorCalls;
+            var openingsBefore = runner.OpeningCalls;
+            var rejectedIdeas = await engine.CreateAsync(setting, null, ct);
+            Check(rejectedIdeas is { NeedsPreparation: true, Turn: 0, Phase: CampaignPhase.Opening } &&
+                rejectedIdeas.Notice?.Contains("premesse") == true && runner.AuthorCalls == callsBefore &&
+                runner.OpeningCalls == openingsBefore && store.Read(rejectedIdeas.Info.Path) is { PendingPremise: null, Plots.Count: 0 },
+                "ideazione non valida senza trame né effetto sull’apertura");
+            var retried = await engine.PrepareAsync(rejectedIdeas.Info.Path, ct);
+            Check(retried.Turn == 1 && retried.CharacterSections.SequenceEqual(rejectedIdeas.CharacterSections),
+                "nuova ideazione alla ripresa senza rigenerare la scheda");
+        }
 
         var authorCalls = runner.AuthorCalls;
         runner.CharacterQuestions = 2;
@@ -194,7 +206,7 @@ internal static class EngineChecks
             partial.Scene is null && partial.Phase == CampaignPhase.AwaitingAnswer && authorCalls == runner.AuthorCalls &&
             store.Read(partial.Info.Path).Plots.Count == 0 && partial.CharacterSections.All(section => !section.HasContent),
             "domanda iniziale prima delle trame e modifiche alla scheda scartate");
-        var openingTurns = JsonNode.Parse(File.ReadAllText(Path.Combine(partial.Info.Path, "storico.json")))!["turni"]!.AsArray();
+        var openingTurns = JsonNode.Parse(File.ReadAllText(Path.Combine(partial.Info.Path, "stato", "storico.json")))!["turni"]!.AsArray();
         Check(openingTurns.Count == 1 && (int)openingTurns[0]!["turno"]! == 0 && openingTurns[0]!["scene"] is null &&
             (string?)openingTurns[0]!["scambi"]![0]!["messaggioGm"] == partial.GameChat[0].Text, "chiarimento al turno zero");
         var preparationSession = store.Read(partial.Info.Path).PreparationSession;
@@ -240,7 +252,7 @@ internal static class EngineChecks
         var complete = await resumedEngine.ActAsync(partial.Info.Path, "Mi chiamo Mira", ct);
         var authorHistory = runner.LastAuthorContext?["characterConversation"]?.AsArray();
         Check(complete.Turn == 1 && complete.Phase == CampaignPhase.Playing && complete.CharacterSections.Count(section => section.HasContent) == 7 &&
-            runner.LastConversation?.Previous == preparationSession &&
+            runner.LastConversation?.Previous is { } regenerated && regenerated != preparationSession &&
             store.Read(partial.Info.Path) is { GameMasterSession: null, PreparationSession: null } &&
             runner.CharacterCalls == characterCallsBeforeSuccess + 2 && runner.AuthorCalls == authorCalls + 1 &&
             complete.GameChat.Count(line => line.Text == "Mi chiamo Mira") == 1 &&
@@ -268,7 +280,7 @@ internal static class EngineChecks
         var resumed = await movedEngine.ActAsync(movedPath, "proseguo", ct);
         var replacement = movedStore.Read(movedPath).GameMasterSession;
         Check(resumed.Turn == 3 && resumed.GameChat.Count == firstAction.GameChat.Count + 2 && resumed.Notice == null
-            && resumed.Scene == firstAction.Scene && movedRunner.LastConversation?.Previous == playSession &&
+            && resumed.Scene == firstAction.Scene && movedRunner.LastConversation?.Previous == null &&
             replacement != null && replacement != playSession,
             "campagna trasferita senza storico locale");
         await movedEngine.ActAsync(movedPath, "continuo", ct);
@@ -302,9 +314,78 @@ internal static class EngineChecks
             "una sola richiesta all'Autore durante la preparazione concorrente");
 
         await CheckCharacterChangesAsync(root, store, setting);
+        await CheckWorkspaceRecoveryAsync(store, setting);
         await CheckTimelineAsync(root, store, setting);
         await CheckPromptsAsync(root, store, setting);
         await CheckWikiReviewsAsync(root, store, setting);
+    }
+
+    private static async Task CheckWorkspaceRecoveryAsync(CampaignStore store, SettingInfo setting)
+    {
+        var runner = new ScriptedRunner();
+        var engine = new GameEngine(store, runner);
+        var game = await engine.CreateAsync(setting, null, default);
+        var path = game.Info.Path;
+        await engine.ActAsync(path, "Esco", default);
+        var session = store.Read(path).GameMasterSession;
+        var oldView = runner.LastWorkspace!;
+        var root = Directory.GetParent(oldView)!.FullName;
+        File.WriteAllText(oldView + ".in-uso", "");
+        File.WriteAllText(Path.Combine(root, "gm-in-corso"), "Richiesta interrotta");
+        var orphan = Directory.CreateDirectory(Path.Combine(oldView, "wiki", "pubblica"));
+        File.WriteAllText(Path.Combine(orphan.FullName, "tardiva.md"), "Scrittura del processo precedente");
+        var reloaded = new GameEngine(store, runner);
+        var next = await reloaded.ActAsync(path, "Rientro", default);
+        var newView = runner.LastWorkspace!;
+        Check(newView != oldView && runner.LastConversation?.Previous == null &&
+            store.Read(path).GameMasterSession != session && !store.Read(path).Wiki.ContainsKey("pubblica/tardiva.md") &&
+            !File.Exists(Path.Combine(root, "gm-in-corso")), "ripartenza isolata dalla CLI rimasta attiva");
+        var current = store.Read(path);
+        await reloaded.ActAsync(path, "Mi siedo", default);
+        Check(runner.LastWorkspace == newView && runner.LastConversation?.Previous == current.GameMasterSession,
+            "la nuova vista resta stabile dopo il recupero");
+
+        const string page = "pubblica/appunti/prova.md";
+        var confirmed = store.Read(path);
+        var state = Path.Combine(path, "stato");
+        var recovery = Directory.CreateDirectory(Path.Combine(path, ".stato-precedente"));
+        var savedHistory = Path.Combine(state, "storico.json");
+        var originalHistory = File.ReadAllBytes(savedHistory);
+        File.WriteAllText(savedHistory, """{"turni":[]}""");
+        try { store.Read(path); throw new Exception("Accettato uno storico senza i turni di gioco."); }
+        catch (InvalidDataException) { }
+        Check(Directory.Exists(recovery.FullName), "uno storico incompleto conserva la copia di recupero");
+        File.WriteAllBytes(savedHistory, originalHistory);
+        var plotFile = Directory.EnumerateFiles(Path.Combine(state, "trame")).First();
+        var originalPlot = File.ReadAllBytes(plotFile);
+        File.Delete(plotFile);
+        try { store.Read(path); throw new Exception("Accettato uno stato privo di una trama."); }
+        catch (InvalidDataException) { }
+        Check(Directory.Exists(recovery.FullName), "una trama mancante conserva la copia di recupero");
+        File.WriteAllBytes(plotFile, originalPlot);
+        foreach (var action in new[] { "rimozione diretta", "rimozione protetta", "rimozione esterna" })
+        {
+            try { await engine.ActAsync(path, action, default); throw new Exception("Rimozione non valida accettata."); }
+            catch (InvalidDataException) { }
+            Check(store.Read(path).Revision == confirmed.Revision && store.Read(path).Wiki.ContainsKey(page),
+                "rimozione respinta senza effetti");
+        }
+        var removed = await engine.ActAsync(path, "rimuovi appunto", default);
+        Check(!store.Read(path).Wiki.ContainsKey(page) && removed.Turn == next.Turn + 2,
+            "rimozione dichiarata dal GM e pubblicata dal motore");
+
+        var blocked = Directory.CreateDirectory(Path.Combine(path, ".stato-precedente"));
+        string blocker = Path.Combine(blocked.FullName, "occupato");
+        File.WriteAllText(blocker, "in uso");
+        using (File.Open(blocker, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            var last = runner.LastConversation;
+            try { await engine.ActAsync(path, "Attendo", default); throw new Exception("Pubblicazione bloccata ignorata."); }
+            catch (IOException) { }
+            Check(ReferenceEquals(last, runner.LastConversation), "il blocco sul disco precede la chiamata al GM");
+        }
+        store.DeleteCampaign(store.LoadView(path).Info);
+        Check(!Directory.Exists(root), "eliminazione delle viste di lavoro con la campagna");
     }
 
     private static async Task CheckCharacterChangesAsync(string root, CampaignStore store, SettingInfo setting)
@@ -375,7 +456,7 @@ internal static class EngineChecks
     private static void CheckPersonalProfile(CampaignData campaign, string description)
     {
         var manifest = File.ReadAllText(Path.Combine(campaign.Setting.Path, "ambientazione.json"));
-        var state = File.ReadAllText(Path.Combine(campaign.Path, $"revisione_{campaign.Revision:D8}", "stato.json"));
+        var state = File.ReadAllText(Path.Combine(campaign.Path, "stato", "campagna.json"));
         Check(campaign.CharacterInput == description && campaign.Setting.DefaultCharacter is null &&
             File.ReadAllText(Path.Combine(campaign.Setting.Path, "personaggio.md")) == description &&
             !manifest.Contains("defaultCharacter") && !state.Contains("defaultCharacter") &&
@@ -479,6 +560,7 @@ internal static class EngineChecks
         File.WriteAllText(FileFor("comuni"), "# Regole comuni");
         File.WriteAllText(FileFor("wiki"), "# Regole wiki");
         File.WriteAllText(FileFor("autore"), "Solo autore");
+        File.WriteAllText(FileFor("ideazione"), "Solo ideazione");
         File.WriteAllText(FileFor("game-master"), "Solo GM");
         File.WriteAllText(FileFor("creazione-personaggio"), "Solo creazione");
         File.WriteAllText(FileFor("consulente"), "Solo consulente");
@@ -492,7 +574,7 @@ internal static class EngineChecks
         await engine.AdviseAsync(path, "Dove sono?", default);
         const string shared = "# Regole comuni\n\n# Regole wiki\n\n";
         Check(runner.CharacterInstructions == shared + "Solo creazione" &&
-            runner.Instructions[AgentRole.Author] == shared + "Solo autore" &&
+            runner.IdeationPrompt == shared + "Solo ideazione" && runner.Instructions[AgentRole.Author] == shared + "Solo autore" &&
             runner.Instructions[AgentRole.GameMaster] == shared + "Solo GM" &&
             runner.Instructions[AgentRole.Advisor] == shared + "Solo consulente" &&
             runner.Instructions[AgentRole.WikiCurator] == shared + "Solo curatore",
@@ -542,10 +624,10 @@ internal static class EngineChecks
         var retry = await engine.PrepareAsync(wrongLocation.Info.Path, default);
         Check(retry.Turn == 1 && retry.GameChat.Count == 1 &&
             store.Read(wrongLocation.Info.Path).Plots.SequenceEqual(beforeRetry.Plots) &&
-            beforeRetry.PreparationSession != null && runner.LastConversation?.Previous == beforeRetry.PreparationSession &&
+            beforeRetry.PreparationSession != null && runner.LastConversation?.Previous == null &&
             beforeRetry.GameMasterSession is null &&
             store.Read(wrongLocation.Info.Path) is { GameMasterSession: null, PreparationSession: null },
-            "prima scena ripresa nella sessione di preparazione con trame già salvate");
+            "prima scena ripresa in una nuova sessione con le trame già salvate");
         var opening = await engine.CreateAsync(setting, null, default);
         var path = opening.Info.Path;
         var initial = opening.Scene ?? throw new InvalidDataException("Manca la scena iniziale della prova cronologica.");
@@ -610,7 +692,12 @@ internal static class EngineChecks
     {
         public Dictionary<AgentRole, string> Instructions { get; } = [];
         public int AuthorCalls { get; private set; }
+        public int OpeningCalls { get; private set; }
         public bool FailAuthorOnce { get; set; }
+        public string[]? InvalidIdeasOnce { get; set; }
+        public int IdeationCalls { get; private set; }
+        public string? LastWorkspace { get; private set; }
+        public string? IdeationPrompt { get; private set; }
         public string? AdvisorIndex { get; private set; }
         public string AdvisorOutput { get; set; } = "«La lanterna è ancora accesa.»\n\n- **Chiedi al traghettatore** del passaggio.";
         public int AdvisorContextLines { get; private set; }
@@ -646,6 +733,10 @@ internal static class EngineChecks
             Instructions[request.Role] = request.Instructions;
             var context = JsonNode.Parse(request.Context)!.AsObject();
             var work = request.WorkspacePath ?? throw new Exception("Vista della campagna mancante.");
+            LastWorkspace = work;
+            Check(!File.Exists(Path.Combine(work, "residuo.txt")), "il workspace viene ripulito anche dopo un arresto");
+            Check(!File.Exists(Path.Combine(work, "campagna.json")) && !File.Exists(Path.Combine(work, "note.rtf")),
+                "il workspace esclude metadati e note");
             if (CustomProfile is { } profile)
             {
                 Check(!context.ContainsKey("defaultProfile") && !JsonSerializer.Serialize(request).Contains("Iria del Guado") &&
@@ -729,7 +820,7 @@ internal static class EngineChecks
             {
                 LastConversation = conversation;
                 var previous = conversation?.Previous == Unavailable ? null : conversation?.Previous;
-                var session = previous ?? new AgentSession("simulato", Guid.NewGuid().ToString());
+                var session = previous ?? new AgentSession(Guid.NewGuid().ToString());
                 if (defining)
                 {
                     Check(conversation is { ResumeContext: null }, "contesto completo anche alla ripresa della creazione");
@@ -737,7 +828,10 @@ internal static class EngineChecks
                     return new AgentResult(DefineCharacter(context, work, conversation!.Previous, session), session);
                 }
                 if (opening)
-                    Check(previous != null, "apertura nella sessione di creazione");
+                {
+                    OpeningCalls++;
+
+                }
                 Check((string?)context["phase"] == "scene", "fase di gioco esplicita");
                 if (BeforeSceneOnce is { } beforeScene)
                 {
@@ -774,6 +868,9 @@ internal static class EngineChecks
                 var inventory = CharacterFixture.Page(work, CharacterFixture.Inventory);
                 switch (action)
                 {
+                    case "rimozione diretta":
+                        File.Delete(page);
+                        break;
                     case "compro una corda":
                         CharacterFixture.Append(work, CharacterFixture.Inventory, "- Una corda");
                         var finances = CharacterFixture.Page(work, CharacterFixture.Finances);
@@ -804,7 +901,7 @@ internal static class EngineChecks
             }
             return new AgentResult(request.Role switch
             {
-                AgentRole.Author => WritePlots(context),
+                AgentRole.Author => WritePlots(context, request),
                 AgentRole.Advisor => Advise(request.Context, work),
                 AgentRole.WikiCurator => Review(context, work),
                 _ => throw new ArgumentOutOfRangeException()
@@ -851,8 +948,23 @@ internal static class EngineChecks
             return """{"clarify":false,"question":"","characterName":"Mira"}""";
         }
 
-        private string WritePlots(JsonObject context)
+        private string WritePlots(JsonObject context, AgentRequest request)
         {
+            if ((string?)context["phase"] == "ideation")
+            {
+                IdeationCalls++;
+                IdeationPrompt = request.Instructions;
+                var ideas = InvalidIdeasOnce ?? PremiseFixture.Ideas;
+                InvalidIdeasOnce = null;
+                Check((int?)context["turn"] == 0 && context["premise"] == null && request.Conversation == null,
+                    "ideazione separata all’apertura");
+                return JsonSerializer.Serialize(new { premises = ideas });
+            }
+            Check((string?)context["phase"] == "plots" &&
+                ((int?)context["turn"] == 0 && (bool)context["generateArc"]!
+                    ? PremiseFixture.Ideas.Contains((string?)context["premise"]) &&
+                        PremiseFixture.Ideas.Count(idea => request.Context.Contains(idea, StringComparison.Ordinal)) == 1
+                    : context["premise"] == null), "solo la scelta estratta raggiunge lo sviluppo iniziale");
             AuthorCalls++;
             LastAuthorContext = context;
             Check(!context.ContainsKey("ideaIndex") && Guid.TryParse((string?)context["campaignId"], out _),
@@ -865,7 +977,10 @@ internal static class EngineChecks
             }
             var plots = new List<object>();
             if ((bool)context["generateArc"]!)
-                plots.Add(new { kind = "arc", title = "SEGRETO arco", notes = "SEGRETO movente" });
+            {
+                var notes = (string?)context["premise"] ?? "SEGRETO movente";
+                plots.Add(new { kind = "arc", title = "SEGRETO arco", notes });
+            }
             if ((bool)context["generateLocal"]!)
             {
                 plots.Add(new { kind = "local", title = "SEGRETO porto", notes = "SEGRETO indizio" });
@@ -921,7 +1036,7 @@ internal static class EngineChecks
             callback?.Invoke();
             bool accepted = !RejectReviewOnce;
             RejectReviewOnce = false;
-            return accepted ? """{"completed":true}""" : """{"completed":false}""";
+            return JsonSerializer.Serialize(new { completed = accepted, removePages = Array.Empty<string>() });
         }
 
         private string Play(JsonObject context)
@@ -973,6 +1088,13 @@ internal static class EngineChecks
                 characterName = action == "rinomino senza aggiornare anagrafica" ? "Ada" : "Mira",
                 scene = clarify ? null : scene,
                 importantLocation = true, journalEntry,
+                removePages = action switch
+                {
+                    "rimozione protetta" => new[] { "wiki/pubblica/registro.md" },
+                    "rimozione esterna" => new[] { "wiki/../stato/campagna.json" },
+                    "rimuovi appunto" => new[] { "wiki/pubblica/appunti/prova.md" },
+                    _ => Array.Empty<string>()
+                },
                 plotUpdates = updates
             }, SceneJson);
         }

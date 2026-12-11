@@ -51,8 +51,9 @@ function Assert-PlainPath([string]$Path) {
 
 function Assert-GameContent([string]$Folder) {
     $required = @('gioco.settings.json', 'prompts\comuni.md', 'prompts\wiki.md', 'prompts\game-master.md',
-        'prompts\creazione-personaggio.md', 'prompts\autore.md', 'prompts\consulente.md', 'prompts\curatore.md',
-        'ambientazioni\fantasy\ambientazione.json', 'ambientazioni\fantasy\personaggio.md')
+        'prompts\creazione-personaggio.md', 'prompts\ideazione.md', 'prompts\autore.md', 'prompts\consulente.md', 'prompts\curatore.md',
+        'ambientazioni\fantasy\ambientazione.json', 'ambientazioni\fantasy\personaggio.md',
+        'VerbaFabula.Agents.dll', 'agenti.settings.json', 'MANUALE.md', 'LICENSE')
     $wiki = Join-Path $projectRoot 'ambientazioni\fantasy\wiki'
     Assert-PlainPath $wiki
     foreach ($page in Get-ChildItem -LiteralPath $wiki -Recurse -File -Filter '*.md') {
@@ -62,6 +63,24 @@ function Assert-GameContent([string]$Folder) {
     foreach ($name in $required) {
         $file = Join-Path $Folder $name
         if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "File mancante nel pacchetto: $name" }
+    }
+    $manual = [IO.File]::ReadAllText((Join-Path $Folder 'MANUALE.md'))
+    foreach ($link in [regex]::Matches($manual, '\[[^\]]*\]\(<?([^\s)>]+)')) {
+        $target = $link.Groups[1].Value.Split('#', '?')[0]
+        if (-not $target -or $target -match '^https?://|^mailto:') { continue }
+        $resource = Join-Path $Folder ([Uri]::UnescapeDataString($target))
+        Assert-Child $Folder $resource
+        if (-not (Test-Path -LiteralPath $resource)) { throw "Collegamento del manuale non valido: $target" }
+    }
+    $forbidden = @(Get-ChildItem -LiteralPath $Folder -Force -File -Recurse | Where-Object {
+        $relative = $_.FullName.Substring($Folder.Length + 1).Replace('/', '\')
+        $relative -in @('README.md', 'codex.settings.json', 'VerbaFabula.Codex.dll') -or
+        $_.Name -in @('agenti.settings.local.json', 'codex.settings.local.json', 'agenti.json') -or
+        $_.Name -like '*.bak' -or $_.Name -like '*.tmp'
+    })
+    if ($forbidden.Count -gt 0) {
+        $names = $forbidden | ForEach-Object { $_.FullName.Substring($Folder.Length + 1) }
+        throw "File locali o di recupero nel pacchetto: $($names -join ', ')"
     }
     if ($Options -contains '--publicOnly') {
         $worlds = @(Get-ChildItem -LiteralPath (Join-Path $Folder 'ambientazioni') -Directory)

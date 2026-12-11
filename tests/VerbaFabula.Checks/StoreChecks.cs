@@ -15,7 +15,7 @@ internal static class StoreChecks
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
             File.Copy(file, destination);
         }
-        var saves = Path.Combine(root, "saves");
+        var saves = Path.Combine(root, "campagne");
         var store = new CampaignStore(packs, saves);
         var fantasy = store.ListSettings().Single();
         var manifest = Path.Combine(example, "ambientazione.json");
@@ -125,14 +125,24 @@ internal static class StoreChecks
         Check(anomalies.Any(message => message.Contains("Pagina orfana") && message.Contains(encounter)) &&
             anomalies.Any(message => message.Contains("Collegamento interrotto") && message.Contains(privateSecret)),
             "orfani e collegamenti interrotti segnalati");
-        var updated = load.Save(personal with { Journal = "Osservato il porto.", Wiki = pages, Turn = 2, Scene = scene });
+        var updated = load.Save(personal with { Journal = "Osservato il porto.", Wiki = pages });
         var restored = load.Read(personal.Path);
+        var statePath = Path.Combine(personal.Path, "stato");
+        var metadata = JsonNode.Parse(File.ReadAllText(Path.Combine(statePath, "campagna.json")))!.AsObject();
+        Check(Directory.EnumerateDirectories(personal.Path).Select(Path.GetFileName).Order(StringComparer.Ordinal)
+                .SequenceEqual(["ambientazione", "stato"]) &&
+            Directory.EnumerateFileSystemEntries(statePath).Select(Path.GetFileName).Order(StringComparer.Ordinal)
+                .SequenceEqual(["campagna.json", "storico.json", "trame", "wiki"]) &&
+            !File.Exists(Path.Combine(personal.Path, "campagna.json")) && !File.Exists(Path.Combine(personal.Path, "storico.json")) &&
+            metadata["revision"]!.GetValue<int>() == updated.Revision &&
+            !metadata.ContainsKey("formatVersion") && !metadata.ContainsKey("folder") &&
+            !metadata.ContainsKey("path") && !metadata.ContainsKey("plots") && !metadata.ContainsKey("history") &&
+            !metadata["setting"]!.AsObject().ContainsKey("path"), "layout stabile e metadati portatili");
         Check(restored.Wiki.OrderBy(p => p.Key).SequenceEqual(pages.OrderBy(p => p.Key)),
             "contenuto wiki della revisione riaperta");
-        Check(restored.Turn == 2 && load.Read(sibling.Path).Wiki[publicPort] == port &&
+        Check(restored.Revision == personal.Revision + 1 && load.Read(sibling.Path).Wiki[publicPort] == port &&
             File.ReadAllText(PackagePage(personal.Setting.Path, publicPort)) == port &&
-            File.Exists(PackagePage(personal.Setting.Path, privateSecret)) &&
-            JsonNode.Parse(File.ReadAllText(Path.Combine(personal.Path, "campagna.json")))!["formatVersion"]!.GetValue<int>() == 3,
+            File.Exists(PackagePage(personal.Setting.Path, privateSecret)),
             "modifiche ai turni isolate dalla copia del pacchetto e dalle altre campagne");
         try { load.Save(personal); throw new Exception("Scrittura concorrente accettata."); }
         catch (InvalidOperationException) { }
@@ -209,7 +219,7 @@ internal static class StoreChecks
         Check(next.Path == Path.Combine(saves, fantasy.Id, "campagna_3") && load.ListCampaigns().Count == 5,
             "numerazione dopo la riapertura del catalogo");
 
-        var nextFolder = Path.Combine(next.Path, $"revisione_{next.Revision:D8}");
+        var nextFolder = Path.Combine(next.Path, "stato");
         var nextWiki = Path.Combine(nextFolder, "wiki");
         var badPage = Path.Combine(nextWiki, "pubblica", "esempio.md");
         File.WriteAllBytes(badPage, [0xff, 0x00, 0xf0]);
@@ -218,7 +228,7 @@ internal static class StoreChecks
         File.Delete(badPage);
         if (OperatingSystem.IsWindows())
         {
-            Check(CreateHardLink(badPage, Path.Combine(nextFolder, "stato.json"), IntPtr.Zero),
+            Check(CreateHardLink(badPage, Path.Combine(nextFolder, "campagna.json"), IntPtr.Zero),
                 "creazione collegamento fisico nella partita sintetica");
             try { load.Read(next.Path); throw new Exception("Pagina collegata allo stato accettata."); }
             catch (InvalidDataException) { }
@@ -226,9 +236,9 @@ internal static class StoreChecks
         }
         Directory.Move(nextWiki, Path.Combine(root, "wiki-di-prova"));
         RefuseInvalid(() => load.Read(next.Path), "La wiki manca da questo salvataggio");
-        Check(!Directory.Exists(nextWiki) && File.Exists(Path.Combine(nextFolder, "stato.json")),
-            "partita senza wiki conservata senza migrazione");
-        CheckLegacyCampaign(load, next, nextFolder);
+        Check(!Directory.Exists(nextWiki) && File.Exists(Path.Combine(nextFolder, "campagna.json")),
+            "partita incompleta conservata senza modifiche");
+        CheckStateRecovery(Path.Combine(root, "recupero"), packs, fantasy);
         await CheckDeletionAsync(Path.Combine(root, "eliminazione"), packs, fantasy);
 
         void WritePackagePage(string page, string content)
@@ -276,26 +286,62 @@ internal static class StoreChecks
         RefuseInvalid(() => store.Create(info, null), "conservare i propri indici");
     }
 
-    private static void CheckLegacyCampaign(CampaignStore store, CampaignData campaign, string revision)
+    private static void CheckStateRecovery(string root, string packs, SettingInfo setting)
     {
-        var pointer = Path.Combine(campaign.Path, "campagna.json");
-        string head = File.ReadAllText(pointer);
-        var statePath = Path.Combine(revision, "stato.json");
-        string state = File.ReadAllText(statePath);
-        foreach (int? version in new int?[] { null, 1, 2 })
+        var store = new CampaignStore(packs, root);
+        var campaign = store.Create(setting, null);
+        var state = Path.Combine(campaign.Path, "stato");
+        var previous = Path.Combine(campaign.Path, ".stato-precedente");
+        var next = Path.Combine(campaign.Path, ".stato-nuovo");
+        Directory.CreateDirectory(next);
+        File.WriteAllText(Path.Combine(next, "storico.json"), "Scrittura non completata");
+        Check(store.Read(campaign.Path).Revision == campaign.Revision && !Directory.Exists(next),
+            "lo stato pubblicato ha precedenza su una scrittura incompleta");
+
+        Directory.Move(state, previous);
+        Directory.CreateDirectory(next);
+        string stagedMetadata = Path.Combine(next, "campagna.json");
+        var staged = JsonNode.Parse(File.ReadAllText(Path.Combine(previous, "campagna.json")))!;
+        staged["revision"] = campaign.Revision + 1;
+        staged["journal"] = "Scrittura non pubblicata";
+        File.WriteAllText(stagedMetadata, staged.ToJsonString());
+        var catalog = new CampaignStore(packs, root);
+        Check(catalog.ListCampaigns().Single().Path == campaign.Path &&
+            catalog.Read(campaign.Path).Journal == campaign.Journal && Directory.Exists(state) &&
+            !Directory.Exists(previous) && !Directory.Exists(next),
+            "il catalogo ripristina lo stato precedente dopo un’interruzione della pubblicazione");
+
+        Directory.Move(state, previous);
+        var previousHistory = Path.Combine(previous, "storico.json");
+        var history = File.ReadAllBytes(previousHistory);
+        File.WriteAllText(previousHistory, "{}");
+        RefuseInvalid(() => catalog.Read(campaign.Path), "Storico della campagna non valido");
+        Check(catalog.ListCampaigns().Count == 0 && !Directory.Exists(state) &&
+            File.Exists(previousHistory), "una copia di ripristino incompleta resta intatta");
+        File.WriteAllBytes(previousHistory, history);
+        Check(catalog.Read(campaign.Path).Revision == campaign.Revision, "ripresa dopo la correzione della copia");
+
+        var committed = store.Save(campaign with { Journal = "Turno pubblicato" });
+        Directory.CreateDirectory(previous);
+        File.WriteAllText(Path.Combine(previous, "storico.json"), "Pulizia non completata");
+        Check(catalog.Read(campaign.Path).Journal == committed.Journal && !Directory.Exists(previous),
+            "una pubblicazione riuscita rimane valida con una copia precedente residua");
+
+        if (OperatingSystem.IsWindows())
         {
-            var old = JsonNode.Parse(head)!;
-            if (version is int number)
-                old["formatVersion"] = number;
-            else
-                old.AsObject().Remove("formatVersion");
-            string content = old.ToJsonString();
-            File.WriteAllText(pointer, content);
-            Check(!store.ListCampaigns().Single(item => item.Path == campaign.Path).IsCompatible,
-                "campagna legacy indicata come incompatibile");
-            RefuseInvalid(() => store.Read(campaign.Path), "Avvia una nuova partita");
-            Check(File.ReadAllText(pointer) == content && File.ReadAllText(statePath) == state &&
-                !Directory.Exists(Path.Combine(revision, "wiki")), "campagna legacy conservata senza migrazione");
+            Directory.CreateDirectory(next);
+            var linkedHistory = Path.Combine(next, "storico.json");
+            var liveHistory = Path.Combine(state, "storico.json");
+            Check(CreateHardLink(linkedHistory, liveHistory, IntPtr.Zero), "collegamento fisico nella cartella temporanea");
+            try
+            {
+                RefuseInvalid(() => catalog.Read(campaign.Path), "Collegamento fisico non ammesso");
+                Check(File.Exists(linkedHistory) && File.Exists(liveHistory),
+                    "il recupero conserva i file quando trova un collegamento fisico");
+            }
+            finally { File.Delete(linkedHistory); }
+            Check(catalog.Read(campaign.Path).Revision == committed.Revision && !Directory.Exists(next),
+                "lo stato resta leggibile dopo aver eliminato il collegamento fisico");
         }
     }
 
@@ -337,7 +383,7 @@ internal static class StoreChecks
         var latest = CampaignStore.View(updated).Info;
         using (File.Open(Path.Combine(second.Path, ".turno.lock"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
             RefuseDelete<IOException>(latest, "turno in corso");
-        using (File.Open(Path.Combine(second.Path, "campagna.json"), FileMode.Open, FileAccess.Read, FileShare.None))
+        using (File.Open(Path.Combine(second.Path, "stato", "campagna.json"), FileMode.Open, FileAccess.Read, FileShare.None))
             RefuseDelete<IOException>(latest, "metadati inaccessibili");
         Check(store.Read(second.Path).Journal == updated.Journal, "campagna intatta dopo i rifiuti");
 
@@ -392,7 +438,7 @@ internal static class StoreChecks
             catch (IOException ex) when (OperatingSystem.IsWindows() && (ex.HResult & 0xffff) == 1314) { return; }
             try { RefuseDelete<InvalidDataException>(selected, "collegamento a una cartella esterna"); }
             finally { Directory.Delete(link); }
-            Check(File.Exists(Path.Combine(outside.Path, "campagna.json")), "destinazione del collegamento intatta");
+            Check(File.Exists(Path.Combine(outside.Path, "stato", "campagna.json")), "destinazione del collegamento intatta");
         }
     }
 
@@ -401,7 +447,7 @@ internal static class StoreChecks
         if (!success) throw new InvalidOperationException("Verifica archivio: " + label);
     }
 
-    // Cancel after the last Markdown file is written, before the pointer changes.
+    // Cancel during staging, before publication.
     private sealed class CancelAfterPages(IDictionary<string, string> pages, CancellationTokenSource cancellation)
         : System.Collections.ObjectModel.ReadOnlyDictionary<string, string>(pages), IReadOnlyDictionary<string, string>
     {

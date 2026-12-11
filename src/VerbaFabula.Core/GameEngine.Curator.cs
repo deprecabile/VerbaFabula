@@ -48,7 +48,7 @@ public sealed partial class GameEngine
             var (review, _) = await AskAsync<CuratorReply>(workspace, AgentRole.WikiCurator, context, CuratorSchema, ct);
             if (!review.Completed)
                 throw new InvalidDataException("Il Curatore non ha completato la verifica.");
-            var pages = DocumentCorrections(data, CampaignWiki.Read(workspace.WikiRoot));
+            var pages = DocumentCorrections(data, workspace.ReadWiki(data, review.RemovePages));
             return data with
             {
                 Wiki = CampaignWiki.RecordChanges(data.Wiki, pages, data.Turn, data.Scene!, AgentRole.WikiCurator),

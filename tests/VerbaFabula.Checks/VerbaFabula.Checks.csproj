@@ -7,6 +7,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/VerbaFabula.Core/VerbaFabula.Core.csproj" />
-    <ProjectReference Include="../../src/VerbaFabula.Codex/VerbaFabula.Codex.csproj" />
+    <ProjectReference Include="../../src/VerbaFabula.Agents/VerbaFabula.Agents.csproj" />
   </ItemGroup>
 </Project>

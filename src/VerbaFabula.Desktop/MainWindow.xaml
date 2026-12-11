@@ -108,19 +108,6 @@
                                                 </TextBlock>
                                                 <TextBlock Text="{Binding UpdatedAt, StringFormat={}{0:dd/MM/yyyy HH:mm}}"
                                                            Style="{StaticResource Hint}" FontSize="13" Margin="0,3,0,0"/>
-                                                <TextBlock Text="Formato incompatibile · Avvia una nuova partita" Foreground="{StaticResource Cool}" TextWrapping="Wrap"
-                                                           FontSize="13" Margin="0,3,0,0">
-                                                    <TextBlock.Style>
-                                                        <Style TargetType="TextBlock">
-                                                            <Setter Property="Visibility" Value="Collapsed"/>
-                                                            <Style.Triggers>
-                                                                <DataTrigger Binding="{Binding IsCompatible}" Value="False">
-                                                                    <Setter Property="Visibility" Value="Visible"/>
-                                                                </DataTrigger>
-                                                            </Style.Triggers>
-                                                        </Style>
-                                                    </TextBlock.Style>
-                                                </TextBlock>
                                             </StackPanel>
                                             <Button x:Name="DeleteCampaignButton" Grid.Column="1" Margin="8,0,0,0" Width="34" Height="34"
                                                     MinHeight="0" Padding="0" VerticalAlignment="Center" Click="DeleteCampaignClick"

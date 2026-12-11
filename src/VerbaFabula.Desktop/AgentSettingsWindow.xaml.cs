@@ -1,7 +1,7 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using VerbaFabula.Codex;
+using VerbaFabula.Agents;
 using VerbaFabula.Core;
 
 namespace VerbaFabula.Desktop;
@@ -84,7 +84,7 @@ public partial class AgentSettingsWindow : Window
         foreach (var row in rows) Populate(row, profile.Roles[row.Role], []);
         try
         {
-            var models = await ModelCatalog.ReadAsync(provider, profile.Executable, request.Token);
+            var models = await store.ReadModelsAsync(provider, request.Token);
             if (request.IsCancellationRequested) return;
             foreach (var row in rows) Populate(row, profile.Roles[row.Role], models);
             Status.Text = "";

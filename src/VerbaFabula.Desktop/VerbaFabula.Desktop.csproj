@@ -13,16 +13,13 @@
     <!-- Consente ai TextBox di disegnare le lettere selezionate con SelectionTextBrush. -->
     <RuntimeHostConfigurationOption Include="Switch.System.Windows.Controls.Text.UseAdornerForTextboxSelectionRendering" Value="false" />
     <ProjectReference Include="../VerbaFabula.Core/VerbaFabula.Core.csproj" />
-    <ProjectReference Include="../VerbaFabula.Codex/VerbaFabula.Codex.csproj" />
+    <ProjectReference Include="../VerbaFabula.Agents/VerbaFabula.Agents.csproj" />
     <!-- A distribution includes only the shipped setting, even when the local catalog contains personal worlds. -->
     <Content Condition="'$(StageAllSettings)' != 'true'" Include="../../ambientazioni/fantasy/ambientazione.json;../../ambientazioni/fantasy/personaggio.md"
              Link="ambientazioni/fantasy/%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
     <Content Condition="'$(StageAllSettings)' != 'true'" Include="../../ambientazioni/fantasy/wiki/**/*.md"
              Link="ambientazioni/fantasy/wiki/%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
-    <Content Include="../../codex.settings.json">
-      <Link>codex.settings.json</Link>
-      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
-    </Content>
-    <Content Include="../../LICENSE;../../README.md" Link="%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../agenti.settings.json;../../LICENSE" Link="%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../docs/manuale.md" Link="MANUALE.md" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

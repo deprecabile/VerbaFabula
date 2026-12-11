@@ -1,7 +1,6 @@
-using VerbaFabula.Codex;
+using VerbaFabula.Agents;
 using VerbaFabula.Core;
 
-if (CampaignFileServer.TryRun(args)) return;
 if (await SwitchingChecks.TryRunFakeAsync(args)) return;
 if (await ProviderChecks.TryRunFakeAsync(args)) return;
 var repo = new DirectoryInfo(AppContext.BaseDirectory);
@@ -11,7 +10,15 @@ var settings = Path.Combine(repo.FullName, "ambientazioni");
 var scratch = Directory.CreateTempSubdirectory("verbafabula-checks-");
 try
 {
-    if (args is ["--live-advisor", var provider] && provider is "Codex" or "Antigravity")
+    if (args is ["--live-opening", var openingProvider] && openingProvider is "Codex" or "Antigravity")
+    {
+        await LiveOpeningChecks.RunAsync(scratch.FullName, repo.FullName, Enum.Parse<CliProvider>(openingProvider));
+    }
+    else if (args.Contains("--live-opening"))
+    {
+        throw new ArgumentException("Indica il provider con --live-opening Codex oppure --live-opening Antigravity.");
+    }
+    else if (args is ["--live-advisor", var provider] && provider is "Codex" or "Antigravity")
     {
         await LiveAdvisorChecks.RunAsync(scratch.FullName, repo.FullName, Enum.Parse<CliProvider>(provider));
     }
@@ -33,7 +40,7 @@ try
     }
     else if (args.Contains("--live-wiki"))
     {
-        await LongCampaignChecks.RunAsync(scratch.FullName, settings, Path.Combine(repo.FullName, "codex.settings.json"));
+        await LongCampaignChecks.RunAsync(scratch.FullName, settings, LiveAgents.Create(scratch.FullName, repo.FullName));
     }
     else if (args.Contains("--live"))
     {
@@ -47,7 +54,7 @@ try
         var syntheticSettings = Path.GetDirectoryName(fixture)!;
         var syntheticSaves = Path.Combine(scratch.FullName, "partite-demo");
         var store = new CampaignStore(syntheticSettings, syntheticSaves);
-        var runner = new CodexAgentRunner(Path.Combine(repo.FullName, "codex.settings.json"));
+        var runner = LiveAgents.Create(scratch.FullName, repo.FullName);
         var engine = new GameEngine(store, runner);
         var game = await engine.CreateAsync(store.ListSettings().Single(), null, default);
         if (game.NeedsPreparation) throw new InvalidOperationException(game.Notice);
@@ -74,13 +81,16 @@ try
     else
     {
         await ThemeChecks.RunAsync(repo.FullName);
+        DocumentationChecks.Run(repo.FullName);
+        await DiagnosticsChecks.RunAsync();
+        PreferencesChecks.Run(scratch.FullName, repo.FullName);
         await StoreChecks.RunAsync(scratch.FullName, settings);
         await NotesAutosaveChecks.RunAsync();
         await EngineChecks.RunAsync(scratch.FullName, settings);
         await LongCampaignChecks.RunAsync(scratch.FullName, settings);
         await ProviderChecks.RunAsync(scratch.FullName);
         await SwitchingChecks.RunAsync(scratch.FullName, repo.FullName);
-        Console.WriteLine("OK ambientazioni v2, campagne v3, scheda wiki, Curatore, 100 turni, note, segreti e provider CLI.");
+        Console.WriteLine("OK stato e recupero, premesse, scheda wiki, Curatore, 100 turni, note, segreti e strumenti nativi.");
     }
 }
 finally { scratch.Delete(recursive: true); }

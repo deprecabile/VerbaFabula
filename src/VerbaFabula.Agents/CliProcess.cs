@@ -1,9 +1,8 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
-using System.Reflection;
 
-namespace VerbaFabula.Codex;
+namespace VerbaFabula.Agents;
 
 internal sealed record CliOutput(int ExitCode, string Output, string Error);
 
@@ -41,8 +40,8 @@ internal static class CliProcess
             try { process.Kill(entireProcessTree: true); }
             catch (Exception e) when (e is InvalidOperationException or Win32Exception) { }
         });
-        var stdout = process.StandardOutput.ReadToEndAsync();
-        var stderr = process.StandardError.ReadToEndAsync();
+        var stdout = process.StandardOutput.ReadToEndAsync(ct);
+        var stderr = process.StandardError.ReadToEndAsync(ct);
         try
         {
             try
@@ -59,19 +58,11 @@ internal static class CliProcess
         }
         finally
         {
-            // Drain both streams before disposing the process, including after cancellation.
-            await Task.WhenAll(stdout, stderr).ConfigureAwait(false);
+            // A descendant may still hold the pipes after the CLI parent has exited.
+            try { await Task.WhenAll(stdout, stderr).WaitAsync(ct).ConfigureAwait(false); }
+            finally { ct.ThrowIfCancellationRequested(); }
         }
         ct.ThrowIfCancellationRequested();
         return new(process.ExitCode, await stdout.ConfigureAwait(false), await stderr.ConfigureAwait(false));
-    }
-
-    internal static (string Host, List<string> Arguments) CampaignServer()
-    {
-        var host = Environment.ProcessPath ?? throw new InvalidOperationException("Eseguibile del gioco non disponibile.");
-        var arguments = new List<string>();
-        if (Path.GetFileNameWithoutExtension(host).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
-            arguments.Add(Assembly.GetEntryAssembly()!.Location);
-        return (host, arguments);
     }
 }

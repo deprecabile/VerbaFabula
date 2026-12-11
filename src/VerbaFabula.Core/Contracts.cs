@@ -7,11 +7,11 @@ public enum AgentRole { GameMaster, Advisor, Author, WikiCurator }
 [JsonConverter(typeof(JsonStringEnumConverter<CampaignPhase>))]
 public enum CampaignPhase { Character, AwaitingAnswer, Opening, Playing }
 
-public sealed record AgentSession(string Provider, string Id);
+public sealed record AgentSession(string Id);
 // A conversation requests persistence even on its first turn, when Previous is null.
 public sealed record AgentConversation(AgentSession? Previous = null, string? ResumeContext = null);
 // A null output schema requests plain text.
-public sealed record AgentRequest(AgentRole Role, string Instructions, string Context, string? OutputSchema,
+public sealed record AgentRequest(AgentRole Role, string Instructions, string Context, string? OutputSchema = null,
     AgentConversation? Conversation = null, string? WorkspacePath = null);
 public sealed record AgentResult(string Output, AgentSession? Session = null);
 public interface IAgentRunner
@@ -26,7 +26,7 @@ public sealed record SceneState(string LocationId, string LocationName, int Day,
     string Time, int TemperatureC, string Weather);
 public sealed record CampaignInfo(string Path, string SettingId, string SettingTitle, int Number, string CharacterName, DateTimeOffset UpdatedAt)
 {
-    public bool IsCompatible { get; init; } = true;
+    internal Guid CampaignId { get; init; }
 }
 public sealed record ChatLine(string Speaker, string Text);
 public sealed record Plot(string Id, string Title, string Kind, string LocationId, string Status, string Notes);
@@ -73,11 +73,17 @@ public sealed record CampaignData
     public AgentSession? PreparationSession { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public AgentSession? GameMasterSession { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? ConversationCheckpoint { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PendingPremise { get; init; }
     public int Turn { get; init; }
     public bool NeedsLocation { get; init; } = true;
     public List<string> PreparedLocations { get; init; } = [];
     public List<string> FollowedPlots { get; init; } = [];
     public List<Plot> Plots { get; init; } = [];
+    [JsonInclude, JsonRequired]
+    internal string[] PlotIds { get; init; } = [];
     internal CampaignHistory History { get; init; } = new([]);
     [JsonIgnore]
     public List<ChatLine> GameChat => History.Chat(advisor: false);

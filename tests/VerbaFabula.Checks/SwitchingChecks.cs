@@ -1,6 +1,6 @@
 using System.Text;
 using System.Text.Json;
-using VerbaFabula.Codex;
+using VerbaFabula.Agents;
 using VerbaFabula.Core;
 
 internal static class SwitchingChecks
@@ -14,28 +14,24 @@ internal static class SwitchingChecks
 
     internal static async Task CheckLiveAsync(string root, string repo)
     {
-        var settings = new AgentPreferencesStore(repo, root);
-        var preferences = settings.Load();
-        preferences.Antigravity.Roles[AgentRole.GameMaster] = new(Model: "gemini-4-neon", ReasoningEffort: "low");
-        settings.Save(preferences with { Active = CliProvider.Antigravity });
-        var runner = new ConfiguredAgentRunner(settings);
+        var runner = LiveAgents.Create(root, repo, CliProvider.Antigravity);
         const string schema = """{"type":"object","properties":{"text":{"type":"string"}},"required":["text"],"additionalProperties":false}""";
         AgentSession? previous = null;
         for (var turn = 0; turn < 2; turn++)
         {
-            var view = Directory.CreateDirectory(Path.Combine(root, "vista-" + turn));
+            var view = Directory.CreateDirectory(Path.Combine(root, "vista"));
             var code = Guid.NewGuid().ToString("N");
-            File.WriteAllText(Path.Combine(view.FullName, "prova.md"), code);
-            var prompt = "Leggi prova.md con il server campagna e restituisci il suo contenuto nel campo text.";
+            File.WriteAllText(Path.Combine(view.CreateSubdirectory("fonti").FullName, "prova.md"), code);
+            var prompt = "Leggi fonti/prova.md nella cartella corrente e restituisci il suo contenuto nel campo text.";
             var request = new AgentRequest(AgentRole.GameMaster, "Sei il Game Master di una campagna sintetica.", prompt,
                 schema, new(previous, prompt), view.FullName);
             var result = await runner.RunAsync(request, default);
             using var response = JsonDocument.Parse(result.Output);
             Require(response.RootElement.GetProperty("text").GetString()?.Trim() == code, "La CLI deve leggere dalla vista di questo turno.");
-            Require(result.Session?.Provider == "antigravity" && (previous == null || result.Session == previous), "Sessione Neon non ripresa.");
+            Require(CliSession.Resume(CliProvider.Antigravity, result.Session, view.FullName) != null && (previous == null || result.Session == previous), "Sessione Hydrogen non ripresa.");
             previous = result.Session;
         }
-        Console.WriteLine("OK Neon reale: schema JSON, server campagna e ripresa con una nuova vista.");
+        Console.WriteLine("OK Hydrogen reale: schema JSON, lettura nativa e ripresa con file aggiornati.");
     }
 
     private static string Effort(AgentRole role) => role switch
@@ -76,41 +72,45 @@ internal static class SwitchingChecks
             Environment.ExitCode = 1;
             return true;
         }
-        var work = Directory.GetCurrentDirectory();
-        Require(File.Exists(Path.Combine(work, "schema.json")) == (role != AgentRole.Advisor),
-            "File dello schema inatteso o mancante.");
-        string view;
+        var view = Directory.GetCurrentDirectory();
+        bool writer = role is AgentRole.GameMaster or AgentRole.WikiCurator;
+        var schemaPath = Option(agy ? "--json-schema" : "--output-schema");
+        Require(role == AgentRole.Advisor ? schemaPath == null :
+            File.Exists(schemaPath) && Path.GetDirectoryName(schemaPath) != view, "Schema non isolato dai dati.");
         if (agy)
         {
             Require(Option("--effort") == Effort(role) &&
-                Option("--output-format") == (role == AgentRole.Advisor ? "text" : "json") &&
-                (role == AgentRole.Advisor ? Option("--json-schema") is null : File.Exists(Option("--json-schema"))), "Opzioni di Antigravity errate.");
-            var agent = File.ReadAllText(Path.Combine(work, ".agents", "agents", Option("--agent") + ".md"));
-            Require(agent.Contains("inheritMcp: false") && agent.Contains("tools: [finish]"), "Permessi dell’agente non limitati.");
-            const string serversKey = "mcpServers: ";
-            using var config = JsonDocument.Parse(agent.Split('\n').Single(line => line.StartsWith(serversKey))[serversKey.Length..]);
-            var launch = config.RootElement[0];
-            Require(launch.GetProperty("args").EnumerateArray().Last().GetString() == role.ToString(), "Ruolo MCP errato.");
-            await ProviderChecks.CheckServerAsync(launch.GetProperty("command").GetString()!,
-                launch.GetProperty("args").Deserialize<string[]>()!, null);
-            view = Environment.GetEnvironmentVariable("VERBAFABULA_CAMPAIGN_VIEW")!;
+                Option("--output-format") == (role == AgentRole.Advisor ? "text" : "json"), "Opzioni di Antigravity errate.");
+            var agent = File.ReadAllText(Path.Combine(view, ".agents", "agents", Option("--agent") + ".md"));
+            using var config = JsonDocument.Parse(Option("--settings")!);
+            var permissions = config.RootElement.GetProperty("permissions");
+            var deny = permissions.GetProperty("deny").EnumerateArray().Select(item => item.GetString()).ToHashSet();
+            var temp = Environment.GetEnvironmentVariable("TEMP");
+            Require(config.RootElement.GetProperty("trustedWorkspaces").EnumerateArray().Single().GetString() == view &&
+                temp != null && temp == Environment.GetEnvironmentVariable("TMP") && deny.Contains($"read_file({temp})") &&
+                !view.StartsWith(temp + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase),
+                "Radice della vista o cartella temporanea errata.");
+            Require(agent.Contains("read_file") && agent.Contains("write_file") == writer &&
+                agent.Contains("edit_file") == writer && agent.Contains("commandExecutionPolicy: off") &&
+                deny.Contains("command(*)") && deny.Contains("write_file(*)") != writer &&
+                !config.RootElement.GetProperty("allowNonWorkspaceAccess").GetBoolean() &&
+                !args.Contains("--dangerously-skip-permissions"), "Permessi del ruolo errati.");
+            const string separator = "\n\nContesto della richiesta\n\n";
+            Require(text.Contains(separator), "Istruzioni del ruolo assenti.");
+            text = text.Split(separator, 2)[1];
         }
         else
         {
-            Require(args.Contains($"model_reasoning_effort=\"{Effort(role)}\"") &&
-                (role == AgentRole.Advisor ? !args.Contains("--output-schema") : args.Contains("--output-schema")) &&
+            Require(args.Contains($"model_reasoning_effort=\"{Effort(role)}\"") && Option("--cd") == view &&
+                args.Single(arg => arg.StartsWith("permissions.verbafabula.filesystem=")).Contains("=\"write\"") == writer &&
                 (role == AgentRole.GameMaster || args.Contains("--ephemeral")), "Opzioni di Codex errate.");
-            string Config(string key) => args.Single(a => a.StartsWith(key + "=", StringComparison.Ordinal)).Split('=', 2)[1];
-            var serverArgs = JsonSerializer.Deserialize<string[]>(Config("mcp_servers.campagna.args"))!;
-            Require(serverArgs[^1] == role.ToString(), "Ruolo MCP Codex errato.");
-            await ProviderChecks.CheckServerAsync(JsonSerializer.Deserialize<string>(Config("mcp_servers.campagna.command"))!,
-                serverArgs, null);
-            view = serverArgs[^2];
         }
-        Require(work != view && Directory.Exists(Path.Combine(view, "wiki", "privata")) == (role != AgentRole.Advisor),
-            "Vista di campagna non filtrata.");
+        Require(!args.Contains("--add-dir") && Directory.Exists(Path.Combine(view, "wiki", "privata")) == (role != AgentRole.Advisor) &&
+            File.Exists(Path.Combine(view, "fonti", "elenco-file.md")), "Vista di campagna non filtrata.");
         using var doc = JsonDocument.Parse(text);
         var context = doc.RootElement;
+        if (context.GetProperty("world").GetString()!.StartsWith("Isolamento-", StringComparison.Ordinal))
+            CampaignIsolationChecks.CheckProcess(view, text, role);
         var wiki = context.GetProperty("wiki");
         Require(!context.TryGetProperty("sheet", out _) && !File.Exists(Path.Combine(view, "fonti", "scheda.md")) &&
             wiki.GetProperty("characterIndex").GetString() == File.ReadAllText(CharacterFixture.Page(view, ProtagonistWiki.Index)) &&
@@ -136,7 +136,8 @@ internal static class SwitchingChecks
             Require(context.GetProperty("characterName").GetString() == "Ada" &&
                 File.ReadAllText(CharacterFixture.Page(view, CharacterFixture.Inventory)).Contains("Una borsa"),
                 "L’Autore richiede una scheda già preparata.");
-            response = new { plots = new[] { "arc", "local", "local" }.Select(kind => new { kind, title = "Un libro", notes = "Trama segreta" }) };
+            if (phase == "ideation") response = new { premises = PremiseFixture.Ideas };
+            else response = new { plots = new[] { "arc", "local", "local" }.Select(kind => new { kind, title = "Un libro", notes = "Trama segreta" }) };
         }
         else if (role == AgentRole.Advisor)
         {
@@ -155,7 +156,7 @@ internal static class SwitchingChecks
         {
             Require(resume == null, "Il Curatore ha ripreso una conversazione.");
             File.WriteAllText(Path.Combine(view, "wiki", "pubblica", "curatore.md"), provider);
-            response = new { completed = true };
+            response = new { completed = true, removePages = Array.Empty<string>() };
         }
         else if (phase == "character")
         {
@@ -216,7 +217,7 @@ internal static class SwitchingChecks
                 scene = new { locationId = context.GetProperty("locationId").GetString(), locationName = "Biblioteca",
                     day = 1, month = "gennaio", year = 6541, time = $"08:{turn:D2}", temperatureC = 15, weather = "Sereno" },
                 importantLocation = false,
-                journalEntry = "", plotUpdates = Array.Empty<object>() };
+                journalEntry = "", removePages = Array.Empty<string>(), plotUpdates = Array.Empty<object>() };
         }
         var session = resume ?? Guid.NewGuid().ToString("D");
         if (agy) Console.WriteLine(JsonSerializer.Serialize(new { status = "SUCCESS", conversation_id = session, structured_output = response }));
@@ -237,52 +238,11 @@ internal static class SwitchingChecks
         var executable = Path.ChangeExtension(typeof(SwitchingChecks).Assembly.Location, ".exe");
         var codex = Enum.GetValues<AgentRole>().ToDictionary(role => role,
             role => new RoleOptions(Model: $"fixture-codex-{role}", ReasoningEffort: Effort(role)));
-        var legacy = new
-        {
-            executable = Path.GetRelativePath(root, executable),
-            timeoutSeconds = 17,
-            roles = codex.Where(pair => pair.Key != AgentRole.WikiCurator).ToDictionary(pair => pair.Key.ToString(), pair => new
-            {
-                executable = pair.Key == AgentRole.Author ? "obsoleto.exe" : null,
-                pair.Value.Model, pair.Value.ReasoningEffort
-            })
-        };
-        File.Copy(Path.Combine(repo, "codex.settings.json"), Path.Combine(root, "codex.settings.json"));
-        File.WriteAllText(Path.Combine(root, "codex.settings.local.json"), JsonSerializer.Serialize(legacy));
-        var preferences = store.Load();
-        Require(preferences.Active == CliProvider.Codex && preferences.Codex.TimeoutSeconds == 17 &&
-            preferences.Codex.Executable == executable && preferences.Codex.Roles[AgentRole.Author] == codex[AgentRole.Author] &&
-            preferences.Codex.Roles[AgentRole.WikiCurator] == codex[AgentRole.Author] &&
-            !ReferenceEquals(preferences.Codex.Roles[AgentRole.WikiCurator], preferences.Codex.Roles[AgentRole.Author]) &&
-            preferences.Antigravity.Roles.Count == codex.Count && preferences.Antigravity.Roles.Values.All(r => r.Model == null),
-            "Importazione delle preferenze errata.");
         var agy = Enum.GetValues<AgentRole>().ToDictionary(role => role,
             role => new RoleOptions(Model: $"fixture-antigravity-{role}", ReasoningEffort: Effort(role)));
-        var personalPath = Path.Combine(user, "agenti.json");
-        Directory.CreateDirectory(user);
-        object OldProfile(Dictionary<AgentRole, RoleOptions> roles) => new
-        {
-            executable,
-            timeoutSeconds = 15,
-            roles = roles.Where(pair => pair.Key != AgentRole.WikiCurator)
-                .ToDictionary(pair => pair.Key.ToString(), pair => pair.Value)
-        };
-        File.WriteAllText(personalPath, JsonSerializer.Serialize(new
-        {
-            active = "Codex", codex = OldProfile(codex), antigravity = OldProfile(agy)
-        }));
-        var migrated = store.Load();
-        foreach (var provider in Enum.GetValues<CliProvider>())
-        {
-            var roles = migrated.Profile(provider).Roles;
-            var author = roles[AgentRole.Author];
-            Require(roles[AgentRole.WikiCurator] == author && !ReferenceEquals(roles[AgentRole.WikiCurator], author),
-                "Preferenze personali del Curatore mancanti.");
-            roles[AgentRole.Author] = author with { Model = "autore-indipendente" };
-            Require(roles[AgentRole.WikiCurator] == author, "Il modello del Curatore segue ancora l’Autore.");
-        }
-        store.Save(preferences with { Codex = preferences.Codex with { Roles = codex }, Antigravity = new(executable, 15, agy) });
+        store.Save(new(CliProvider.Codex, new(executable, 17, codex), new(executable, 15, agy)));
         var configured = store.Load();
+        await CampaignIsolationChecks.RunAsync(root, store);
         Require(configured.Codex.Roles[AgentRole.WikiCurator] == codex[AgentRole.WikiCurator] &&
             configured.Antigravity.Roles[AgentRole.WikiCurator] == agy[AgentRole.WikiCurator],
             "Il profilo esplicito del Curatore non è stato conservato.");
@@ -296,11 +256,11 @@ internal static class SwitchingChecks
                     "L’eseguibile deve appartenere solo al profilo CLI.");
             }
         }
-        var models = await ModelCatalog.ReadAsync(CliProvider.Antigravity, executable, default);
+        var models = await store.ReadModelsAsync(CliProvider.Antigravity, default);
         Require(models.Single(m => m.Id == "gemini-4-neon") is { Name: "Gemini 4 Neon" } neon && neon.Efforts.SequenceEqual(["low", "high"]) &&
             models.Any(m => m.Id == "claude-opus-5-5" && m.Efforts.SequenceEqual(["high"])),
             "Catalogo Neon o effort errati.");
-        Require((await ModelCatalog.ReadAsync(CliProvider.Codex, executable, default)).Single().Efforts.Single() == "medium", "Catalogo Codex errato.");
+        Require((await store.ReadModelsAsync(CliProvider.Codex, default)).Single().Efforts.Single() == "medium", "Catalogo Codex errato.");
 
         CampaignStore Open() => new(Path.Combine(repo, "ambientazioni"), Path.Combine(root, "partite"));
         var engineSettingsPath = Path.Combine(root, "motore.json");
@@ -311,6 +271,9 @@ internal static class SwitchingChecks
         var game = await engine.CreateAsync(setting, "Ada", default);
         Require(game.Turn == 1, game.Notice ?? "Scena iniziale assente.");
         var path = game.Info.Path;
+        string GameView(CampaignData data) => Path.Combine(Directory.EnumerateDirectories(
+            Path.Combine(root, "workspace"), $"{data.CampaignId:N}-*").Single(), "game-master");
+        var gameView = GameView(campaigns.Read(path));
         Require(campaigns.Read(path).Wiki.GetValueOrDefault("pubblica/curatore.md") == "codex",
             "La revisione iniziale del Curatore Codex non è stata salvata.");
         AgentSession? previous = campaigns.Read(path).GameMasterSession;
@@ -329,7 +292,7 @@ internal static class SwitchingChecks
             }
             var turn = campaigns.LoadView(path).Turn;
             var scene = campaigns.LoadView(path).Scene;
-            if (provider == CliProvider.Antigravity && previous?.Provider != "antigravity")
+            if (provider == CliProvider.Antigravity && CliSession.Resume(provider, previous, gameView) == null)
             {
                 try { await engine.ActAsync(path, "errore", default); throw new InvalidDataException("Accettato un errore CLI."); }
                 catch (Exception e) when (e.Message.Contains("rifiutato il modello") && !e.Message.Contains("Segreto")) { }
@@ -358,9 +321,9 @@ internal static class SwitchingChecks
                 "Consiglio testuale con formattazione e senza effetti sul turno.");
             game = await engine.ActAsync(path, "Cerco il libro.", default);
             var next = campaigns.Read(path).GameMasterSession!;
-            Require(game.Turn == turn + 1 && game.Scene?.Time == $"08:{turn:D2}" && next.Provider == provider.ToString().ToLowerInvariant() &&
-                (previous is null || (previous.Provider == next.Provider) == (previous.Id == next.Id)), "Turno o conversazione errati dopo il cambio.");
-            Require(campaigns.Read(path).Wiki.GetValueOrDefault("pubblica/curatore.md") == next.Provider,
+            Require(game.Turn == turn + 1 && game.Scene?.Time == $"08:{turn:D2}" && CliSession.Resume(provider, next, gameView) != null &&
+                (previous is null || (CliSession.Resume(provider, previous, gameView) != null) == (previous == next)), "Turno o conversazione errati dopo il cambio.");
+            Require(campaigns.Read(path).Wiki.GetValueOrDefault("pubblica/curatore.md") == provider.ToString().ToLowerInvariant(),
                 "La revisione del Curatore non ha seguito il cambio di provider.");
             previous = next;
         }
@@ -371,10 +334,11 @@ internal static class SwitchingChecks
             "La sessione di preparazione Antigravity viene rimossa dopo l’apertura.");
         var firstAction = await engine.ActAsync(newGame.Info.Path, "Cerco il libro.", default);
         var saved = campaigns.Read(newGame.Info.Path);
-        Require(firstAction.Turn == 2 && saved.GameMasterSession is { Provider: "antigravity" }, "Prima azione persistente.");
-        campaigns.Save(saved with { GameMasterSession = new("antigravity", Missing) });
+        var nextView = GameView(saved);
+        Require(firstAction.Turn == 2 && CliSession.Resume(CliProvider.Antigravity, saved.GameMasterSession, nextView) != null, "Prima azione persistente.");
+        campaigns.Save(saved with { GameMasterSession = CliSession.Create(CliProvider.Antigravity, Guid.Parse(Missing), nextView) });
         var recovered = await engine.ActAsync(newGame.Info.Path, "Cerco il libro.", default);
-        Require(recovered.Turn == 3 && campaigns.Read(newGame.Info.Path).GameMasterSession!.Id != Missing,
+        Require(recovered.Turn == 3 && CliSession.Resume(CliProvider.Antigravity, campaigns.Read(newGame.Info.Path).GameMasterSession, nextView) is { } restored && restored != Guid.Parse(Missing),
             "Conversazione locale mancante non recuperata.");
     }
 }

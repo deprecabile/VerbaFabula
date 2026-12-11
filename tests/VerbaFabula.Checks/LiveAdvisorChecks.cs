@@ -1,4 +1,4 @@
-using VerbaFabula.Codex;
+using VerbaFabula.Agents;
 using VerbaFabula.Core;
 
 internal static class LiveAdvisorChecks
@@ -12,11 +12,7 @@ internal static class LiveAdvisorChecks
         var store = new CampaignStore(catalog, Path.Combine(root, "campagne"));
         var game = store.Create(store.ListSettings().Single(), null);
 
-        var settings = new AgentPreferencesStore(repo, root);
-        var preferences = settings.Load();
-        preferences.Antigravity.Roles[AgentRole.Advisor] = new(Model: "gemini-4-neon", ReasoningEffort: "low");
-        settings.Save(preferences with { Active = provider });
-        var engine = new GameEngine(store, new ConfiguredAgentRunner(settings));
+        var engine = new GameEngine(store, LiveAgents.Create(root, repo, provider));
         const string question = "Leggi l'avviso in wiki/pubblica/mondo.md. Trascrivilo esattamente, " +
             "con grassetto, righe vuote ed elenco originali, senza aggiungere commenti o delimitatori.";
         var advice = await engine.AdviseAsync(game.Path, question, default);

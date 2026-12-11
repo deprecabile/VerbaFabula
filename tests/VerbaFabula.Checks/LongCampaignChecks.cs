@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using VerbaFabula.Codex;
 using VerbaFabula.Core;
 
 internal static class LongCampaignChecks
@@ -11,7 +10,7 @@ internal static class LongCampaignChecks
     private const string Page = "pubblica/luoghi/casa.md";
     private static readonly JsonSerializerOptions SceneJson = new(JsonSerializerDefaults.Web);
 
-    internal static async Task RunAsync(string root, string settings, string? liveConfig = null)
+    internal static async Task RunAsync(string root, string settings, IAgentRunner? liveRunner = null)
     {
         var catalog = Path.Combine(root, "ambientazioni-wiki");
         var package = Directory.CreateDirectory(Path.Combine(catalog, "quartiere")).FullName;
@@ -21,12 +20,12 @@ internal static class LongCampaignChecks
             si vedono codice, referente, scadenza pattuita e dicitura di collaudo. Riportali come sono scritti se presenti.
             Il risultato dei lavori si verifica all'interno. Il tagliando vale come preventivo.
             """);
-        if (liveConfig is null)
+        if (liveRunner is null)
             await CheckCampaignAsync(root, settings, "fantasy", null);
-        await CheckCampaignAsync(root, catalog, "quartiere", liveConfig);
+        await CheckCampaignAsync(root, catalog, "quartiere", liveRunner);
     }
 
-    private static async Task CheckCampaignAsync(string root, string catalog, string settingId, string? liveConfig)
+    private static async Task CheckCampaignAsync(string root, string catalog, string settingId, IAgentRunner? liveRunner)
     {
         string code = "PR-" + Guid.NewGuid().ToString("N")[..8];
         string secret = "IR-" + Guid.NewGuid().ToString("N")[..8];
@@ -51,23 +50,23 @@ internal static class LongCampaignChecks
         store = new CampaignStore(catalog, saves);
         Require(store.Read(path).GameMasterSession is null && store.LoadView(path).Scene == doorstep.Scene,
             "la prova riparte dalla scena salvata senza conversazione del GM");
-        IAgentRunner runner = liveConfig is null ? new FixtureRunner(setting, code, secret) : new CodexAgentRunner(liveConfig);
+        IAgentRunner runner = liveRunner ?? new FixtureRunner(setting, code, secret);
         engine = new GameEngine(store, runner);
-        if (liveConfig is not null) Console.WriteLine("Wiki: cento turni simulati. Consultazione reale del Consulente…");
+        if (liveRunner is not null) Console.WriteLine("Wiki: cento turni simulati. Consultazione reale del Consulente…");
         game = await engine.AdviseAsync(path, AdvisorQuestion, default);
         Require(game.Scene == doorstep.Scene, "il Consulente conserva la scena dopo cento turni");
         var advice = game.AdvisorChat.Last().Text;
-        if (liveConfig is not null) Console.WriteLine("Consulente: " + advice);
+        if (liveRunner is not null) Console.WriteLine("Consulente: " + advice);
         Require(RecallsAgreement(advice, code) && !Contains(advice, secret), "ricordo pubblico del Consulente");
-        if (liveConfig is not null) Console.WriteLine("Wiki: ritorno a casa con una nuova sessione GM…");
+        if (liveRunner is not null) Console.WriteLine("Wiki: ritorno a casa con una nuova sessione GM…");
         game = await engine.ActAsync(path, ReturnHome, default);
         var scene = game.GameChat.Last().Text;
-        if (liveConfig is not null) Console.WriteLine("GM: " + scene);
+        if (liveRunner is not null) Console.WriteLine("GM: " + scene);
         Require(game.Turn == 103 && game.Notice is null && RecallsAgreement(scene, code)
             && Contains(scene, "in attesa di collaudo"), "la nuova sessione recupera l'accordo e distingue la scadenza dal collaudo");
-        if (liveConfig is null)
+        if (liveRunner is null)
         {
-            var history = JsonNode.Parse(File.ReadAllText(Path.Combine(path, "storico.json")))!["turni"]!.AsArray();
+            var history = JsonNode.Parse(File.ReadAllText(Path.Combine(path, "stato", "storico.json")))!["turni"]!.AsArray();
             Require(game.Scene is { LocationName: "Soglia di casa", Day: 13 } && MonthIs(game.Scene, "aprile") &&
                 history.Count == 103 && history[0]!["scene"]?["day"]?.GetValue<int>() == 1 &&
                 history[^1]!["scene"]?.Deserialize<SceneState>(SceneJson) == game.Scene,
@@ -76,7 +75,7 @@ internal static class LongCampaignChecks
         }
 
         var session = store.Read(path).GameMasterSession;
-        Require(session is { Provider: "codex" }, "nuova sessione Codex per la scena di ritorno");
+        Require(session != null, "nuova sessione Codex per la scena di ritorno");
         string reference = "RC-" + Guid.NewGuid().ToString("N")[..8];
         Console.WriteLine("Wiki: secondo turno reale in sessione ripresa…");
         var next = await engine.ActAsync(path,
@@ -117,7 +116,7 @@ internal static class LongCampaignChecks
             if (request.Role == AgentRole.WikiCurator)
             {
                 Reviews.Add((int)context["turn"]!);
-                return Reply(new { completed = true });
+                return Reply(new { completed = true, removePages = Array.Empty<string>() });
             }
             if ((string?)context["phase"] == "character")
             {
@@ -126,8 +125,13 @@ internal static class LongCampaignChecks
             }
             if (request.Role == AgentRole.Author)
             {
+                if ((string?)context["phase"] == "ideation") return Reply(new { premises = PremiseFixture.Ideas });
                 var plots = new List<object>();
-                if ((bool)context["generateArc"]!) plots.Add(new { kind = "arc", title = "Calendario", notes = "Coordinare i volontari." });
+                if ((bool)context["generateArc"]!)
+                {
+                    var notes = (string?)context["premise"] ?? "Coordinare i volontari.";
+                    plots.Add(new { kind = "arc", title = "Calendario", notes });
+                }
                 if ((bool)context["generateLocal"]!)
                 {
                     plots.Add(new { kind = "local", title = "Avviso", notes = "Ritrovare un volantino." });
@@ -177,7 +181,7 @@ internal static class LongCampaignChecks
                 scene = new SceneState(locationId, locationName, date.Day, date.ToString("MMMM", CultureInfo.GetCultureInfo("it-IT")),
                     date.Year, "09:00", 16, "Nuvoloso"),
                 importantLocation = false,
-                journalEntry = "", plotUpdates = Array.Empty<object>()
+                journalEntry = "", removePages = Array.Empty<string>(), plotUpdates = Array.Empty<object>()
             });
         }
 

@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using VerbaFabula.Codex;
 using VerbaFabula.Core;
 
 internal static class LiveCharacterChecks
@@ -21,7 +20,7 @@ internal static class LiveCharacterChecks
             """);
         var saves = Path.Combine(root, "campagne");
         var store = new CampaignStore(catalog, saves);
-        var runner = new SessionProbe(new CodexAgentRunner(Path.Combine(repo, "codex.settings.json")));
+        var runner = new SessionProbe(LiveAgents.Create(root, repo));
         var engine = new GameEngine(store, runner, settingsPath: Path.Combine(root, "impostazioni.json"));
         engine.Progress += (status, _) => Console.WriteLine(status);
         var start = await engine.CreateAsync(store.ListSettings().Single(), null, default);
@@ -56,7 +55,7 @@ internal static class LiveCharacterChecks
             Number(saved.Wiki[CharacterFixture.Finances], 34) &&
             reopened.LoadView(path).CharacterSections.SequenceEqual(purchase.CharacterSections),
             "Inventario o saldo incoerenti alla riapertura.");
-        var state = Path.Combine(path, $"revisione_{saved.Revision:D8}", "stato.json");
+        var state = Path.Combine(path, "stato", "campagna.json");
         using var json = JsonDocument.Parse(File.ReadAllText(state));
         Check(!json.RootElement.TryGetProperty("sheet", out _), "Scheda duplicata nello stato.");
         var advice = await new GameEngine(reopened, runner).AdviseAsync(path,

@@ -20,6 +20,8 @@ public sealed class NarrativeInstructions(string directory)
 
     public string ReadCharacterCreation() => Compose("creazione-personaggio.md");
 
+    public string ReadIdeation() => Compose("ideazione.md");
+
     private string Compose(string file) =>
         string.Join("\n\n", ReadFile("comuni.md"), ReadFile("wiki.md"), ReadFile(file));
 

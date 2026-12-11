@@ -5,7 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
-    <Content Include="../../prompts/comuni.md;../../prompts/wiki.md;../../prompts/creazione-personaggio.md;../../prompts/game-master.md;../../prompts/autore.md;../../prompts/consulente.md;../../prompts/curatore.md"
+    <Content Include="../../prompts/comuni.md;../../prompts/wiki.md;../../prompts/creazione-personaggio.md;../../prompts/game-master.md;../../prompts/ideazione.md;../../prompts/autore.md;../../prompts/consulente.md;../../prompts/curatore.md"
              Link="prompts/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../gioco.settings.json" Link="gioco.settings.json"
              CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

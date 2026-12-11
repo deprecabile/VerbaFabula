@@ -7,13 +7,14 @@ namespace VerbaFabula.Core;
 internal static class NarrativeProtocol
 {
     internal sealed record Draft(string Kind, string Title, string Notes);
+    internal sealed record PremiseReply(string[] Premises);
     internal sealed record AuthorReply(Draft[] Plots);
     internal sealed record CharacterReply(bool Clarify, string Question, string CharacterName);
-    internal sealed record CuratorReply(bool Completed);
+    internal sealed record CuratorReply(bool Completed, string[] RemovePages);
     internal sealed record Update(string Id, string Status, string Notes, bool Discovered);
     internal sealed record TurnReply(bool Clarify, string Narration, string CharacterName, SceneState? Scene,
         bool ImportantLocation, string JournalEntry,
-        Update[] PlotUpdates);
+        Update[] PlotUpdates, string[] RemovePages);
 
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -38,17 +39,19 @@ internal static class NarrativeProtocol
     private static object Nullable(object value) => new { anyOf = new[] { value, new { type = "null" } } };
     private static object Arr(object element) => new { type = "array", items = element };
     private static object Enum(params string[] values) => new { type = "string", @enum = values };
+    internal static readonly string PremiseSchema = JsonSerializer.Serialize(Obj(("premises",
+        new { type = "array", items = Str, minItems = 6, maxItems = 6 })));
     internal static readonly string AuthorSchema = JsonSerializer.Serialize(Obj(("plots", Arr(
         Obj(("kind", Enum("arc", "local")), ("title", Str), ("notes", Str))))));
     internal static readonly string CharacterSchema = JsonSerializer.Serialize(Obj(
         ("clarify", Bool), ("question", Str), ("characterName", Str)));
-    internal static readonly string CuratorSchema = JsonSerializer.Serialize(Obj(("completed", Bool)));
+    internal static readonly string CuratorSchema = JsonSerializer.Serialize(Obj(("completed", Bool), ("removePages", Arr(Str))));
     internal static readonly string TurnSchema = JsonSerializer.Serialize(Obj(
         ("clarify", Bool), ("narration", Str), ("characterName", Str),
         ("scene", Nullable(Obj(("locationId", Str), ("locationName", Str), ("day", Int), ("month", Str),
             ("year", Int), ("time", Str), ("temperatureC", Int), ("weather", Str)))),
         ("importantLocation", Bool),
-        ("journalEntry", Str),
+        ("journalEntry", Str), ("removePages", Arr(Str)),
         ("plotUpdates", Arr(Obj(("id", Str), ("status", Enum("active", "resolved", "abandoned")),
             ("notes", Str), ("discovered", Bool))))));
 }

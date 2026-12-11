@@ -1,5 +1,4 @@
 using System.Text.Json;
-using VerbaFabula.Codex;
 using VerbaFabula.Core;
 
 internal static class VarietyChecks
@@ -7,7 +6,7 @@ internal static class VarietyChecks
     // Opt-in only. Every run starts with a separate store and a new GM conversation.
     internal static async Task RunAsync(string root, string repo)
     {
-        var runner = new CodexAgentRunner(Path.Combine(repo, "codex.settings.json"));
+        var runner = LiveAgents.Create(root, repo);
         var samples = new object[5];
         await Parallel.ForEachAsync(Enumerable.Range(0, samples.Length),
             new ParallelOptions { MaxDegreeOfParallelism = 3 }, async (i, ct) =>

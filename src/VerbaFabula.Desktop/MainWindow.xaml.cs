@@ -5,7 +5,7 @@ using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using VerbaFabula.Core;
-using VerbaFabula.Codex;
+using VerbaFabula.Agents;
 
 namespace VerbaFabula.Desktop;
 
@@ -30,6 +30,7 @@ public partial class MainWindow : Window
         this.store = store;
         this.engine = engine;
         this.preferences = preferences;
+        preferences.Restored += PreferencesRestored;
         engine.Progress += EngineProgress;
         GameMaster.Configure("Game Master", "Le tue azioni fanno avanzare la storia.",
             "La scena iniziale comparirà qui.", "Invia azione", "Azione per il Game Master");
@@ -83,12 +84,28 @@ public partial class MainWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        preferences.Restored -= PreferencesRestored;
         engine.Progress -= EngineProgress;
         ReleaseSession();
         base.OnClosed(e);
     }
 
     private void RefreshClick(object sender, RoutedEventArgs e) => ScanCatalogs();
+
+    private void PreferencesRestored(CliProvider provider, string backup)
+    {
+        Dispatcher.Invoke(() =>
+        {
+            var message = $"Le impostazioni IA non erano valide. Ho ripristinato i valori predefiniti.\n" +
+                $"CLI attiva: {provider}\nCopia delle impostazioni precedenti: {backup}";
+            if (activeRequest is null)
+                MessageBox.Show(this, message, "Impostazioni IA ripristinate", MessageBoxButton.OK, MessageBoxImage.Information);
+            else if (MessageBox.Show(this, message + $"\n\nInviare la richiesta a {provider}?",
+                "Impostazioni IA ripristinate", MessageBoxButton.YesNo, MessageBoxImage.Question,
+                MessageBoxResult.No) != MessageBoxResult.Yes)
+                activeRequest.Cancel();
+        });
+    }
 
     private void AgentSettingsClick(object sender, RoutedEventArgs e)
     {
@@ -153,10 +170,6 @@ public partial class MainWindow : Window
     private void SaveChanged(object sender, SelectionChangedEventArgs e)
     {
         UpdateControls();
-        const string unsupported = "Questo salvataggio usa un formato precedente e non può essere caricato.";
-        if (SavesList.SelectedItem is CampaignInfo { IsCompatible: false })
-            SetStatus(unsupported);
-        else if (StatusText.Text == unsupported) SetStatus(null);
     }
     private void CharacterTextChanged(object sender, TextChangedEventArgs e) => UpdateControls();
 
@@ -193,11 +206,6 @@ public partial class MainWindow : Window
     private async Task LoadSelectionAsync()
     {
         if (activeRequest is not null || SavesList.SelectedItem is not CampaignInfo selected) return;
-        if (!selected.IsCompatible)
-        {
-            SetStatus("Questo salvataggio usa un formato precedente e non può essere caricato.");
-            return;
-        }
         await RunGameRequestAsync("Caricamento della campagna…", ct =>
         {
             campaignSession = store.AcquireSession(selected);
@@ -355,7 +363,7 @@ public partial class MainWindow : Window
         MenuArea.IsEnabled = MenuNav.IsEnabled = AgentSettingsButton.IsEnabled = idle;
         CreateButton.IsEnabled = SettingsList.SelectedItem is SettingInfo
             && (Custom.IsChecked != true || !string.IsNullOrWhiteSpace(CharacterBox.Text));
-        LoadButton.IsEnabled = SavesList.SelectedItem is CampaignInfo { IsCompatible: true };
+        LoadButton.IsEnabled = SavesList.SelectedItem is CampaignInfo;
         GameMaster.AllowSending(idle && campaign is { NeedsPreparation: false });
         Advisor.AllowSending(idle && campaign is { Phase: CampaignPhase.Playing });
         Advisor.ClearChatButton.IsEnabled = idle && campaign is { AdvisorChat.Count: > 0 };

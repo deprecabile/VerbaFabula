@@ -40,7 +40,7 @@ public static partial class CampaignWiki
         return pages;
     }
 
-    // Both destinations (a new revision and a role's disposable workspace) start empty.
+    // Both destinations (a staged save and a role's workspace) start empty.
     public static void Write(string root, IReadOnlyDictionary<string, string> pages, bool publicOnly = false, bool durable = false)
     {
         ValidatePages(pages, publicOnly);
@@ -125,11 +125,7 @@ public static partial class CampaignWiki
     internal static string ReadPage(string path)
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-        // A Windows hard link looks like an ordinary file. Check the same handle we read.
-        if (OperatingSystem.IsWindows() &&
-            (!GetFileInformationByHandleEx(stream.SafeFileHandle, 1, out var info, (uint)Marshal.SizeOf<FileStandardInfo>())
-             || info.NumberOfLinks != 1))
-            throw new InvalidDataException("La wiki richiede pagine ordinarie senza collegamenti fisici.");
+        RequireSingleLink(stream, "La wiki richiede pagine ordinarie senza collegamenti fisici.");
         using var reader = new StreamReader(stream, Utf8, detectEncodingFromByteOrderMarks: false);
         try
         {
@@ -142,6 +138,15 @@ public static partial class CampaignWiki
         {
             throw new InvalidDataException("Una pagina della wiki non è testo UTF-8.", error);
         }
+    }
+
+    // A Windows hard link looks like an ordinary file. Check the same handle we use.
+    internal static void RequireSingleLink(FileStream stream, string message)
+    {
+        if (OperatingSystem.IsWindows() &&
+            (!GetFileInformationByHandleEx(stream.SafeFileHandle, 1, out var info, (uint)Marshal.SizeOf<FileStandardInfo>())
+             || info.NumberOfLinks != 1))
+            throw new InvalidDataException(message);
     }
 
     // FILE_STANDARD_INFO, returned by GetFileInformationByHandleEx(FileStandardInfo = 1).

@@ -1,0 +1,113 @@
+using System.Text.Json.Nodes;
+using VerbaFabula.Agents;
+using VerbaFabula.Core;
+
+internal static class PreferencesChecks
+{
+    internal static void Run(string scratch, string repo)
+    {
+        var root = Directory.CreateDirectory(Path.Combine(scratch, "profili")).FullName;
+        var user = Directory.CreateDirectory(Path.Combine(root, "utente")).FullName;
+        var defaults = Path.Combine(root, AgentPreferencesStore.DefaultsFile);
+        var local = Path.Combine(root, "agenti.settings.local.json");
+        var personal = Path.Combine(user, "agenti.json");
+        var store = new AgentPreferencesStore(root, user);
+        File.Copy(Path.Combine(repo, AgentPreferencesStore.DefaultsFile), defaults);
+        var shipped = store.Load();
+        Require(shipped.Active == CliProvider.Codex && shipped.Codex.Executable == "codex.exe" &&
+            shipped.Antigravity.Executable == "agy.exe" && shipped.Antigravity.Roles.Values.All(r => r.Model == null)
+            && shipped.Codex.Roles[AgentRole.WikiCurator].Model != null && !File.Exists(personal),
+            "Profili distribuiti incompleti.");
+        var source = JsonNode.Parse(File.ReadAllText(defaults))!;
+        source["active"] = "Antigravity";
+        source["codex"]!["executable"] = "bin/codex.exe";
+        source["antigravity"]!["executable"] = @"bin\agy.exe";
+        File.WriteAllText(local, source.ToJsonString());
+        var configured = store.Load();
+        Require(configured.Active == CliProvider.Antigravity &&
+            configured.Codex.Executable == Path.Combine(root, "bin", "codex.exe") &&
+            configured.Antigravity.Executable == Path.Combine(root, "bin", "agy.exe"),
+            "Precedenza o percorsi del profilo locale errati.");
+        store.Save(shipped);
+        var original = File.ReadAllBytes(personal);
+        Require(store.Load().Active == CliProvider.Codex && File.ReadAllBytes(personal).SequenceEqual(original),
+            "Preferenze personali valide alterate.");
+        File.WriteAllText(personal, source.ToJsonString());
+        Require(store.Load().Codex.Executable == Path.Combine(user, "bin", "codex.exe"),
+            "Percorso relativo delle preferenze personali errato.");
+
+        var backups = new List<string>();
+        store.Restored += (active, backup) =>
+        {
+            Require(active == CliProvider.Antigravity && File.Exists(backup) && File.Exists(personal),
+                "Notifica di ripristino anticipata o incompleta.");
+            backups.Add(backup);
+        };
+        void Restore(string invalid)
+        {
+            File.WriteAllText(personal, invalid);
+            var before = backups.Count;
+            var settings = store.Load();
+            Require(backups.Count == before + 1 && File.ReadAllText(backups[^1]) == invalid &&
+                settings.Active == CliProvider.Antigravity && store.Load().Active == settings.Active &&
+                backups.Count == before + 1, "Ripristino o conservazione del file originale falliti.");
+        }
+        Restore("{");
+        Restore("null");
+        Restore("""{"active":"Codex"}""");
+        var composite = source.DeepClone();
+        composite["active"] = "Codex, Antigravity";
+        Restore(composite.ToJsonString());
+        var duplicateRole = source.DeepClone();
+        duplicateRole["codex"]!["roles"]!.AsObject().Remove("Author");
+        duplicateRole["codex"]!["roles"]!["GameMaster, Author"] = new JsonObject();
+        Restore(duplicateRole.ToJsonString());
+        foreach (var provider in new[] { "codex", "antigravity" })
+        {
+            var invalid = source.DeepClone();
+            invalid[provider]!["roles"]!.AsObject().Remove("WikiCurator");
+            Restore(invalid.ToJsonString());
+            invalid = source.DeepClone();
+            invalid[provider]!["roles"]!["Author"]!["executable"] = "obsoleto.exe";
+            Restore(invalid.ToJsonString());
+            invalid = source.DeepClone();
+            invalid[provider]!["timeoutSeconds"] = 0;
+            Restore(invalid.ToJsonString());
+        }
+        Require(backups.Distinct().Count() == backups.Count && backups.All(File.Exists), "Backup sovrascritto.");
+        File.WriteAllText(personal, "da recuperare");
+        var previousBackups = Directory.GetFiles(user, "*.bak").Length;
+        Parallel.For(0, 8, _ =>
+        {
+            var concurrent = new AgentPreferencesStore(root, user);
+            Require(concurrent.Load().Active == CliProvider.Antigravity, "Ripristino concorrente errato.");
+        });
+        Require(Directory.GetFiles(user, "*.bak").Length == previousBackups + 1, "Ripristino duplicato.");
+
+        var count = backups.Count;
+        File.WriteAllText(personal, "incompleto");
+        using (File.Open(personal, FileMode.Open, FileAccess.Read, FileShare.None))
+            ExpectFailure(store, personal);
+        using (File.Open(personal, FileMode.Open, FileAccess.Read, FileShare.Read))
+            ExpectFailure(store, personal);
+        File.WriteAllText(local, "{");
+        ExpectFailure(store, local);
+        File.Delete(local);
+        File.WriteAllText(defaults, "{}");
+        ExpectFailure(store, defaults);
+        Require(File.ReadAllText(personal) == "incompleto" && count == backups.Count &&
+            !Directory.EnumerateFiles(user, "*.tmp").Any(), "Il recupero fallito ha alterato le preferenze.");
+    }
+
+    private static void ExpectFailure(AgentPreferencesStore store, string path)
+    {
+        try { store.Load(); }
+        catch (InvalidDataException ex) when (ex.Message.Contains(path)) { return; }
+        throw new InvalidDataException("Diagnostica mancante per " + path);
+    }
+
+    private static void Require(bool condition, string message)
+    {
+        if (!condition) throw new InvalidDataException(message);
+    }
+}

@@ -26,15 +26,15 @@ Indica lo stato alla fine del turno. Usa `time` in formato `HH:mm` sulle 24 ore.
 
 ## Annotazioni dopo una scena risolta
 
-Nell'apertura e nei turni successivi risolti, registra tramite gli strumenti MCP i fatti utili alla continuità, aggiornando le pagine e i collegamenti pertinenti. Annota il turno di origine dei fatti importanti. L'apertura giocabile è il turno 1, poi ogni scena risolta corrisponde al valore di `turn` più uno. Distingui fatti, testimonianze, intenzioni e scadenze previste. Quando una questione si chiude, annota l'esito e il relativo turno.
+Nell'apertura e nei turni successivi risolti, registra nella wiki i fatti utili alla continuità, aggiornando le pagine e i collegamenti pertinenti. Annota il turno di origine dei fatti importanti. L'apertura giocabile è il turno 1, poi ogni scena risolta corrisponde al valore di `turn` più uno. Distingui fatti, testimonianze, intenzioni e scadenze previste. Quando una questione si chiude, annota l'esito e il relativo turno.
 
-Usa `wiki.characterIndex` per individuare le pagine della scheda rilevanti per la scena. Prima di fare affidamento su una capacità, un oggetto, un saldo o una condizione, leggine la pagina e verifica la disponibilità, la quantità e le limitazioni pertinenti. Solo il Game Master stabilisce lo stato effettivo del protagonista. A scena risolta, aggiorna con `write_page` solo le pagine interessate dalle conseguenze effettive. Leggi ogni pagina con `read_file` prima di riscriverla e conserva l'intestazione e le informazioni ancora valide.
+Usa `wiki.characterIndex` per individuare le pagine della scheda rilevanti per la scena. Prima di fare affidamento su una capacità, un oggetto, un saldo o una condizione, leggine la pagina e verifica la disponibilità, la quantità e le limitazioni pertinenti. Solo il Game Master stabilisce lo stato effettivo del protagonista. A scena risolta, aggiorna solo le pagine interessate dalle conseguenze effettive. Leggi ogni pagina prima di riscriverla e conserva l'intestazione e le informazioni ancora valide.
 
 Per ogni acquisto, consumo o rifornimento, calcola il residuo a partire dalla disponibilità precedente e aggiorna le sole risorse coinvolte. Verifica gli effetti del tempo trascorso, dello sforzo e del riposo sulle condizioni rilevanti. Registra i cambiamenti e rimuovi dagli effetti attivi quelli risolti. Nelle pagine che aggiorni, mantieni i rimandi alle altre sezioni pertinenti senza duplicarne i valori. Registra eventuali nuovi propositi solo quando il giocatore li esprime.
 
 ## Risposta JSON delle scene
 
-Per un chiarimento usa `clarify=true`, inserisci soltanto la domanda in `narration`, imposta `scene=null` e `importantLocation=false`, lascia vuoti `characterName` e `journalEntry` e restituisci `plotUpdates=[]`.
+Per un chiarimento usa `clarify=true`, inserisci soltanto la domanda in `narration`, imposta `scene=null` e `importantLocation=false`, lascia vuoti `characterName` e `journalEntry` e restituisci `plotUpdates=[]` e `removePages=[]`.
 
 Per un turno risolto usa `clarify=false`. In `narration` scrivi il racconto pubblico e in `characterName` il nome del protagonista. Compila gli otto campi di `scene` con `locationId`, `locationName`, `day`, `month`, `year`, `time`, `temperatureC` e `weather`. Usa `importantLocation=true` per una zona che merita occasioni locali. In `journalEntry` scrivi una nuova nota pubblica sui fatti rilevanti e sulle missioni scoperte. Puoi lasciarla vuota quando il turno non richiede una nota.
 
