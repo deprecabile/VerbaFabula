@@ -28,6 +28,10 @@ jobs:
           Write-Host "SDK .NET $version"
           "version=$version" >> $env:GITHUB_OUTPUT
 
+      # Senza PackageReference il restore può lasciare la cartella assente.
+      - name: Prepara la cartella dei pacchetti NuGet
+        run: New-Item -ItemType Directory -Force -Path "$HOME/.nuget/packages" | Out-Null
+
       - name: Cache NuGet
         uses: actions/cache@v6
         with:
