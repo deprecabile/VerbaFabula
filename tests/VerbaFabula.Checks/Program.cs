@@ -23,6 +23,14 @@ try
     {
         throw new ArgumentException("Indica il provider con --live-opening Codex oppure --live-opening Antigravity.");
     }
+    else if (args is ["--live-permissions", var permissionsProvider] && permissionsProvider is "Codex" or "Antigravity")
+    {
+        await LivePermissionChecks.RunAsync(scratch.FullName, repo.FullName, Enum.Parse<CliProvider>(permissionsProvider));
+    }
+    else if (args.Contains("--live-permissions"))
+    {
+        throw new ArgumentException("Indica il provider con --live-permissions Codex oppure --live-permissions Antigravity.");
+    }
     else if (args is ["--live-advisor", var provider] && provider is "Codex" or "Antigravity")
     {
         await LiveAdvisorChecks.RunAsync(scratch.FullName, repo.FullName, Enum.Parse<CliProvider>(provider));
@@ -88,6 +96,7 @@ try
         await ThemeChecks.RunAsync(repo.FullName);
         DocumentationChecks.Run(repo.FullName);
         await DiagnosticsChecks.RunAsync();
+        LivePermissionChecks.RunOffline(scratch.FullName);
         await CatalogChecks.RunAsync();
         PreferencesChecks.Run(scratch.FullName, repo.FullName);
         FileContentChecks.Run(scratch.FullName);

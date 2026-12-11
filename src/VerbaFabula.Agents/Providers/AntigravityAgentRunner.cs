@@ -5,7 +5,7 @@ namespace VerbaFabula.Agents;
 
 internal static class AntigravityAgentRunner
 {
-    private static string ResolveExecutable(string executable)
+    internal static string ResolveExecutable(string executable)
     {
         if (!executable.Equals("agy.exe", StringComparison.OrdinalIgnoreCase)) return executable;
         if ((Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator)
@@ -14,7 +14,8 @@ internal static class AntigravityAgentRunner
         return File.Exists(bundled) ? bundled : executable;
     }
 
-    internal static async Task<AgentResult> RunAsync(CliProfile profile, AgentRequest request, CancellationToken ct)
+    internal static async Task<AgentResult> RunAsync(CliProfile profile, AgentRequest request, CancellationToken ct,
+        PermissionProbe? probe = null)
     {
         ct.ThrowIfCancellationRequested();
         var work = Directory.CreateTempSubdirectory("verbafabula-agy-");
@@ -109,7 +110,7 @@ internal static class AntigravityAgentRunner
                 start.Environment["TEMP"] = work.FullName;
                 start.Environment["TMP"] = work.FullName;
                 foreach (var arg in new[] { "--agent", roleName, "--settings", JsonSerializer.Serialize(settings),
-                    "--disable-slash-commands", "--output-format", schema is null ? "text" : "json" })
+                    "--disable-slash-commands", "--output-format", probe is not null ? "stream-json" : schema is null ? "text" : "json" })
                     start.ArgumentList.Add(arg);
                 void Option(string flag, string? value)
                 {
@@ -140,6 +141,17 @@ internal static class AntigravityAgentRunner
             }
             if (result.ExitCode != 0)
                 throw new InvalidOperationException(DescribeFailure(result, schema is not null));
+            if (probe is not null)
+            {
+                var terminal = AntigravityPermissionProbe.ReadResult(result.Output, workspace, canWrite, probe);
+                result = result with { Output = terminal.GetRawText() };
+                if (schema is null)
+                {
+                    if (PermissionProbe.Field(terminal, "status") != "SUCCESS")
+                        throw new InvalidOperationException(DescribeFailure(result, structuredOutput: true));
+                    return new AgentResult(PermissionProbe.Field(terminal, "response") ?? "");
+                }
+            }
             if (schema is null)
             {
                 var text = result.Output;

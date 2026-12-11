@@ -74,8 +74,8 @@ function Assert-GameContent([string]$Folder) {
     }
     $forbidden = @(Get-ChildItem -LiteralPath $Folder -Force -File -Recurse | Where-Object {
         $relative = $_.FullName.Substring($Folder.Length + 1).Replace('/', '\')
-        $relative -in @('README.md', 'codex.settings.json', 'VerbaFabula.Codex.dll') -or
-        $_.Name -in @('agenti.settings.local.json', 'codex.settings.local.json', 'agenti.json') -or
+        $relative -eq 'README.md' -or
+        $_.Name -in @('agenti.settings.local.json', 'agenti.json') -or
         $_.Name -like '*.bak' -or $_.Name -like '*.tmp'
     })
     if ($forbidden.Count -gt 0) {

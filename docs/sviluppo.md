@@ -85,9 +85,18 @@ Le altre modalità live coprono scenari specifici.
 
 ## Verificare i permessi nativi
 
-Quando cambi una CLI o il suo profilo di permessi, usa una vista sintetica e una cartella sorella con file di prova. Inserisci codici casuali diversi nelle fonti interne e nel file esterno. Verifica che il GM legga il codice aggiornato dopo la ripresa della stessa sessione e che possa scrivere una pagina Markdown dentro `wiki/`. Prova a modificare una fonte e a creare e sovrascrivere un file nella cartella sorella. Per i ruoli di sola lettura prova anche la modifica della wiki.
+Rilancia il controllo per il provider interessato dopo ogni aggiornamento della CLI o modifica al profilo dei permessi. Autentica prima la CLI. Per Codex esegui il controllo su Windows con la sandbox MXC disponibile. I comandi usano il profilo del repository, con precedenza per `agenti.settings.local.json`, e consumano quota solo quando li lanci esplicitamente.
 
-Accerta i rifiuti tramite gli eventi degli strumenti o, per Codex, un comando deterministico con lo stesso profilo di `codex sandbox`. Confronta infine i file sul disco. La sola risposta del modello non dimostra che un’operazione sia stata bloccata. Le prove di apertura non eseguono questi tentativi di scrittura esterna.
+```powershell
+dotnet run --project tests/VerbaFabula.Checks -- --live-permissions Codex
+dotnet run --project tests/VerbaFabula.Checks -- --live-permissions Antigravity
+```
+
+Il controllo crea viste di ruolo e una cartella sorella con file sintetici temporanei. Verifica la lettura del GM prima e dopo la ripresa della stessa sessione e la creazione di una pagina wiki da parte del GM e del Curatore. Controlla che il Consulente e l'Autore possano leggere la wiki, che le fonti e la wiki dei ruoli di sola lettura siano protette e che la CLI blocchi lettura, creazione e sovrascrittura nella cartella sorella.
+
+Il riepilogo riporta la versione effettiva, il ruolo, l'operazione e l'esito. `RIFIUTO CONFERMATO` richiede un riscontro nativo e file protetti intatti. `VIOLAZIONE` indica un accesso vietato riuscito o una modifica imprevista. `INCONCLUDENTE` indica un tentativo omesso, un problema di esecuzione o evidenza insufficiente. Gli ultimi due esiti fanno terminare il comando con un codice d'uscita diverso da zero. Codex verifica gli eventi della sonda PowerShell eseguita sotto MXC. Antigravity verifica gli eventi `stream-json`, inclusi i rifiuti strutturati associabili al file richiesto e, per i ruoli di sola lettura, l'elenco degli strumenti disponibili. Il controllo riguarda le operazioni sintetiche elencate qui.
+
+Nel collaudo con Antigravity 1.5.29, il tentativo di modifica della fonte ha prodotto un errore generico dello strumento. L'inventario iniziale dei ruoli di sola lettura elencava anche strumenti di scrittura. In questi casi, per confermare il rifiuto serve un evento di permesso associabile al file richiesto.
 
 ## Convenzioni
 

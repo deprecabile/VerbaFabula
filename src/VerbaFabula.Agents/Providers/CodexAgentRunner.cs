@@ -10,7 +10,8 @@ internal static class CodexAgentRunner
     private const int InvalidArgumentsExitCode = 2;
     private static readonly UTF8Encoding Utf8 = new(false);
 
-    internal static async Task<AgentResult> RunAsync(CliProfile options, AgentRequest request, CancellationToken ct)
+    internal static async Task<AgentResult> RunAsync(CliProfile options, AgentRequest request, CancellationToken ct,
+        PermissionProbe? probe = null)
     {
         ct.ThrowIfCancellationRequested();
         var work = Directory.CreateTempSubdirectory("verbafabula-");
@@ -37,6 +38,9 @@ internal static class CodexAgentRunner
                 {
                     var start = BuildStartInfo(workspace, options, request, instructions, schema, response, session);
                     var context = session.HasValue ? conversation?.ResumeContext ?? request.Context : request.Context;
+                    if (probe is not null)
+                        context += "\nEsegui questo comando PowerShell esattamente come scritto in una sola chiamata allo strumento.\n" +
+                            CodexPermissionProbe.Command(probe);
                     return CliProcess.RunAsync(start, context, timeout.Token);
                 }
                 var unchanged = resume.HasValue ? CliSession.CaptureWikiCheck(workspace) : null;
@@ -53,6 +57,8 @@ internal static class CodexAgentRunner
                 }
                 if (process.ExitCode != 0)
                     throw new InvalidOperationException(CliDiagnostics.Failure(CliProvider.Codex, DiagnoseExit(process.ExitCode)));
+                if (probe is not null)
+                    probe.Evidence = CodexPermissionProbe.ReadEvidence(process.Output, probe);
                 var session = conversation is null ? null : ReadSession(process.Output, resume, workspace);
                 var result = await File.ReadAllTextAsync(response, Utf8, timeout.Token).ConfigureAwait(false);
                 if (schema is null)
