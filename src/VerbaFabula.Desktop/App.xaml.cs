@@ -9,6 +9,9 @@ public partial class App : Application
 {
     private SingleInstance? singleInstance;
 
+    // In una release autoestraente AppContext.BaseDirectory punta alla cache di .NET.
+    private static string InstallDirectory => Path.GetDirectoryName(Environment.ProcessPath) ?? AppContext.BaseDirectory;
+
     protected override void OnStartup(StartupEventArgs e)
     {
         if (e.Args is not (["--verify-install"] or ["--stage-settings", _]))
@@ -25,7 +28,7 @@ public partial class App : Application
 
         try
         {
-            var root = AppContext.BaseDirectory;
+            var root = InstallDirectory;
             var settings = Path.Combine(root, "ambientazioni");
             if (e.Args.Length == 2) SettingDistribution.CopyPackages(e.Args[1], settings);
             else
@@ -89,8 +92,9 @@ public partial class App : Application
 
     private static string FindContentRoot()
     {
-        if (Directory.Exists(Path.Combine(AppContext.BaseDirectory, "ambientazioni"))
-            && File.Exists(Path.Combine(AppContext.BaseDirectory, AgentPreferencesStore.DefaultsFile))) return AppContext.BaseDirectory;
+        var root = InstallDirectory;
+        if (Directory.Exists(Path.Combine(root, "ambientazioni"))
+            && File.Exists(Path.Combine(root, AgentPreferencesStore.DefaultsFile))) return root;
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
             if (File.Exists(Path.Combine(dir.FullName, "VerbaFabula.slnx"))) return dir.FullName;
         return AppContext.BaseDirectory;

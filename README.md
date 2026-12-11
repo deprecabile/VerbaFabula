@@ -35,7 +35,7 @@ Scarica ed estrai i sorgenti. Apri PowerShell nella cartella che contiene `Verba
 .\build_release.ps1 --publicOnly
 ```
 
-Lo script compila il gioco, esegue i controlli offline e verifica il pacchetto Windows con le sole ambientazioni ufficiali. Trovi il gioco in `release\` e l’archivio da distribuire in `release\VerbaFabula-win-x64.zip`.
+Lo script compila il gioco, esegue i controlli offline e verifica il pacchetto Windows con le sole ambientazioni ufficiali. Trovi il gioco in `release\verba_fabula\` e l’archivio da distribuire in `release\verba_fabula.zip`.
 
 ## Configurare l’intelligenza artificiale
 
@@ -49,7 +49,7 @@ Accedi alla CLI che vuoi usare.
 Dalla stessa finestra di PowerShell esegui
 
 ```powershell
-.\release\VerbaFabula.exe
+.\release\verba_fabula\VerbaFabula.exe
 ```
 
 Se usi lo ZIP, estrai l’intero archivio e apri `VerbaFabula.exe` nella cartella estratta.

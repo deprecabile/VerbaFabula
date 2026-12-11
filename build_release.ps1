@@ -10,7 +10,7 @@ foreach ($option in $Options) {
 if ($Options -contains '--help') {
     Write-Output @'
 .\build_release.ps1 [--testOnly | --skipTest] [--skipZip] [--publicOnly]
-  Compila e collauda VerbaFabula, poi prepara release\VerbaFabula.exe e VerbaFabula-win-x64.zip.
+  Compila e collauda VerbaFabula, poi prepara release\verba_fabula\ e release\verba_fabula.zip.
   --testOnly    Esegue soltanto compilazione e test offline.
   --skipTest    Salta i test offline e il collaudo di installazione.
   --skipZip     Prepara soltanto la cartella giocabile.
@@ -26,7 +26,8 @@ if (($Options -contains '--testOnly') -and ($Options -contains '--skipTest')) {
 $projectRoot = [IO.Path]::GetFullPath($PSScriptRoot)
 $outputRoot = Join-Path $projectRoot 'release'
 $desktop = Join-Path $projectRoot 'src\VerbaFabula.Desktop\VerbaFabula.Desktop.csproj'
-$archiveName = 'VerbaFabula-win-x64.zip'
+$packageName = 'verba_fabula'
+$archiveName = "$packageName.zip"
 $inventoryName = '.verbafabula-build.json'
 $installed = $false
 $archiveHash = $null
@@ -50,10 +51,14 @@ function Assert-PlainPath([string]$Path) {
 }
 
 function Assert-GameContent([string]$Folder) {
-    $required = @('gioco.settings.json', 'prompts\comuni.md', 'prompts\wiki.md', 'prompts\game-master.md',
+    $rootFiles = @('VerbaFabula.exe', 'gioco.settings.json', 'agenti.settings.json', 'MANUALE.md', 'LICENSE')
+    $allowed = $rootFiles + @('ambientazioni', 'prompts')
+    foreach ($entry in Get-ChildItem -LiteralPath $Folder -Force) {
+        if ($entry.Name -notin $allowed) { throw "Elemento inatteso nella radice del pacchetto: $($entry.Name)" }
+    }
+    $required = $rootFiles + @('prompts\comuni.md', 'prompts\wiki.md', 'prompts\game-master.md',
         'prompts\creazione-personaggio.md', 'prompts\ideazione.md', 'prompts\autore.md', 'prompts\consulente.md', 'prompts\curatore.md',
-        'ambientazioni\fantasy\ambientazione.json', 'ambientazioni\fantasy\personaggio.md',
-        'VerbaFabula.Agents.dll', 'agenti.settings.json', 'MANUALE.md', 'LICENSE')
+        'ambientazioni\fantasy\ambientazione.json', 'ambientazioni\fantasy\personaggio.md')
     $wiki = Join-Path $projectRoot 'ambientazioni\fantasy\wiki'
     Assert-PlainPath $wiki
     foreach ($page in Get-ChildItem -LiteralPath $wiki -Recurse -File -Filter '*.md') {
@@ -117,25 +122,30 @@ if ($Options -notcontains '--skipTest') {
 if ($Options -contains '--testOnly') { return }
 
 $work = Join-Path $projectRoot ('.verbafabula-release-' + [guid]::NewGuid().ToString('N'))
-$stage = Join-Path $work 'pacchetto'
+$stagedRelease = Join-Path $work 'release'
+$stage = Join-Path $stagedRelease $packageName
 $backup = Join-Path $work 'precedente'
 $lockDir = Join-Path $projectRoot 'src\VerbaFabula.Desktop\obj'
+$inventory = Join-Path $lockDir $inventoryName
 [IO.Directory]::CreateDirectory($lockDir) | Out-Null
 $buildLock = [IO.File]::Open((Join-Path $lockDir 'verbafabula-release.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
 try {
     Assert-Child $projectRoot $outputRoot
     Assert-Child $projectRoot $work
     Assert-Child $work $backup
-    Assert-Child $work $stage
+    Assert-Child $work $stagedRelease
+    Assert-Child $stagedRelease $stage
     if (Test-Path -LiteralPath $outputRoot) { Assert-PlainPath $outputRoot }
     [IO.Directory]::CreateDirectory($stage) | Out-Null
     $allSettings = $Options -notcontains '--publicOnly'
+    # WPF richiede DirectWriteForwarder.dll su disco anche nella distribuzione a file singolo.
     Invoke-Dotnet @('publish', $desktop, '-c', 'Release', '-r', 'win-x64', '--self-contained', 'true',
+        '-p:PublishSingleFile=true', '-p:IncludeAllContentForSelfExtract=true',
         "-p:StageAllSettings=$allSettings", '--nologo', '-o', $stage)
     if ($allSettings) { Invoke-Package $stage @('--stage-settings', (Join-Path $projectRoot 'ambientazioni')) }
     Assert-GameContent $stage
 
-    $archive = Join-Path $work $archiveName
+    $archive = Join-Path $stagedRelease $archiveName
     $checkFolder = $stage
     if ($Options -notcontains '--skipZip') {
         Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -150,27 +160,41 @@ try {
         Assert-GameContent $checkFolder
         Invoke-Package $checkFolder @('--verify-install')
     }
-    if (Test-Path -LiteralPath $archive) { [IO.File]::Move($archive, (Join-Path $stage $archiveName)) }
-
-    $generated = @(Get-ChildItem -LiteralPath $stage -Force -File -Recurse | ForEach-Object {
-        $_.FullName.Substring($stage.Length + 1)
+    $generated = @(Get-ChildItem -LiteralPath $stagedRelease -Force -File -Recurse | ForEach-Object {
+        $_.FullName.Substring($stagedRelease.Length + 1)
     })
+    $newInventory = Join-Path $work $inventoryName
+    [IO.File]::WriteAllText($newInventory, (ConvertTo-Json -InputObject $generated))
     if (Test-Path -LiteralPath $outputRoot) {
         $previousFiles = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-        $oldInventory = Join-Path $outputRoot $inventoryName
+        [void]$previousFiles.Add($archiveName)
+        $oldInventory = $inventory
+        $destination = $stagedRelease
+        # Nella vecchia release piatta i file locali erano accanto all'eseguibile.
+        $legacyInventory = Join-Path $outputRoot $inventoryName
+        if (Test-Path -LiteralPath $legacyInventory) {
+            $oldInventory = $legacyInventory
+            $destination = $stage
+        }
         if (Test-Path -LiteralPath $oldInventory) {
             Assert-PlainPath $oldInventory
-            [void]$previousFiles.Add([IO.Path]::GetFileName($oldInventory))
             foreach ($name in (Get-Content -LiteralPath $oldInventory -Encoding UTF8 -Raw | ConvertFrom-Json)) {
                 [void]$previousFiles.Add($name)
             }
         }
-        Copy-UnmanagedFiles $outputRoot $stage $previousFiles ''
+        Copy-UnmanagedFiles $outputRoot $destination $previousFiles ''
     }
-    [IO.File]::WriteAllText((Join-Path $stage $inventoryName), (ConvertTo-Json -InputObject $generated))
     if (Test-Path -LiteralPath $outputRoot) { [IO.Directory]::Move($outputRoot, $backup) }
-    try { [IO.Directory]::Move($stage, $outputRoot) }
+    try {
+        [IO.Directory]::Move($stagedRelease, $outputRoot)
+        if (Test-Path -LiteralPath $inventory) {
+            [IO.File]::Replace($newInventory, $inventory, (Join-Path $work 'inventario-precedente.json'))
+        } else {
+            [IO.File]::Move($newInventory, $inventory)
+        }
+    }
     catch {
+        if (-not (Test-Path -LiteralPath $stagedRelease)) { [IO.Directory]::Move($outputRoot, $stagedRelease) }
         if (Test-Path -LiteralPath $backup) { [IO.Directory]::Move($backup, $outputRoot) }
         throw
     }
@@ -186,7 +210,7 @@ try {
     } finally { $buildLock.Dispose() }
 }
 
-Write-Output (Join-Path $outputRoot 'VerbaFabula.exe')
+Write-Output (Join-Path $outputRoot "$packageName\VerbaFabula.exe")
 if ($archiveHash) {
     Write-Output (Join-Path $outputRoot $archiveName)
     Write-Output "SHA256 $archiveHash"

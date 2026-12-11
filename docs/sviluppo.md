@@ -17,7 +17,9 @@ Per creare la release Windows x64 con le sole ambientazioni ufficiali usa lo scr
 .\build_release.ps1 --publicOnly
 ```
 
-Lo script compila, esegue i controlli previsti e verifica il pacchetto. La release contiene il runtime .NET, l'eseguibile `release\VerbaFabula.exe`, il manuale `release\MANUALE.md`, i prompt e le ambientazioni ufficiali. Avvia il gioco dopo aver estratto l'intera cartella.
+Lo script crea la cartella giocabile `release\verba_fabula\` e l'archivio `release\verba_fabula.zip`. Il runtime .NET e le librerie del gioco sono incorporati in `VerbaFabula.exe`. Accanto all'eseguibile trovi le cartelle `ambientazioni\` e `prompts\`, i file `agenti.settings.json` e `gioco.settings.json`, il manuale `MANUALE.md` e la licenza `LICENSE`. Estrai l'intero ZIP per avviare il gioco con questi contenuti.
+
+Per caricare `DirectWriteForwarder.dll` di WPF, la pubblicazione usa `IncludeAllContentForSelfExtract`. Al primo avvio .NET estrae le librerie nella propria cache, di norma sotto `%TEMP%\.net`. Il gioco cerca i contenuti modificabili nella cartella dell'eseguibile.
 
 Senza `--publicOnly`, lo script include anche le ambientazioni personali presenti nel catalogo. Usa `--testOnly` per compilare e verificare, `--skipZip` per preparare la cartella senza archivio e `--help` per l’elenco delle opzioni. `--skipTest` salta i controlli offline e il collaudo di installazione. Se la compilazione o la verifica falliscono, la release precedente resta disponibile.
 
