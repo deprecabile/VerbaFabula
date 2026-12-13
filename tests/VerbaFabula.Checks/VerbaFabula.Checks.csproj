@@ -9,6 +9,7 @@
     <InternalsVisibleTo Include="VerbaFabula.WpfChecks" />
     <ProjectReference Include="../../src/VerbaFabula.Core/VerbaFabula.Core.csproj" />
     <ProjectReference Include="../../src/VerbaFabula.Application/VerbaFabula.Application.csproj" />
+    <ProjectReference Include="../../src/VerbaFabula.Web/VerbaFabula.Web.csproj" />
     <ProjectReference Include="../../src/VerbaFabula.Agents/VerbaFabula.Agents.csproj" />
   </ItemGroup>
 </Project>

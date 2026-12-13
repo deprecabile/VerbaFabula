@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../VerbaFabula.Application/VerbaFabula.Application.csproj" />
+    <EmbeddedResource Include="Assets/*" LogicalName="web/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../VerbaFabula.Desktop/Theme/Palette.xaml" LogicalName="palette" />
+    <InternalsVisibleTo Include="VerbaFabula.Checks" />
+  </ItemGroup>
+</Project>

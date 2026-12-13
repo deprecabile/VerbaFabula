@@ -3,6 +3,7 @@ using System.Windows;
 using VerbaFabula.Agents;
 using VerbaFabula.Application;
 using VerbaFabula.Core;
+using VerbaFabula.Web;
 
 namespace VerbaFabula.Desktop;
 
@@ -15,6 +16,11 @@ public partial class App : System.Windows.Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        if (RemoteNetwork.TryFirewall(e.Args, out int exitCode))
+        {
+            Shutdown(exitCode);
+            return;
+        }
         if (e.Args is not (["--verify-install"] or ["--stage-settings", _]))
         {
             if (!SingleInstance.TryStart(ActivateMainWindow, out singleInstance))
@@ -35,6 +41,8 @@ public partial class App : System.Windows.Application
             else
             {
                 SettingDistribution.Validate(settings);
+                RemoteServer.VerifyAssets();
+                RemoteAccessWindow.VerifyQrCode();
                 var prompts = new NarrativeInstructions(Path.Combine(root, "prompts"));
                 prompts.ReadCharacterCreation();
                 prompts.ReadIdeation();
@@ -89,7 +97,7 @@ public partial class App : System.Windows.Application
         var prompts = new NarrativeInstructions(Path.Combine(root, "prompts"));
         var session = new GameSessionManager(store, new ConfiguredAgentRunner(preferences), prompts,
             Path.Combine(root, "gioco.settings.json"));
-        return new MainWindow(settings, session, preferences);
+        return new MainWindow(settings, session, preferences, userDirectory);
     }
 
     private static string FindContentRoot()

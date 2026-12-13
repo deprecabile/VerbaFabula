@@ -4,23 +4,23 @@ namespace VerbaFabula.Application;
 
 public sealed partial class GameSessionManager
 {
-    public Task<CommandResult> ActAsync(Guid sessionId, string message) =>
-        Start(GameOperation.Act, "Il Game Master sta risolvendo la tua azione…",
+    public Task<CommandResult> ActAsync(Guid sessionId, string message, long? expectedOperationId = null) =>
+        Start(expectedOperationId, GameOperation.Act, "Il Game Master sta risolvendo la tua azione…",
             s => s.CanAct && s.Campaign!.SessionId == sessionId && !string.IsNullOrWhiteSpace(message),
             ct => RunGameAsync(() => engine.ActAsync(path!, message, ct), message));
 
-    public Task<CommandResult> AdviseAsync(Guid sessionId, string message) =>
-        Start(GameOperation.Advise, "Il Consulente sta rispondendo…",
+    public Task<CommandResult> AdviseAsync(Guid sessionId, string message, long? expectedOperationId = null) =>
+        Start(expectedOperationId, GameOperation.Advise, "Il Consulente sta rispondendo…",
             s => s.CanAdvise && s.Campaign!.SessionId == sessionId && !string.IsNullOrWhiteSpace(message),
             ct => RunGameAsync(() => engine.AdviseAsync(path!, message, ct), message));
 
-    public Task<CommandResult> ClearAdvisorChatAsync(Guid sessionId) =>
-        Start(GameOperation.ClearAdvisor, "Pulizia della chat del Consulente…",
+    public Task<CommandResult> ClearAdvisorChatAsync(Guid sessionId, long? expectedOperationId = null) =>
+        Start(expectedOperationId, GameOperation.ClearAdvisor, "Pulizia della chat del Consulente…",
             s => s.CanClearAdvisor && s.Campaign!.SessionId == sessionId,
             ct => RunGameAsync(() => Task.FromResult(store.ClearAdvisorChat(path!, ct))));
 
-    public Task<CommandResult> RetryPreparationAsync(Guid sessionId) =>
-        Start(GameOperation.Prepare, "Preparazione della scena…",
+    public Task<CommandResult> RetryPreparationAsync(Guid sessionId, long? expectedOperationId = null) =>
+        Start(expectedOperationId, GameOperation.Prepare, "Preparazione della scena…",
             s => s.CanPrepare && s.Campaign!.SessionId == sessionId,
             ct => RunGameAsync(() => engine.PrepareAsync(path!, ct)));
 
@@ -79,10 +79,13 @@ public sealed partial class GameSessionManager
         var campaign = new PlayingCampaign(sessionId, view.Info.SettingTitle, view.Info.Number, view.Info.CharacterName,
             view.Turn, view.Phase, view.NeedsPreparation, view.Scene, view.Journal,
             [.. view.GameChat], [.. view.AdvisorChat], [.. view.CharacterSections]);
+        // Only the admitted command publishes campaign data. Compare long histories on
+        // its worker before taking the gate, so neither view has to scan them again.
+        var revision = CampaignRevision.Compare(Current.Campaign, campaign);
         lock (gate)
         {
             notes ??= new SessionNotes(store, view.Info.Path, OnNotesChanged);
-            Publish(state with { Campaign = campaign, Notes = state.Notes ?? new NotesState() });
+            Publish(state with { Campaign = campaign, Notes = state.Notes ?? new NotesState() }, revision);
         }
     }
 

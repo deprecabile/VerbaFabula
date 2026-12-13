@@ -12,8 +12,8 @@ public sealed partial class GameSessionManager
     private string? path;
     private Guid sessionId;
 
-    public Task<CommandResult> RefreshCatalogAsync() =>
-        Start(GameOperation.Refresh, "Lettura delle campagne…", s => s.InMenu, _ => Task.FromResult(Scan()));
+    public Task<CommandResult> RefreshCatalogAsync(long? expectedOperationId = null) =>
+        Start(expectedOperationId, GameOperation.Refresh, "Lettura delle campagne…", s => s.InMenu, _ => Task.FromResult(Scan()));
 
     private CommandResult Scan()
     {
@@ -50,7 +50,7 @@ public sealed partial class GameSessionManager
     }
 
     public Task<CommandResult> DeleteCampaignAsync(Guid selection) =>
-        Start(GameOperation.Delete, "Eliminazione della campagna…", s => s.CanDelete && saves.ContainsKey(selection), _ =>
+        Start(null, GameOperation.Delete, "Eliminazione della campagna…", s => s.CanDelete && saves.ContainsKey(selection), _ =>
         {
             string? error = null;
             try { store.DeleteCampaign(saves[selection]); }
@@ -66,8 +66,8 @@ public sealed partial class GameSessionManager
                 new CommandResult(CommandOutcome.Failed, $"{error} {refreshed.Message}".TrimEnd()));
         });
 
-    public Task<CommandResult> CreateCampaignAsync(string settingId, string? character) =>
-        Start(GameOperation.Create, "Preparazione della campagna e della scena iniziale…",
+    public Task<CommandResult> CreateCampaignAsync(string settingId, string? character, long? expectedOperationId = null) =>
+        Start(expectedOperationId, GameOperation.Create, "Preparazione della campagna e della scena iniziale…",
             s => s.CanCreate && settings.Any(x => x.Id == settingId) &&
                 (character is null || !string.IsNullOrWhiteSpace(character)),
             ct => RunGameAsync(() =>
@@ -79,8 +79,8 @@ public sealed partial class GameSessionManager
                 return engine.PrepareAsync(path, ct);
             }));
 
-    public Task<CommandResult> LoadCampaignAsync(Guid selection) =>
-        Start(GameOperation.Load, "Caricamento della campagna…", s => s.CanLoad && saves.ContainsKey(selection),
+    public Task<CommandResult> LoadCampaignAsync(Guid selection, long? expectedOperationId = null) =>
+        Start(expectedOperationId, GameOperation.Load, "Caricamento della campagna…", s => s.CanLoad && saves.ContainsKey(selection),
             ct => RunGameAsync(() =>
             {
                 var selected = saves[selection];
@@ -92,8 +92,8 @@ public sealed partial class GameSessionManager
                 return saved.PendingWikiReview ? engine.PrepareAsync(path, ct) : Task.FromResult(saved);
             }));
 
-    public Task<CommandResult> LeaveCampaignAsync(Guid sessionId) =>
-        Start(GameOperation.Leave, "Chiusura della campagna in corso…",
+    public Task<CommandResult> LeaveCampaignAsync(Guid sessionId, long? expectedOperationId = null) =>
+        Start(expectedOperationId, GameOperation.Leave, "Chiusura della campagna in corso…",
             s => s.CanLeave && s.Campaign!.SessionId == sessionId, _ => CloseCampaignAsync(refresh: true));
 
     private async Task<CommandResult> CloseCampaignAsync(bool refresh)

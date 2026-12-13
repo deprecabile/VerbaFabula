@@ -11,7 +11,11 @@ var settings = Path.Combine(repo.FullName, "ambientazioni");
 var scratch = Directory.CreateTempSubdirectory("verbafabula-checks-");
 try
 {
-    if (args is ["--benchmark-sync"])
+    if (args is ["--web"])
+    {
+        await WebChecks.RunAsync(scratch.FullName, settings);
+    }
+    else if (args is ["--benchmark-sync"])
     {
         SyncBenchmark.Run(scratch.FullName, settings);
     }
@@ -106,6 +110,7 @@ try
         await NotesAutosaveChecks.RunAsync();
         await GameSessionChecks.RunAsync(scratch.FullName, settings);
         await SessionNotesChecks.RunAsync(scratch.FullName, settings);
+        await WebChecks.RunAsync(scratch.FullName, settings);
         await EngineChecks.RunAsync(scratch.FullName, settings);
         await LongCampaignChecks.RunAsync(scratch.FullName, settings);
         await ProviderChecks.RunAsync(scratch.FullName);

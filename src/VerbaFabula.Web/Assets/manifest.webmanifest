@@ -1,0 +1,13 @@
+{
+    "id": "/",
+    "name": "VerbaFabula",
+    "short_name": "VerbaFabula",
+    "lang": "it",
+    "start_url": "/",
+    "scope": "/",
+    "display": "standalone",
+    "icons": [
+        { "src": "/app-192.png", "type": "image/png", "sizes": "192x192" },
+        { "src": "/app-512.png", "type": "image/png", "sizes": "512x512" }
+    ]
+}

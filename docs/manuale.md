@@ -32,6 +32,60 @@ La scheda completa e le sue sezioni sono disponibili in **Diario → Scheda e in
 
 Usa **Cerca nella chat** per ritrovare le conversazioni. Lo storico `storico.json` registra gli scambi del giocatore con il Game Master e il Consulente, in ordine. Mostra inoltre luogo, data, ora e meteo della scena.
 
+## Giocare da un altro dispositivo
+
+Apri **Accesso remoto** sul PC per continuare la stessa partita nel browser di un altro dispositivo. Il PC esegue gli agenti e conserva campagne e note. Tienilo acceso, con VerbaFabula aperto. Il server HTTPS è spento a ogni avvio del gioco e puoi usare il gioco sul PC senza configurarlo.
+
+### Prima connessione
+
+1. Collega il PC e il dispositivo alla stessa rete domestica. Sul PC apri **Accesso remoto** e scegli **Associa con QR**. VerbaFabula seleziona la rete privata salvata o l’unica disponibile. Se necessario, scegli la rete corretta con **Cambia rete**. Se manca, controlla il profilo nelle impostazioni di Windows. Usa il profilo privato solo su una rete che conosci.
+2. Se il gioco propone di configurare il firewall, scegli **Configura** e conferma la richiesta di Windows come amministratore. **Continua senza modifiche** lascia le regole invariate e il dispositivo potrebbe non riuscire a collegarsi. Evita di aprire porte sul router.
+3. Il server si avvia e appare il QR. Lascia aperta la finestra. Inquadra il QR con la fotocamera e apri il collegamento nel browser. Se hai già installato il certificato di questo PC, passa direttamente all’associazione HTTPS. Altrimenti scarica `VerbaFabula-CA.crt`.
+4. **Verifica il certificato prima di installarlo.** La guida HTTP può essere alterata sulla rete. Calcola l’impronta SHA-256 del file con uno strumento affidabile sul dispositivo e confrontala per intero con quella nella finestra Windows. Se non coincide o non puoi verificarla, elimina il download e usa il trasferimento manuale descritto sotto. Una CA attendibile può certificare anche altri siti.
+5. Installa il file verificato come **certificato CA** seguendo le istruzioni del tuo sistema operativo. Torna alla stessa scheda del browser e scegli **Continua in HTTPS**.
+6. Controlla che l’indirizzo HTTPS corrisponda a quello sul PC. Se il browser segnala un problema di sicurezza, fermati. Sul PC scegli **Mostra codice**. **Inserisci le sei cifre solo su HTTPS.** Scegli un nome riconoscibile e tocca **Richiedi accesso**. Sul PC controlla il nome e scegli **Autorizza** solo per la tua richiesta. La guida si chiude all’approvazione, al rifiuto, all’annullamento, dopo 10 minuti o dopo cinque codici errati.
+
+Per aggiungere un altro dispositivo scegli di nuovo **Associa con QR**. Puoi farlo mentre qualcuno è collegato. **Annulla associazione** e la chiusura della finestra interrompono la procedura in corso e lasciano il server acceso. Per spegnerlo scegli **Arresta server**.
+
+### Installare il certificato
+
+I menu dipendono dal sistema operativo e dalla versione. Queste indicazioni riguardano il certificato. La compatibilità del gioco con iPhone e iPad resta da verificare.
+
+- **Android** — Nelle impostazioni cerca **Installa un certificato**, scegli **Certificato CA** e seleziona il file verificato. Consulta la [guida di Google sui certificati](https://support.google.com/googlepixeltablet/answer/2844832?hl=it).
+- **iPhone e iPad** — Dopo aver installato il profilo del certificato verificato, abilita l’attendibilità per la sola CA di VerbaFabula in **Impostazioni → Generali → Info → Attendibilità certificati**. Consulta la [guida di Apple](https://support.apple.com/it-it/102390).
+
+### Trasferimento manuale e QR diretto
+
+Sul PC apri **Opzioni avanzate → Esporta certificato CA** oppure scegli **Esporta certificato CA per USB** accanto al QR. Trasferisci il certificato pubblico direttamente via USB. Installa sul dispositivo solo il file proveniente dal tuo PC. Se hai già installato questa CA, puoi saltare il trasferimento. Scegli **Opzioni avanzate → QR diretto HTTPS** per evitare di avviare la guida HTTP. In alternativa apri l’indirizzo HTTPS e inserisci l’ID manuale sotto **Il QR non si apre?**.
+
+Se la porta della guida è occupata, il gioco propone direttamente il QR HTTPS. Se la guida non si apre, controlla il firewall e prova **Il QR non si apre? → Usa l’indirizzo IP nel QR** oppure usa il trasferimento manuale.
+
+### Tornare a giocare
+
+Apri **Accesso remoto → Avvia server** e visita lo stesso indirizzo con il browser già autorizzato, di solito `https://verbafabula.local`. Se il browser lo consente, puoi aggiungere VerbaFabula alla schermata Home. Anche dall’icona serve la connessione al PC.
+
+Per impostazione predefinita il gioco impedisce la sospensione automatica del PC finché il server è attivo. Puoi disattivare **Impedisci la sospensione automatica del PC con il server attivo** in **Opzioni avanzate**. VerbaFabula ricorda la scelta anche dopo il riavvio.
+
+La porta HTTPS predefinita è `443`. Se è occupata, il gioco propone **Usa 8443** quando disponibile. Puoi anche scegliere una porta tra `1024` e `65535` in **Opzioni avanzate** a server spento. Dopo la scelta premi **Avvia server** oppure **Associa con QR** e configura il firewall se richiesto. Il gioco ricorda la porta. Usa l’indirizzo aggiornato, per esempio `https://verbafabula.local:8443`. Aggiorna i segnalibri e, se necessario, ricrea l’icona sulla schermata Home. Il solo cambio di porta non richiede di reinstallare il certificato.
+
+Ogni dispositivo autorizzato può vedere il catalogo, creare o aprire campagne, giocare, leggere e modificare le note. **Campagne** torna al menu su tutti i dispositivi. L’eliminazione delle campagne e le impostazioni IA restano sul PC. Una sola azione per volta viene accettata. Se chiudi il browser durante un turno, l’elaborazione continua. Quando riapri la pagina, controlla l’ultimo scambio prima di inviare di nuovo il messaggio.
+
+Sul telefono usa la barra in basso per passare tra **Partita**, **Consulente**, **Scheda**, **Diario** e **Note**. Scorri il racconto per rileggere i turni. Per giocare, scrivi nel campo in basso e tocca il pulsante di invio sopra la tastiera. Se in orizzontale la tastiera lascia spazio soltanto per scrivere, chiudila per ritrovare le cinque sezioni. Su un tablet in orizzontale, quando c’è spazio, puoi tenere il racconto e una seconda sezione affiancati.
+
+Un solo editor alla volta può modificare le note. Per passare all’altro dispositivo, attendi il salvataggio e cambia scheda. Dopo circa un minuto senza contatti il PC rilascia l’editor. Per documenti con formattazione complessa usa l’editor sul PC.
+
+Se la connessione cade mentre scrivi, il browser sospende le modifiche e lascia il testo selezionabile. **Copia la bozza prima di chiudere o ricaricare la pagina**, perché rimane solo in memoria. Attendi la riconnessione oppure premi **Riprova**. Se sul PC trovi un testo diverso, il browser ti chiede conferma prima di scartare la bozza. Copia le parti che vuoi conservare e reinseriscile dopo aver riletto le note.
+
+Se il PC segnala un errore durante il salvataggio, l’uscita dalla campagna si interrompe. Il PC ritenta dopo 10 secondi. Controlla il messaggio sul PC e premi **Riprova** nel browser prima di uscire.
+
+### Risolvere problemi e interrompere l’accesso
+
+- **Il nome locale non si apre.** Prova l’indirizzo IP sotto **Il collegamento non si apre?** oppure attiva **Usa l’indirizzo IP nel QR** durante l’associazione. Verifica che la rete consenta la comunicazione tra dispositivi. Le reti ospiti spesso li isolano. Puoi ripetere **Opzioni avanzate → Configura firewall** se hai cambiato rete, porta o percorso dell’eseguibile.
+- **Il browser chiede di nuovo l’associazione.** L’autorizzazione vale per quel browser e quel nome o indirizzo IP. Passando dal nome locale all’IP, cancellando i cookie o dopo 180 giorni potrebbe servirne una nuova. Revoca le autorizzazioni inutilizzate.
+- **La connessione si interrompe.** Controlla la rete e lo stato in **Accesso remoto**. Quando la rete privata scelta scompare, il server si arresta. Aggiorna l’elenco delle reti e riavvialo sulla rete desiderata.
+- **Vuoi disconnettere un dispositivo.** Usa **Revoca** accanto al nome sul PC, anche se il dispositivo è offline. **Arresta server** disconnette tutti e conserva le associazioni. Puoi continuare a giocare sul PC.
+- **Vuoi dismettere l’accesso remoto.** Revoca i dispositivi, arresta il server e scegli **Opzioni avanzate → Rimuovi regole**. Su ogni dispositivo rimuovi solo il certificato CA di VerbaFabula dalle impostazioni dei certificati. Conserva sul PC la cartella privata `%LOCALAPPDATA%\VerbaFabula\remoto\`, separata dalle campagne.
+
 ## Campagne, wiki e dati locali
 
 Ogni campagna possiede una copia indipendente dell'ambientazione. La wiki distingue informazioni pubbliche da segreti riservati e si arricchisce con pagine per impegni, scoperte, relazioni ed eventi. Gli indici e i registri delle due sezioni sono gestiti dal gioco. Un Curatore controlla la continuità documentale periodicamente, alla chiusura o all'abbandono di un arco.

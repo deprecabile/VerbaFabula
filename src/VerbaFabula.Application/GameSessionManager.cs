@@ -9,6 +9,7 @@ public sealed partial class GameSessionManager : IGameSession
     private readonly Lock gate = new();
     private readonly Queue<GameSessionState> notifications = new();
     private GameSessionState state = new();
+    private readonly SessionUpdates updates = new();
     private SessionNotes? notes;
     private Task<CommandResult>? running;
     private CancellationTokenSource? cancellation;
@@ -24,13 +25,25 @@ public sealed partial class GameSessionManager : IGameSession
     }
 
     public GameSessionState Current { get { lock (gate) return state; } }
+    public SessionUpdate ReadUpdate(Guid? since = null)
+    {
+        lock (gate) return updates.Read(state, since);
+    }
     public SessionNotes? Notes { get { lock (gate) return notes; } }
+    public SessionNotes? GetNotes(Guid sessionId)
+    {
+        lock (gate)
+            return state.Campaign?.SessionId == sessionId && !state.Stopping &&
+                state.Operation != GameOperation.Leave ? notes : null;
+    }
     public event Action<GameSessionState>? StateChanged;
 
     // Publish in commit order. Slow or detached observers must never hold up the engine.
-    private void Publish(GameSessionState next)
+    private void Publish(GameSessionState next, CampaignRevision? revision = null)
     {
-        state = next with { Version = state.Version + 1 };
+        next = next with { Version = state.Version + 1 };
+        updates.Record(state, next, revision);
+        state = next;
         notifications.Enqueue(state);
         if (notifications.Count == 1)
             ThreadPool.QueueUserWorkItem(_ => Notify());
@@ -61,12 +74,14 @@ public sealed partial class GameSessionManager : IGameSession
     private static Task<CommandResult> Reject() =>
         Task.FromResult(new CommandResult(CommandOutcome.Rejected, "Comando non disponibile. Controlla lo stato della partita."));
 
-    private Task<CommandResult> Start(GameOperation operation, string status, Func<GameSessionState, bool> allowed,
+    private Task<CommandResult> Start(long? expectedOperationId, GameOperation operation, string status, Func<GameSessionState, bool> allowed,
         Func<CancellationToken, Task<CommandResult>> execute)
     {
         lock (gate)
         {
-            if (!state.Idle || !allowed(state)) return Reject();
+            // A delayed request may arrive after another view has already completed a turn.
+            if (!state.Idle || (expectedOperationId.HasValue && expectedOperationId != state.OperationId)
+                || !allowed(state)) return Reject();
             var source = cancellation = new CancellationTokenSource();
             Publish(state with { Operation = operation, OperationId = state.OperationId + 1, Status = status });
             return running = Task.Run(async () =>

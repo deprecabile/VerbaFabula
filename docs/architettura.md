@@ -1,19 +1,24 @@
 # Architettura
 
-La soluzione `VerbaFabula.slnx` separa il motore narrativo, la sessione applicativa, i runner delle CLI, l'interfaccia Windows e i controlli offline.
+La soluzione `VerbaFabula.slnx` separa il motore narrativo, la sessione applicativa, i runner delle CLI, le interfacce Windows e web e i controlli offline.
 
 | Progetto | Responsabilità |
 | --- | --- |
 | `src/VerbaFabula.Core/` | Risoluzione dei turni, campagne e salvataggi, wiki, ambientazioni e dati di gioco. |
 | `src/VerbaFabula.Application/` | Sessione condivisa, cataloghi, comandi di gioco, avanzamento e coordinamento delle note. Dipende solo da Core. |
 | `src/VerbaFabula.Agents/` | Avvio delle CLI Codex e Antigravity e caricamento dei profili per ruolo. |
-| `src/VerbaFabula.Desktop/` | Applicazione WPF, finestre, chat, diario e impostazioni. Stili e palette in `Theme/`. |
+| `src/VerbaFabula.Desktop/` | Applicazione WPF, finestre, impostazioni, rete Windows, certificati e conversione RTF. Stili e palette in `Theme/`. |
+| `src/VerbaFabula.Web/` | Server HTTPS, associazione dei dispositivi, API della sessione e interfaccia per il browser. Dipende da Application e dal framework ASP.NET Core. |
 | `tests/VerbaFabula.Checks/` | Controlli eseguibili con fixture temporanee e provider simulati. |
 | `tests/VerbaFabula.WpfChecks/` | Prove di reattività della finestra Windows con agenti simulati. |
 
 ## Sessione applicativa
 
-All'avvio il Desktop costruisce un solo `GameSessionManager` e passa `IGameSession` alla finestra. La sessione mantiene il blocco della campagna dalla creazione o apertura fino al ritorno al menu o all'arresto. Una vista si iscrive a `StateChanged`, legge `Current` e applica soltanto versioni successive a quella visualizzata. Le notifiche arrivano in ordine fuori dal thread grafico. Scollegare un osservatore lascia proseguire il lavoro. La chiusura dell'applicazione richiede esplicitamente `ShutdownAsync`.
+All'avvio il Desktop costruisce un solo `GameSessionManager` e passa `IGameSession` alla finestra. La sessione mantiene il blocco della campagna dalla creazione o apertura fino al ritorno al menu o all'arresto. Una vista si iscrive a `StateChanged` e passa a `ReadUpdate` il cursore opaco dell'ultimo aggiornamento applicato. Le notifiche arrivano in ordine fuori dal thread grafico. Scollegare un osservatore lascia proseguire il lavoro. La chiusura dell'applicazione richiede esplicitamente `ShutdownAsync`.
+
+Application calcola le differenze per WPF e per il server. `SessionUpdate` fornisce lo stato immutabile corrente, il nuovo cursore, i campi e le sezioni cambiati e, per ciascuna conversazione e per il diario, l'indice da cui aggiungere i nuovi elementi. Se il contenuto precedente non è più un prefisso, la vista sostituisce quella sequenza. Questo vale anche per lo svuotamento del Consulente. Le verifiche sui testi lunghi avvengono una volta sul thread di lavoro prima della pubblicazione.
+
+Ogni vista può saltare notifiche o leggere a velocità diversa. La sessione conserva i metadati delle ultime 64 versioni, senza duplicare gli storici, il diario o i testi della scheda. Alla prima lettura, al cambio di campagna o con un cursore non più riconosciuto, la vista riceve lo stato completo. WPF raggruppa le notifiche in attesa sul dispatcher, aggiunge le righe alle raccolte esistenti e applica la ricerca attiva ai nuovi messaggi. Aggiorna anche il diario e le sezioni della scheda mantenendo le selezioni locali.
 
 La sessione accetta un comando di gioco alla volta e rifiuta subito quelli concorrenti. Il catalogo assegna identificatori opachi alle selezioni. Ogni apertura genera un nuovo `SessionId` e ogni comando riceve un `OperationId` per indirizzare l'annullamento. Un comando proveniente da una vecchia apertura non può agire sulla nuova partita. Le viste ricevono scena, storico, diario, scheda e comandi disponibili. I percorsi dei salvataggi, i riferimenti alle conversazioni IA e le trame private restano interni.
 
@@ -22,6 +27,62 @@ La sessione mostra anche i turni confermati mentre il Curatore è al lavoro. L'e
 `SessionNotes` coordina separatamente l'accesso a `note.rtf`. Un solo `INotesEditor` può modificarlo. Gli altri possono leggere l'ultima versione salvata e riaprirla al cambio di revisione. Il contesto dell'editor serializza importazione, acquisizione e notifiche delle modifiche. WPF converte il documento RTF. La perdita del focus salva mantenendo l'esclusiva, mentre l'uscita dalla scheda la cede dopo il salvataggio. Se la scrittura fallisce, l'editor conserva le modifiche fino al recupero o allo scarto esplicito. Il contenuto resta fuori dallo stato generale e dalle richieste IA.
 
 Il motore invoca i modelli attraverso un solo metodo, `IAgentRunner.RunAsync(request, ct)`. La richiesta contiene ruolo, istruzioni, contesto, eventuale schema JSON, conversazione e cartella di lavoro. La risposta contiene il testo e un eventuale identificatore opaco. Il Core conserva l’identificatore senza interpretarlo. Il provider attivo traduce le richieste in opzioni, permessi e sessioni della propria CLI.
+
+## Accesso remoto
+
+La finestra WPF passa a `RemoteServer` la stessa istanza di `IGameSession` che usa per giocare sul PC. Tutti i dispositivi autorizzati vedono la stessa campagna. Se un giocatore torna al menu o cambia partita, la vista cambia ovunque. Chiudere il browser o arrestare il server lascia proseguire il comando ammesso. Solo la chiusura del gioco richiama `ShutdownAsync`.
+
+### Rete e certificati
+
+Il server parte spento. La finestra **Accesso remoto** legge i dispositivi autorizzati con credenziali valide anche a server spento. Senza dispositivi mette in evidenza **Associa con QR**, altrimenti privilegia **Avvia server** quando il servizio è fermo. Entrambi i percorsi condividono la preparazione. A server attivo un nuovo QR riutilizza il servizio senza interrompere le connessioni. Annullare l’associazione o chiudere il pannello lascia attivo il server.
+
+Il Desktop preseleziona la rete privata Ethernet o Wi-Fi salvata o l’unica disponibile. La porta HTTPS è 443 oppure una porta TCP da 1024 a 65535 nelle opzioni avanzate. L’indirizzo e il QR omettono la porta solo per la 443. Il Desktop verifica la disponibilità della porta sull’IPv4 scelto prima di configurare il firewall o avviare Kestrel. Se la 443 è occupata, propone la 8443 quando è libera. Il cambio richiede una scelta esplicita.
+
+Kestrel ascolta sull'indirizzo IPv4 scelto. Il Desktop controlla la sottorete del client e il profilo Windows per ogni richiesta. Richieste contemporanee possono condividere una verifica ancora in corso. Una notifica di cambio indirizzo avvia sempre una nuova verifica. Il monitor ripete il controllo ogni due secondi anche senza richieste. Se il profilo non è verificabile o cambia la rete, il Desktop sospende l'accesso e tenta il riavvio solo se ritrova la stessa rete privata sulla stessa scheda. La richiesta facoltativa a Windows di impedire la sospensione automatica dura fino all'arresto del server.
+
+Il risponditore mDNS usa il gruppo IPv4 `224.0.0.251` sulla porta UDP 5353. Verifica la disponibilità di `verbafabula.local` e, in caso di conflitto, prova nomi numerati. Risponde alle richieste dirette del record A, anche con risposte unicast ai client mobili, e pubblica il servizio DNS-SD `_https._tcp.local` con record PTR, SRV e TXT. L'annuncio è limitato alla scheda scelta. Il nome permette di trovare il PC senza conoscerne l'indirizzo. L'identità del server si verifica tramite TLS. Se il multicast è bloccato, resta disponibile l'URL HTTPS con l'IP.
+
+Un record SRV annunciato da un altro dispositivo con la stessa priorità, peso, porta e destinazione è equivalente. In caso di conflitto effettivo il Desktop ripete la verifica del nome e riavvia HTTPS con un certificato per il nome scelto. I flussi SSE si interrompono e le note vengono rilasciate come durante un arresto manuale.
+
+Il gioco conserva i dati dell'accesso remoto in `%LOCALAPPDATA%\VerbaFabula\remoto\`, separati dalle campagne.
+
+| File | Contenuto |
+| --- | --- |
+| `opzioni.json` | Identificatore della scheda e della rete, porta e preferenza `KeepAwake`. Il blocco della sospensione è attivo per impostazione predefinita solo durante il servizio. La scelta esplicita viene salvata subito e conservata ai riavvii. |
+| `autorita.dpapi` | Autorità di certificazione (CA) locale con chiave privata protetta da DPAPI per l'utente Windows. |
+| `dispositivi.json` | Nomi, identificatori, scadenze, accessi e impronte SHA-256 delle credenziali dei browser. |
+
+Il Desktop genera una CA dedicata valida dieci anni ed esporta il suo solo certificato pubblico. A ogni attivazione emette un certificato server con validità massima di 90 giorni e include il nome mDNS e l'IP nei nomi alternativi (SAN). In caso di funzionamento continuativo anticipa il rinnovo prima della scadenza. Schannel usa la chiave del server nel contesto dell'utente. L'applicazione lascia al proprietario del dispositivo l'installazione della CA e il controllo della sua impronta SHA-256. La fiducia nella CA può estendersi oltre VerbaFabula. Proteggi l'account Windows e rimuovi la CA dal dispositivo quando cessi di usare il servizio o sospetti che la chiave sia compromessa.
+
+A ogni avvio richiesto dal pannello, il Desktop verifica in sola lettura le tre regole di VerbaFabula per eseguibile, profilo privato, scheda, sottorete, protocolli e porte. La verifica riguarda la configurazione delle regole e non garantisce la raggiungibilità del PC. Se le regole sono incomplete o non verificabili, il giocatore può configurarle, continuare senza modifiche o annullare. L’esito della verifica non viene salvato.
+
+La configurazione del firewall richiede l’elevazione UAC di un processo separato dell’eseguibile. L’operazione di aggiunta ricava dalla configurazione di Windows l’interfaccia e la sottorete e crea regole in ingresso per HTTPS, mDNS e il download temporaneo della CA. La rimozione è esplicita. VerbaFabula non configura il router.
+
+### Associazione e autorizzazione
+
+Il QR guidato apre un secondo listener Kestrel sulla stessa interfaccia IPv4, con lo stesso filtro di rete e un percorso casuale per ogni richiesta. Usa HTTP sulla porta 8080, o 8081 quando HTTPS occupa la 8080. Sono ammessi solo GET per la guida, i suoi stili, lo script di passaggio e il certificato pubblico DER. L’impronta SHA-256 va verificata sul file scaricato usando una fonte indipendente dalla pagina HTTP, cioè la finestra Windows. Le regole firewall restano configurate, ma il listener viene chiuso alla decisione del PC, all’annullamento, alla scadenza e all’arresto del server. Il QR diretto HTTPS e l’esportazione manuale funzionano anche senza questo listener.
+
+Il QR contiene l'URL e l'identificatore della richiesta nel frammento. La guida trasferisce il frammento ai collegamenti HTTPS. Il codice a sei cifre si legge sul PC. L'associazione scade dopo dieci minuti o cinque codici errati. Solo in HTTPS il browser invia nome, identificatore e codice a `POST /api/pairing/request`. Usa il ticket ricevuto su `POST /api/pairing/claim` per attendere l'approvazione in WPF. Il primo ritiro autorizzato consuma il ticket e imposta un cookie `__Host-VerbaFabula` con `Secure`, `HttpOnly` e `SameSite=Strict`, valido fino a 180 giorni. La revoca invalida la credenziale e interrompe il flusso di eventi del dispositivo. Nome mDNS e IP sono host distinti per i cookie e possono richiedere due associazioni.
+
+Le risorse dell'interfaccia e le due operazioni di associazione sono pubbliche sulla rete ammessa. Le API di gioco richiedono un dispositivo autorizzato. Il server HTTPS limita numero e dimensioni delle richieste, controlla `Host` e, per ogni POST, impone origine corrispondente, JSON e intestazione `X-VerbaFabula: 1`. Le risposte usano `Cache-Control: no-store` e una Content Security Policy che limita le risorse alla stessa origine. Il browser riceve una proiezione esplicita dei dati del giocatore. Percorsi, trame, wiki privata, diagnostica locale e riferimenti alle sessioni IA restano sul PC.
+
+### Stato e comandi
+
+- `GET /api/state` restituisce lo stato completo e il cursore `content`. Il browser passa questo valore in `GET /api/state?since=<cursore>`. Se la risposta contiene `baseContent`, il browser conserva i campi assenti e applica solo le differenze. I valori espliciti come `null`, `false` e `[]` sostituiscono quelli precedenti. Senza `baseContent` la risposta è completa.
+- I campi `gameChatAppend`, `advisorChatAppend` e `journalAppend` riportano l'indice iniziale `from` e la sola parte nuova. Per il diario l'indice conta le unità UTF-16. `sectionChanges` contiene gli indici e i contenuti delle sole sezioni modificate. In caso di incongruenza del cursore o degli indici, il browser rilegge lo stato completo senza ripetere comandi.
+- `GET /api/events` apre un flusso Server-Sent Events (SSE). Ogni notifica segnala la versione da rileggere. Un osservatore lento può saltare versioni intermedie. Alla riconnessione il browser rilegge lo stato corrente tramite `fetch` e ripristina la sottoscrizione con `EventSource`.
+- I POST per catalogo, campagne e gioco includono un identificatore di richiesta e l'ultimo `OperationId` osservato. Application verifica il valore all'ammissione e controlla anche la selezione o il `SessionId` quando necessari. La cancellazione indirizza direttamente l'operazione in corso. L'eliminazione delle campagne e le impostazioni sono riservate al PC.
+- Per i comandi asincroni `202` indica che il browser deve consultare `GET /api/results/{id}` per sapere se il comando sia stato eseguito, rifiutato, annullato o fallito. Il server tiene in memoria fino a 512 richieste, identificate dalla coppia dispositivo e ID della richiesta. A capacità esaurita elimina l'esito completato da più tempo. Se tutte le richieste sono ancora in corso, risponde `429` senza eseguire il nuovo comando. Dopo un errore di rete il browser consulta l'esito senza ripetere automaticamente l'azione. Se manca anche l'esito, va controllato lo storico.
+
+### Esclusiva delle note dal browser
+
+Le operazioni `POST /api/notes/{azione}` usano `SessionNotes`. Con `open` un editor ottiene la copia salvata in sola lettura oppure un'esclusiva temporanea (lease). Ogni nuova concessione ha un `LeaseId` distinto, associato a campagna, dispositivo ed editor. `update` richiede la sequenza immediatamente successiva. Questo impedisce a una richiesta tardiva della precedente apertura di sovrascrivere una modifica del PC. `ping` mantiene l'esclusiva, `flush` salva mantenendola e `release` la cede. Dopo 60 secondi senza rinnovo il server avvia il rilascio. Se il salvataggio fallisce, `SessionNotes` conserva le modifiche già arrivate sul PC e ritenta.
+
+Ogni richiesta di note e la pulizia periodica verificano anche la scadenza e la revoca della credenziale del titolare. Se l’esclusiva diventa incerta, il browser sospende la scrittura. Alla ripresa confronta la bozza con il documento ricevuto se cambia l’esclusiva o la sequenza. In caso di conflitto tenta di cedere subito l’esclusiva ricevuta, interrompe i rinnovi e richiede conferma prima di sostituire il testo. Un rilascio fallito blocca l’uscita dalla campagna. Durante il tentativo di salvataggio sul PC, una lettura del vecchio RTF non sostituisce le modifiche in attesa.
+
+Il browser scambia paragrafi, tipi di elenco e segmenti di testo con grassetto, corsivo e sottolineato. `RemoteNotes` converte il documento sul dispatcher WPF e rappresenta gli a capo interni al paragrafo con `LineBreak`. Il limite di 30.000 elementi per documento comprende i segmenti di testo e gli a capo, anche quando il browser li raggruppa in un unico segmento. Le strutture incompatibili, come tabelle o oggetti incorporati, richiedono l'intervento sul PC. Le modifiche rimaste nel browser durante un'interruzione possono andare perse chiudendo la pagina. Le note restano escluse da snapshot, viste di ruolo e richieste IA.
+
+Per la verifica end-to-end vedi il [collaudo dell'accesso remoto](sviluppo.md#accesso-remoto).
 
 ## Integrare una nuova CLI
 

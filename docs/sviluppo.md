@@ -1,6 +1,6 @@
 # Sviluppo e verifiche
 
-VerbaFabula è un'applicazione WPF per Windows. Per sviluppare e creare il pacchetto servono Windows, PowerShell e .NET 11 SDK. Il gioco richiede `codex.exe` oppure `agy.exe` sul sistema e una sessione autenticata.
+VerbaFabula è un'applicazione WPF per Windows con server HTTPS facoltativo integrato. Per sviluppare e creare il pacchetto servono Windows, PowerShell e .NET 11 SDK. Il gioco richiede `codex.exe` oppure `agy.exe` sul PC e una sessione autenticata.
 
 ## Compilare e avviare
 
@@ -20,6 +20,10 @@ Per creare la release Windows x64 con le sole ambientazioni ufficiali usa lo scr
 Lo script crea la cartella giocabile `release\verba_fabula\` e l'archivio `release\verba_fabula.zip`. Il runtime .NET e le librerie del gioco sono incorporati in `VerbaFabula.exe`. Accanto all'eseguibile trovi le cartelle `ambientazioni\` e `prompts\`, i file `agenti.settings.json` e `gioco.settings.json`, il manuale `MANUALE.md` e la licenza `LICENSE`. Estrai l'intero ZIP per avviare il gioco con questi contenuti.
 
 Per caricare `DirectWriteForwarder.dll` di WPF, la pubblicazione usa `IncludeAllContentForSelfExtract`. Al primo avvio .NET estrae le librerie nella propria cache, di norma sotto `%TEMP%\.net`. Il gioco cerca i contenuti modificabili nella cartella dell'eseguibile.
+
+Il progetto Web usa il framework condiviso `Microsoft.AspNetCore.App`, incluso nella pubblicazione autonoma. HTML, CSS, moduli JavaScript, manifest e icone in `src/VerbaFabula.Web/Assets/` sono risorse incorporate. Ricompila dopo ogni modifica. Il server ricava `/palette.css` dalla stessa `Theme/Palette.xaml` di WPF. Il frontend usa esclusivamente le API del browser. Il Desktop ripristina tramite NuGet `QRCoder` per produrre i codici QR in locale e include la licenza nell'assembly.
+
+Durante `--verify-install` il gioco verifica le risorse web e la generazione del QR senza aprire porte sulla LAN. Controlla che l'archivio distribuito sia privo di cartelle web esterne, impostazioni personali, credenziali e certificati.
 
 Senza `--publicOnly`, lo script include anche le ambientazioni personali presenti nel catalogo. Usa `--testOnly` per compilare e verificare, `--skipZip` per preparare la cartella senza archivio e `--help` per l’elenco delle opzioni. `--skipTest` salta i controlli offline e il collaudo di installazione. Se la compilazione o la verifica falliscono, la release precedente resta disponibile.
 
@@ -59,6 +63,49 @@ dotnet run --project tests/VerbaFabula.Checks
 ```
 
 `GameSessionChecks` verifica la sessione condivisa tra due osservatori, il rifiuto degli invii concorrenti, il recupero dei turni interrotti e il rilascio dei blocchi. `SessionNotesChecks` prova l'accesso in sola lettura, il passaggio dell'editor e il recupero dopo errori di lettura o scrittura.
+
+### Accesso remoto
+
+La suite offline include `WebChecks`. Per eseguire solo le prove HTTPS usa il comando seguente.
+
+```powershell
+dotnet run --project tests/VerbaFabula.Checks -c Release -- --web
+```
+
+La prova avvia Kestrel su `127.0.0.1` con porta temporanea e certificato di test. Più client HTTP simulano i browser. Vengono controllati l'accesso alla rete e alle API, il riuso della porta della guida QR, le autorizzazioni, la revoca, gli eventi SSE, gli invii duplicati o concorrenti, la continuità del turno all'arresto del server e la scadenza dell'esclusiva delle note. Le prove isolate coprono anche i guasti di arresto della guida e la saturazione delle 512 richieste. Le campagne sono temporanee e i provider simulati.
+
+Con Node.js 24 si possono eseguire i test del browser senza installare pacchetti. Il primo comando usa un DOM simulato. Il secondo esegue Chrome in modalità headless con una partita sintetica su loopback. Adatta il percorso a Chrome o Edge installato sul PC.
+
+```powershell
+node --test tests/web/editor.test.mjs
+node tests/web/browser.mjs 'C:\Program Files\Google\Chrome\Application\chrome.exe'
+```
+
+Il controllo in Chrome prova le due chat a 568×320, 640×360, 844×390 e 390×844, la ricerca, la riduzione dello spazio disponibile con la tastiera e la vista a due pannelli a 1200×720. Simula anche un errore di salvataggio durante l’uscita e controlla che la bozza rimanga disponibile dopo il ripristino della pagina. Il test su un dispositivo fisico resta separato.
+
+`SessionUpdateChecks` confronta i byte del JSON completo con quelli dell'aggiornamento di un turno dopo 500 turni sintetici. La misura riguarda il corpo della risposta, senza intestazioni HTTP o traffico SSE. Le prove verificano anche il recupero da versioni diverse, lo svuotamento seguito da nuove consulenze, la riscrittura dello storico, i cursori scaduti e la riapertura della partita. I controlli WPF verificano che le raccolte delle chat, i filtri, la bozza e le sezioni invariate della scheda restino disponibili durante gli aggiornamenti.
+
+Il programma [WpfChecks](#reattività-wpf) aggiunge i controlli sulla finestra **Accesso remoto**, sul QR, sulla sottorete e sui pacchetti mDNS sintetici. Genera una CA temporanea e verifica con un elenco di radici di test la catena, i nomi alternativi e il rinnovo del certificato. Queste prove non installano autorità attendibili e non modificano il firewall di Windows.
+
+La suite WPF misura il tempo di lettura dei profili COM e delle schede, poi confronta una verifica singola con otto verifiche parallele indipendenti e otto richieste che condividono le verifiche in corso. I tempi dipendono dal PC e non determinano l’esito della prova. Un controllo separato con profili simulati verifica che una nuova richiesta riesamini sempre la rete dopo il completamento della verifica precedente.
+
+Le [impostazioni sul PC](immagini/accesso-remoto.png), la [vista verticale](immagini/tablet.png) e la [vista orizzontale](immagini/tablet-orizzontale.png) mostrano dati sintetici. Sono riferimenti visivi per il collaudo. La verifica su un tablet fisico va eseguita separatamente.
+
+#### Collaudo tra il PC Windows e un altro dispositivo
+
+Usa una rete privata di prova con PC e dispositivo nella stessa sottorete IPv4. Annota le versioni di Windows, del sistema operativo del dispositivo e del browser, orientamento e dimensioni dello schermo. Per le azioni con la CLI reale usa una campagna di prova e considera il consumo di quota.
+
+1. Avvia l’eseguibile estratto dallo ZIP con un profilo di prova senza dispositivi. Verifica che il server sia spento e **Associa con QR** in evidenza accanto ad **Avvia server**. Controlla rete unica, più reti e assenza di reti private. In **Opzioni avanzate** verifica porta 443 e blocco sospensione attivo per impostazione predefinita. Disattivalo e verifica che la scelta persista al riavvio.
+2. Scegli **Associa con QR** a server spento. Con regole mancanti o non verificabili prova **Annulla**, **Continua senza modifiche** e **Configura**, incluso il rifiuto della richiesta UAC. Verifica le regole per eseguibile, scheda, sottorete e solo profilo privato. Con regole corrette verifica che l’avvio successivo salti il passaggio firewall. Controlla l’omissione di `:443` nell’URL, la proposta della 8443 quando la 443 è occupata e l’indirizzo aggiornato dopo la scelta esplicita.
+
+   Scansiona il QR e controlla la guida HTTP su 8080 (8081 se HTTPS usa 8080). Confronta il file scaricato con l’esportazione manuale. Verifica l’impronta SHA-256 sul tablet usando il valore mostrato sul PC prima di installare la CA. Torna nel browser e continua in HTTPS. Solo qui devono comparire i campi per l’associazione. In presenza di avvisi TLS interrompi la prova e controlla CA, orologi e indirizzo. Scegli **Mostra codice** sul PC. Dopo l’approvazione verifica la chiusura della guida e ripeti con **Opzioni avanzate → QR diretto HTTPS**, che lascia chiusa la porta HTTP.
+3. Verifica che prima dell’associazione la pagina non mostri dati di gioco. Prova un codice errato, il rifiuto da WPF e l’autorizzazione con un nuovo QR. Verifica che **Annulla associazione** lasci il server attivo. Con un dispositivo collegato aggiungine un secondo e controlla che il primo continui a funzionare. Arresta il server e verifica che **Avvia server** sia ora in evidenza e **Associa con QR** sempre accessibile. Usa il nome mDNS per aggiungere l’app alla schermata Home. Un cambio da nome a IP può richiedere un’altra associazione.
+4. Dal tablet crea una campagna e invia un'azione. Spegni lo schermo durante l'elaborazione, verifica il progresso sul PC e riapri il browser. Lo scambio deve comparire una volta sola. Prova anche l'annullamento dal secondo dispositivo, l'uscita al menu e il caricamento.
+5. Prova lo smartphone in verticale e in orizzontale. Con la tastiera aperta, invia un testo su più righe al Game Master e al Consulente. Controlla lo scorrimento e la ricerca in una conversazione lunga. Ruota il telefono mentre scrivi una nota e verifica che la scheda e il testo siano conservati. Sul tablet in orizzontale verifica anche la vista a due pannelli. Apri Consulente, scheda e diario. Modifica le note con grassetto, corsivo, sottolineato ed elenchi. Verifica la sola lettura sul PC, il salvataggio e il passaggio dell'esclusiva. Ripeti dopo una disconnessione superiore a un minuto e controlla che una vecchia bozza non sovrascriva le modifiche successive.
+6. Prova la perdita del multicast e l'accesso via IP. Con due installazioni sulla stessa rete verifica che i nomi siano distinti. Al cambio IP controlla certificato e nuovo annuncio. Se la rete selezionata diventa pubblica, verifica l'arresto del servizio. Un punto di accesso che isola i client può impedire anche il collegamento diretto via IP.
+7. Revoca un tablet con la pagina aperta e verifica che perda l'accesso. Arresta il server durante un turno e controlla che il PC lo completi. Riavvia il gioco e verifica che conservi le preferenze e gli altri dispositivi, con server spento. A fine prova rimuovi le regole e la CA di test dai dispositivi interessati.
+
+L'installazione dalla schermata Home richiede la disponibilità del PC per giocare. Il manifest abilita la presentazione autonoma nei browser compatibili. Il gioco non memorizza le campagne per l'uso offline. La disponibilità dell'opzione di installazione e la risoluzione di `.local` dipendono dal browser, dalla configurazione del dispositivo e dalla rete. Consulta anche l'[architettura dell'accesso remoto](architettura.md#accesso-remoto).
 
 ### Reattività WPF
 

@@ -9,7 +9,8 @@ Nelle *Terre delle Sette Maree* inizi al guado di Veyra, nell’anno 6541. Vesti
 ## Caratteristiche
 
 - Scegli liberamente le azioni del protagonista e segui le conseguenze nel diario.
-- Consulta scheda, inventario e conversazioni. Le note personali restano sul computer.
+- Consulta scheda, inventario e conversazioni. Le note personali sono escluse dalle richieste IA.
+- Continua la stessa partita nel browser di un altro dispositivo tramite [Accesso remoto](docs/manuale.md#giocare-da-un-altro-dispositivo). Il PC deve restare acceso sulla stessa rete privata.
 - Riprendi una campagna salvata automaticamente, con la sua storia e la sua wiki.
 - Scegli tra OpenAI Codex e Google Antigravity e configura i modelli per ciascun ruolo.
 
@@ -23,7 +24,7 @@ Nelle *Terre delle Sette Maree* inizi al guado di Veyra, nell’anno 6541. Vesti
 ## Requisiti
 
 - Windows x64 e PowerShell.
-- .NET 11 SDK per compilare il gioco. La release include il runtime desktop.
+- .NET 11 SDK per compilare il gioco. La release include i runtime desktop e ASP.NET Core.
 - Una delle due CLI installata e autenticata per giocare. Le richieste usano la quota del tuo account.
 - Se usi Codex su Windows, la CLI deve supportare la sandbox MXC.
 

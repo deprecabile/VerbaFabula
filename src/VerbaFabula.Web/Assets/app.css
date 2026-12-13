@@ -1,0 +1,327 @@
+:root {
+    --serif: Spectral, Constantia, Georgia, "Noto Serif", serif;
+    --space: clamp(1rem, 3.3vw, 3.5rem);
+    color-scheme: dark;
+    background: var(--Ground);
+    color: var(--Ink);
+    font: 100%/1.5 "Source Sans 3", "Segoe UI", system-ui, sans-serif;
+    accent-color: var(--Accent);
+}
+* { box-sizing: border-box; }
+[hidden], .symbols { display: none !important; }
+::selection { background: var(--TextSelection); color: var(--TextSelectionInk); }
+:focus-visible { outline: 2px solid var(--FocusBorder); outline-offset: -2px; }
+body {
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    max-width: 105rem;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    overflow-wrap: anywhere;
+}
+main { flex: 1; min-height: 0; overflow: auto; }
+button, input, select, textarea {
+    font: inherit;
+    color: inherit;
+    background: var(--Inset);
+    border: 1px solid var(--ControlBorder);
+    border-radius: 5px;
+    padding: .55rem .75rem;
+    min-height: 46px;
+    min-width: 0;
+    max-width: 100%;
+}
+button {
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .5rem;
+    background: transparent;
+    border: none;
+    min-width: 46px;
+    font-weight: 600;
+    touch-action: manipulation;
+}
+button:disabled { cursor: default; color: var(--DisabledInk); }
+.primary { background: var(--Accent); color: var(--Ground); }
+.primary:disabled { background: var(--Raised); }
+.primary:focus-visible { outline-color: var(--Ground); outline-offset: -4px; }
+@media (hover:hover) {
+    button:not(:disabled):hover { background-color: var(--Hover); }
+    .primary:not(:disabled):hover { background-color: var(--Ink); }
+}
+button:not(:disabled):active { background-color: var(--Pressed); color: var(--Ink); }
+input:not([type=radio]), select, textarea { width: 100%; }
+input[type=radio] { width: 1.2rem; height: 1.2rem; min-height: 0; flex-shrink: 0; margin: 0; }
+textarea { display: block; resize: vertical; }
+h1, h2, h3, h4, p { margin: 0; }
+h1, h2, h3, h4 { font: 500 1.55rem/1.25 var(--serif); text-wrap: balance; }
+h1 { font-size: clamp(2rem, 6vw, 3rem); }
+svg { width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; }
+.map { width: min(100%, 25rem); height: auto; aspect-ratio: 390/112; stroke-width: 1.2; }
+.contours { stroke: var(--ChartContours); }
+.route { stroke: var(--ChartRoute); stroke-dasharray: 3 5; }
+.compass { stroke: var(--CompassLines); }
+.marker, .shadow, .light, .center { stroke: none; }
+.marker { fill: var(--ChartMarker); }
+.shadow { fill: var(--CompassShadow); }
+.light { fill: var(--CompassLight); }
+.center { fill: var(--CompassCenter); }
+
+header, .brand, #connection, #notice, #progress, .title, .tools, .notesFooter, #scene {
+    display: flex;
+    align-items: center;
+    gap: .65rem;
+}
+header {
+    padding: 0 var(--space);
+    background: var(--Inset);
+    border-bottom: 1px solid var(--Rule);
+    min-height: 3.8rem;
+}
+.brand { margin-right: auto; font: 1.65rem var(--serif); }
+.brand svg { color: var(--Accent); width: 2rem; height: 2rem; }
+#connection { gap: .4rem; color: var(--Muted); font-size: .9rem; }
+#connection::before {
+    content: "";
+    width: .53rem;
+    height: .53rem;
+    border-radius: 50%;
+    background: var(--Accent);
+    flex-shrink: 0;
+}
+#connection.online::before { background: var(--Cool); }
+#feedback { flex-shrink: 0; }
+#notice, #progress {
+    align-items: safe center;
+    padding: .35rem var(--space);
+    font-size: .95rem;
+    max-height: 23dvh;
+    overflow-y: auto;
+}
+#notice { color: var(--DangerInk); background: var(--DangerBackground); }
+#notice span, #status, #noteStatus { margin-right: auto; }
+#notice button { font-size: 1.5rem; padding: 0; }
+#progress { background: var(--Selected); }
+#progress button { color: var(--Accent); }
+#status { align-self: start; margin-block: auto; }
+#progress.busy #status::before {
+    content: "";
+    display: inline-block;
+    vertical-align: -.15em;
+    margin-right: .7rem;
+    width: .85rem;
+    height: .85rem;
+    border: 2px solid var(--CompassLines);
+    border-top-color: var(--Accent);
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+}
+@keyframes spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion:reduce) {
+    #progress.busy #status::before { animation: none; }
+}
+
+/* The campaign register shares the atlas motif used on the PC. */
+#pairing, #catalog { padding: 1.5rem var(--space) 3rem; width: 100%; max-width: 76rem; margin-inline: auto; }
+#pairing, .columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(1rem, 5vw, 5rem); }
+#pairing { max-width: 61rem; align-items: center; align-content: safe center; }
+#pairing .map { display: block; margin: 0 auto 1.25rem; }
+#pairing p, #description, #saves p { margin: .75rem 0; color: var(--Muted); }
+#pair, .columns section:last-child { background: var(--Surface); padding: clamp(1.25rem, 3vw, 2.5rem); border-radius: 8px; }
+#pairStatus:empty { display: none; }
+label, legend { display: block; font-weight: 600; }
+label input:not([type=radio]), label select { display: block; margin: .4rem 0 1rem; font-weight: 400; }
+#code { font: 1.4rem monospace; letter-spacing: .35em; }
+#pair button, #start { width: 100%; margin-top: .75rem; }
+.title { justify-content: space-between; margin-bottom: 1.5rem; gap: var(--space); }
+.title .map { min-width: 0; }
+.title h1, .title button { flex-shrink: 0; white-space: nowrap; }
+.columns { align-items: start; }
+.columns section:first-child { padding-block: clamp(1.25rem, 3vw, 2.5rem); }
+.columns h2 { margin-bottom: 1.25rem; }
+fieldset { margin: 1.25rem 0 .5rem; border: none; padding: 0; min-inline-size: 0; }
+legend { padding: 0; margin-bottom: .25rem; }
+fieldset label { display: flex; align-items: center; gap: .75rem; min-height: 2.85rem; font-weight: 400; cursor: pointer; }
+#saves button {
+    width: 100%;
+    text-align: left;
+    padding: 1.1rem .6rem;
+    border-top: 1px solid var(--Rule);
+    border-radius: 0;
+    justify-content: space-between;
+}
+#saves button::after { content: "›"; font: 2rem var(--serif); color: var(--Accent); }
+#saves small { display: block; margin-top: .3rem; font-size: .92rem; font-weight: 400; color: var(--Muted); }
+
+/* Only the reading area scrolls. The composer stays above the on-screen keyboard. */
+#game, .panel { display: flex; flex-direction: column; overflow: hidden; }
+#scene { padding: .75rem var(--space); justify-content: space-between; gap: 1rem; }
+#location { font-size: clamp(1.25rem, 3vw, 1.8rem); }
+#weather, #turn { color: var(--Muted); font-size: .94rem; }
+#turn { flex-shrink: 0; font-variant-numeric: tabular-nums; color: var(--Accent); }
+#panels { display: flex; flex: 1; min-height: 0; gap: 1px; background: var(--Rule); }
+.panel { flex: 1; min-width: 0; background: var(--Surface); }
+.tools, .notesFooter {
+    padding: .25rem clamp(.6rem, 2vw, 2rem);
+    gap: .25rem;
+    border-bottom: 1px solid var(--Rule);
+    background: var(--Inset);
+    min-height: 3.4rem;
+}
+.tools h2 { font-size: 1.2rem; color: var(--Accent); padding-inline: .5rem; margin-right: auto; }
+#advise h2 { color: var(--Cool); }
+#name { max-width: 45%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#sections { width: auto; }
+.lookup output { flex-shrink: 0; color: var(--Muted); }
+.lookup input { flex: 1; }
+article, #editor {
+    padding: 1.3rem max(var(--space), (100% - 70ch) / 2) 2rem;
+    line-height: 1.6;
+    font-size: 1.1rem;
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-color: var(--ScrollThumbBrush) transparent;
+}
+article:focus:not(:focus-visible), #editor:focus { outline: none; }
+article :is(ul,ol), #editor :is(ul,ol) { padding-left: 1.5rem; margin: .35rem 0; }
+article :is(h3,h4) { color: var(--Accent); margin: 1.4rem 0 .6rem; }
+article h3:first-child { margin-top: 0; }
+#characterText section + section { margin-top: 1.4rem; }
+article h4 { font-size: 1.25rem; }
+article p { white-space: pre-wrap; }
+article p + p { margin-top: .6rem; }
+article .empty { color: var(--Muted); font: 1rem/1.5 system-ui, sans-serif; }
+.message { padding: .55rem 0; margin: 0 0 1.3rem; scroll-margin-block: 1rem; }
+.message:last-child { margin-bottom: 0; }
+.message b:first-child { display: block; color: var(--Cool); font: 600 .95rem/1.5 system-ui,sans-serif; margin-bottom: .3rem; }
+#act .message:not(.mine) { font: 1.21rem/1.62 var(--serif); }
+#act .message:not(.mine) b:first-child { color: var(--Accent); }
+.mine {
+    background: var(--Raised);
+    padding: .8rem 1.1rem;
+    width: fit-content;
+    max-width: 88%;
+    margin-left: auto;
+    border-right: 2px solid var(--Cool);
+    border-radius: 5px 0 0 5px;
+}
+.message.found { outline: 2px solid var(--Accent); outline-offset: .25rem; }
+.compose { display: flex; gap: .6rem; align-items: end; padding: .75rem var(--space); border-top: 1px solid var(--Rule); }
+.compose textarea { resize: none; max-height: 20dvh; field-sizing: content; flex: 1; }
+.compose button { height: 46px; }
+#editor { white-space: pre-wrap; }
+#editor[contenteditable=false] { color: var(--Muted); }
+#notes button[aria-pressed=true] { background: var(--Selected); color: var(--Cool); }
+.notesFooter { font-size: .92rem; border-top: 1px solid var(--Rule); border-bottom: none; color: var(--Muted); }
+.notesFooter.error { color: var(--DangerInk); }
+#recovery { max-width: min(38rem, 95%); border: 1px solid var(--Rule); background: var(--Surface); color: var(--Ink); }
+#recovery::backdrop { background: var(--Overlay); }
+#recovery p { margin-block: .8rem; }
+#recovery article { max-height: 40dvh; background: var(--Inset); white-space: pre-wrap; }
+nav { display: flex; gap: .25rem; justify-content: center; background: var(--Inset); border-top: 1px solid var(--Rule); }
+nav button { flex: 1; max-width: 12rem; gap: .15rem; padding: .55rem .1rem; flex-direction: column; color: var(--Muted); font-size: .85rem; font-weight: 500; border-radius: 0; border-top: 2px solid transparent; }
+nav button[aria-current=page] { color: var(--Accent); border-top-color: var(--Accent); }
+.twoPanels #act { flex: 1.3; }
+.twoPanels #panels { margin-inline: var(--space); }
+.twoPanels nav button { flex-direction: row; gap: .6rem; font-size: 1rem; min-height: 3.6rem; }
+@media (max-width: 47.99rem), (orientation: landscape) and (max-height: 31.99rem) {
+    #pairing, .columns { display: block; }
+    #pairing { max-width: 30rem; padding-top: .75rem; }
+    #pairing .map { max-width: 16rem; margin-bottom: .6rem; }
+    #pairing h1 { font-size: 1.8rem; }
+    #pairing p { font-size: .95rem; }
+    .title { margin-bottom: .6rem; }
+    .columns section:first-child { padding-top: .7rem; }
+    header { min-height: 3.4rem; }
+    .brand { gap: .4rem; font-size: 1.3rem; }
+    .brand svg { width: 1.65rem; height: 1.65rem; }
+    header:has(#connection:not(.online)):has(#leave:not([hidden])) .brand span { display: none; }
+    #connection.online { font-size: 0; gap: 0; }
+    #connection:not(.online) { font-size: .8rem; }
+    #leave { padding-inline: .25rem; font-size: .88rem; }
+    #scene { padding-block: .5rem; max-height: 20dvh; overflow-y: auto; }
+    #weather { font-size: .86rem; }
+    #act .message:not(.mine) { font-size: 1.15rem; }
+    nav { gap: 0; }
+    nav button { min-height: 48px; padding-block: .25rem; font-size: .75rem; }
+    nav button[data-view=advise] { flex-grow: 1.35; }
+    .compose { padding: .35rem .65rem; }
+    .compose button, .tools button { min-width: 48px; min-height: 48px; }
+    #sheet .tools { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+    #name { max-width: 100%; }
+    #sections { width: 100%; }
+    #notes .tools { flex-wrap: wrap; }
+}
+@media (max-width: 33rem) {
+    .title .map { display: none; }
+    #scene { align-items: baseline; }
+    #progress button { max-width: 50%; }
+}
+@media (max-height: 32rem) {
+    header { min-height: 2.65rem; }
+    body:has(#game :is(.compose, .lookup, #editor):focus-within) :is(header:has(.online), #scene) { display: none; }
+    #weather { display: none; }
+    #scene { padding-block: .28rem; }
+    #location { font-size: 1.05rem; }
+    nav svg { display: none; }
+    nav button { min-height: 48px; padding-block: .15rem; }
+    .tools, .notesFooter { min-height: 2.4rem; padding-block: 0; }
+    .compose { padding-block: .25rem; }
+}
+@media (orientation: landscape) and (max-height: 31.99rem) {
+    /* Put the scene and connection on one line above the reading area. */
+    body:has(#game:not([hidden])) {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-rows: auto auto minmax(0, 1fr) auto;
+    }
+    #game { display: contents; }
+    body:has(#game:not([hidden])) header { grid-area: 1 / 2; padding-inline: .5rem; }
+    body:has(#game:not([hidden])) .brand { display: none; }
+    #scene { grid-area: 1 / 1; background: var(--Inset); border-bottom: 1px solid var(--Rule); }
+    #scene > div { min-width: 0; }
+    #location { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #feedback { grid-area: 2 / 1 / 3 / -1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+    #panels { grid-area: 3 / 1 / 4 / -1; }
+    nav { grid-area: 4 / 1 / 5 / -1; }
+    article, #editor { padding-block: .4rem; }
+    .notesFooter { min-height: 1.5rem; }
+}
+@media (orientation: landscape) and (min-width: 32rem) and (max-height: 31.99rem) {
+    /* Chat tools share the composer's row so the story keeps its height. */
+    .conversation {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr) auto;
+    }
+    .conversation article { grid-area: 1 / 1 / 2 / -1; }
+    .conversation .tools {
+        background: var(--Surface);
+        border-top: 1px solid var(--Rule);
+        border-bottom: 0;
+        padding-inline: .25rem;
+    }
+    .conversation .compose { background: var(--Surface); }
+    .conversation .tools:not(.lookup) { grid-area: 2 / 1; }
+    .conversation .tools h2 { display: none; }
+    .conversation :is(.lookup, .compose) { grid-area: 2 / 2; }
+    .conversation:has(.lookup:not([hidden])) .compose { display: none; }
+}
+@media (max-height: 9rem) {
+    /* A landscape IME can leave only one line. Give it to the active editor. */
+    body:has(#game :is(.compose, .lookup, #editor):focus-within)
+        :is(header, #scene, #feedback, nav, .conversation article, .tools:not(.lookup), .notesFooter) { display: none; }
+    .conversation:focus-within { display: flex; justify-content: end; }
+    .conversation:has(.lookup:focus-within) .compose { display: none; }
+    .conversation :is(.compose, .lookup) { padding-block: 0; min-height: 0; border: 0; }
+    .conversation :is(.compose, .lookup) :is(input, textarea, button) {
+        min-height: min(48px, 100dvh);
+        max-height: 100dvh;
+        padding-block: 0;
+    }
+}

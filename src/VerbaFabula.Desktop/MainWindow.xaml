@@ -8,24 +8,28 @@
             <RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <Border Background="{StaticResource Inset}" Padding="28,10" BorderBrush="{StaticResource Rule}" BorderThickness="0,0,0,1">
-            <DockPanel LastChildFill="False">
-                <StackPanel DockPanel.Dock="Left" VerticalAlignment="Center" Orientation="Horizontal">
-                    <Viewbox Width="31" Height="31" Margin="0,0,10,0" AutomationProperties.Name="Libro aperto">
-                        <Canvas Width="32" Height="32">
-                            <Path Data="M 2,6 Q 11,4 16,9 Q 21,4 30,6 L 30,24 Q 22,22 16,27 Q 10,22 2,24 Z M 16,9 L 16,27"
-                                  Stroke="{StaticResource Accent}" StrokeThickness="1.6" StrokeLineJoin="Round"/>
-                            <Path Data="M 6,10 Q 10,10 13,12 M 19,12 Q 23,10 26,10" Stroke="{StaticResource Accent}" StrokeThickness="1.4"/>
-                        </Canvas>
-                    </Viewbox>
-                    <TextBlock Text="VerbaFabula" FontFamily="{StaticResource Serif}" FontSize="26" Foreground="{StaticResource Ink}"/>
-                </StackPanel>
+            <DockPanel>
                 <Button x:Name="AgentSettingsButton" DockPanel.Dock="Right" Content="_Impostazioni IA"
-                        Style="{StaticResource NavButton}" Click="AgentSettingsClick" Margin="8,0,0,0"/>
+                        Style="{StaticResource NavButton}" Click="AgentSettingsClick" Margin="4,0,0,0"/>
+                <Button x:Name="RemoteAccessButton" DockPanel.Dock="Right" Content="Accesso _remoto"
+                        Style="{StaticResource NavButton}" Click="RemoteAccessClick" Margin="4,0,0,0"/>
                 <StackPanel x:Name="GameNav" Orientation="Horizontal" DockPanel.Dock="Right" Visibility="Collapsed">
                     <Button x:Name="PlayNav" Style="{StaticResource NavButton}" Content="_Gioca" Click="PlayNavClick"/>
                     <Button x:Name="JournalNav" Style="{StaticResource NavButton}" Content="_Diario" Click="JournalNavClick" Margin="4,0"/>
                     <Button x:Name="MenuNav" Style="{StaticResource NavButton}" Content="_Menu iniziale" Click="MenuNavClick"/>
                 </StackPanel>
+                <Viewbox HorizontalAlignment="Left" StretchDirection="DownOnly">
+                    <StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+                        <Viewbox Width="31" Height="31" Margin="0,0,10,0" AutomationProperties.Name="Libro aperto">
+                            <Canvas Width="32" Height="32">
+                                <Path Data="M 2,6 Q 11,4 16,9 Q 21,4 30,6 L 30,24 Q 22,22 16,27 Q 10,22 2,24 Z M 16,9 L 16,27"
+                                      Stroke="{StaticResource Accent}" StrokeThickness="1.6" StrokeLineJoin="Round"/>
+                                <Path Data="M 6,10 Q 10,10 13,12 M 19,12 Q 23,10 26,10" Stroke="{StaticResource Accent}" StrokeThickness="1.4"/>
+                            </Canvas>
+                        </Viewbox>
+                        <TextBlock Text="VerbaFabula" FontFamily="{StaticResource Serif}" FontSize="26" Foreground="{StaticResource Ink}"/>
+                    </StackPanel>
+                </Viewbox>
             </DockPanel>
         </Border>
         <Grid x:Name="MenuArea" Grid.Row="1" Margin="32,8,32,28">

@@ -10,10 +10,14 @@
     <RootNamespace>VerbaFabula.Desktop</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="VerbaFabula.WpfChecks" />
     <!-- Consente ai TextBox di disegnare le lettere selezionate con SelectionTextBrush. -->
     <RuntimeHostConfigurationOption Include="Switch.System.Windows.Controls.Text.UseAdornerForTextboxSelectionRendering" Value="false" />
     <ProjectReference Include="../VerbaFabula.Core/VerbaFabula.Core.csproj" />
     <ProjectReference Include="../VerbaFabula.Application/VerbaFabula.Application.csproj" />
+    <ProjectReference Include="../VerbaFabula.Web/VerbaFabula.Web.csproj" />
+    <PackageReference Include="QRCoder" Version="1.9.0" GeneratePathProperty="true" />
+    <EmbeddedResource Include="$(PkgQRCoder)/LICENSE.txt" LogicalName="Licenses/QRCoder.txt" />
     <ProjectReference Include="../VerbaFabula.Agents/VerbaFabula.Agents.csproj" />
     <!-- A distribution includes only the shipped setting, even when the local catalog contains personal worlds. -->
     <Content Condition="'$(StageAllSettings)' != 'true'" Include="../../ambientazioni/fantasy/ambientazione.json;../../ambientazioni/fantasy/personaggio.md"

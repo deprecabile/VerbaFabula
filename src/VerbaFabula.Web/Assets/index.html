@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="it">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+    <meta name="color-scheme" content="dark">
+    <title>VerbaFabula</title>
+    <link rel="icon" href="/app-192.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/palette.css">
+    <link rel="stylesheet" href="/app.css">
+    <script type="module" src="/web.js"></script>
+</head>
+<body>
+    <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+        <symbol id="book" viewBox="0 0 32 32">
+            <path d="M2 6Q11 4 16 9Q21 4 30 6V24Q22 22 16 27Q10 22 2 24Z M16 9V27 M6 10Q10 10 13 12 M19 12Q23 10 26 10"/>
+        </symbol>
+        <symbol id="chat" viewBox="0 0 24 24">
+            <path d="M21 11C21 16 17 19 12 19Q10 19 8 18L3 21L4 15Q3 13 3 11C3 6 7 3 12 3S21 6 21 11Z M8 9H16 M8 13H13"/>
+        </symbol>
+        <symbol id="portrait" viewBox="0 0 24 24">
+            <circle cx="12" cy="8" r="4"/><path d="M4 21V19C4 12 20 12 20 19V21Z"/>
+        </symbol>
+        <symbol id="journal" viewBox="0 0 24 24">
+            <path d="M5 20V5Q5 3 7 3H19V21H6Q3 19 6 17H19 M9 3V13L12 10L15 13V3"/>
+        </symbol>
+        <symbol id="pencil" viewBox="0 0 24 24">
+            <path d="M3 21L4 16L17 3L21 7L8 20Z M14 6L18 10 M13 21H21"/>
+        </symbol>
+        <symbol id="search" viewBox="0 0 24 24">
+            <circle cx="10" cy="10" r="7"/><path d="M15 15L21 21"/>
+        </symbol>
+        <symbol id="refresh" viewBox="0 0 24 24">
+            <path d="M20 10A8 8 0 1 0 20 15 M20 4V10H14"/>
+        </symbol>
+        <symbol id="send" viewBox="0 0 24 24">
+            <path d="M3 3L22 12L3 21L6 12Z M6 12H15"/>
+        </symbol>
+        <symbol id="chart" viewBox="0 0 390 112">
+            <path class="contours" d="M4 90C28 77 38 89 61 66S96 65 113 51S155 56 163 33S177 19 206 11 M12 99C41 81 48 96 67 75S102 73 122 59S159 65 173 39S193 25 216 15 M36 105C51 89 59 102 75 85S110 82 132 69S167 72 182 49S199 37 224 24 M122 109C142 90 175 95 185 77S195 56 224 48 M214 95C223 77 242 77 252 61 M310 111C326 99 333 104 344 94S373 91 388 78"/>
+            <path class="route" d="M121 82Q167 52 219 67T294 53"/>
+            <path class="marker" d="M120 78l4 4 -4 4 -4 -4z M208 63l3 3 -3 3 -3 -3z"/>
+            <path class="compass" d="M291 15a40 40 0 1 1 0 80a40 40 0 1 1 0 -80 M291 22a33 33 0 1 1 0 66a33 33 0 1 1 0 -66 M239 55H343 M291 6V104 M258 22L324 88 M258 88L324 22"/>
+            <path class="shadow" d="M291 8L296 49 339 55 297 60 291 102 285 61 243 55 285 50Z"/>
+            <path class="light" d="M291 8L291 55 285 50Z M339 55L291 55 296 49Z M291 102L291 55 297 60Z M243 55L291 55 285 61Z"/>
+            <circle class="center" cx="291" cy="55" r="7"/>
+        </symbol>
+    </svg>
+    <header>
+        <div class="brand"><svg aria-hidden="true"><use href="#book"/></svg><span>VerbaFabula</span></div>
+        <span id="connection" role="status">Connessione…</span>
+        <button id="leave" hidden>Campagne</button>
+    </header>
+    <div id="feedback">
+        <aside id="notice" role="alert" hidden><span></span><button aria-label="Chiudi avviso">×</button></aside>
+        <div id="progress" role="status" hidden>
+            <span id="status"></span>
+            <button id="cancel" hidden>Annulla</button>
+            <button id="prepare" hidden>Riprendi preparazione</button>
+        </div>
+    </div>
+    <main id="pairing" hidden>
+        <div>
+            <svg class="map" aria-hidden="true"><use href="#chart"/></svg>
+            <h1>Associa il dispositivo</h1>
+            <p>Verifica che l’indirizzo HTTPS coincida con quello in <strong>Accesso remoto</strong> sul PC. Inserisci il codice temporaneo e, se richiesto, l’identificativo. Poi conferma la richiesta sul PC.</p>
+        </div>
+        <form id="pair" autocomplete="off">
+            <label id="idLabel">Identificativo di associazione
+                <input id="pairId" required autocapitalize="off" spellcheck="false">
+            </label>
+            <label>Nome del dispositivo
+                <input id="deviceName" required value="Dispositivo personale" maxlength="40">
+            </label>
+            <label>Codice temporaneo
+                <input id="code" type="text" placeholder="000000" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required>
+            </label>
+            <button class="primary">Richiedi accesso</button>
+            <p id="pairStatus" role="status"></p>
+        </form>
+    </main>
+    <main id="catalog" hidden>
+        <div class="title">
+            <h1>Campagne</h1>
+            <svg class="map" aria-hidden="true"><use href="#chart"/></svg>
+            <button id="refresh"><svg aria-hidden="true"><use href="#refresh"/></svg>Aggiorna</button>
+        </div>
+        <div class="columns">
+            <section>
+                <h2>Continua a giocare</h2>
+                <div id="saves"></div>
+            </section>
+            <section>
+                <h2>Nuova campagna</h2>
+                <form id="create" autocomplete="off">
+                    <label>Ambientazione<select id="setting" required></select></label>
+                    <p id="description"></p>
+                    <fieldset>
+                        <legend>Personaggio</legend>
+                        <label><input type="radio" name="choice" checked id="preset"> <span id="presetName"></span></label>
+                        <label><input type="radio" name="choice" id="custom"> Crea il tuo personaggio</label>
+                        <textarea rows="5" id="character" aria-label="Descrizione del personaggio" placeholder="Chi è il protagonista? Che cosa desidera?" hidden></textarea>
+                    </fieldset>
+                    <button class="primary" id="start">Crea campagna</button>
+                </form>
+            </section>
+        </div>
+    </main>
+    <main id="game" hidden>
+        <div id="scene">
+            <div><h1 id="location"></h1><span id="weather"></span></div>
+            <span id="turn"></span>
+        </div>
+        <div id="panels">
+            <section id="act" class="panel conversation"></section>
+            <section id="advise" class="panel conversation" hidden></section>
+            <section id="sheet" class="panel" hidden>
+                <div class="tools"><h2 id="name"></h2><select aria-label="Sezione della scheda" id="sections"></select></div>
+                <article id="characterText" tabindex="0"></article>
+            </section>
+            <section id="journalTab" class="panel" hidden>
+                <div class="tools"><h2>Diario e missioni</h2></div>
+                <article id="journalText" tabindex="0"></article>
+            </section>
+            <section id="notes" class="panel" hidden>
+                <div class="tools" role="group" aria-label="Formattazione degli appunti">
+                    <button data-format="bold" aria-label="Grassetto"><b>G</b></button>
+                    <button data-format="italic" aria-label="Corsivo"><i>C</i></button>
+                    <button data-format="underline" aria-label="Sottolineato"><u>S</u></button>
+                    <button data-format="insertUnorderedList" aria-label="Elenco puntato">• ≡</button>
+                    <button data-format="insertOrderedList" aria-label="Elenco numerato">1. ≡</button>
+                </div>
+                <div id="editor" role="textbox" aria-multiline="true" aria-label="Note personali" contenteditable="false"></div>
+                <div class="notesFooter">
+                    <span id="noteStatus" role="status"></span>
+                    <button id="retryNotes" hidden>Riprova</button>
+                </div>
+            </section>
+        </div>
+        <nav aria-label="Partita">
+            <button data-view="act"><svg aria-hidden="true"><use href="#book"/></svg>Partita</button>
+            <button data-view="advise"><svg aria-hidden="true"><use href="#chat"/></svg>Consulente</button>
+            <button data-view="sheet"><svg aria-hidden="true"><use href="#portrait"/></svg>Scheda</button>
+            <button data-view="journalTab"><svg aria-hidden="true"><use href="#journal"/></svg>Diario</button>
+            <button data-view="notes"><svg aria-hidden="true"><use href="#pencil"/></svg>Note</button>
+        </nav>
+    </main>
+    <template id="chatTemplate">
+        <div class="tools">
+            <h2></h2>
+            <button class="clear" hidden>Svuota</button>
+            <button class="find" aria-label="Cerca nella conversazione" aria-expanded="false"><svg aria-hidden="true"><use href="#search"/></svg></button>
+        </div>
+        <div class="tools lookup" hidden>
+            <input type="search" aria-label="Cerca nello storico" placeholder="Cerca nello storico" autocomplete="off">
+            <output></output>
+            <button aria-label="Precedente">↑</button>
+            <button aria-label="Successivo">↓</button>
+        </div>
+        <article tabindex="0" role="log"></article>
+        <form class="compose" autocomplete="off">
+            <textarea rows="1"></textarea>
+            <button class="primary"><svg aria-hidden="true"><use href="#send"/></svg></button>
+        </form>
+    </template>
+    <dialog id="recovery" aria-labelledby="recoveryTitle">
+        <h2 id="recoveryTitle">Appunti da recuperare</h2>
+        <p>La campagna è cambiata prima della conferma del salvataggio. Copia le note prima di chiudere questa finestra.</p>
+        <article tabindex="0"></article>
+        <button>Chiudi e scarta la copia</button>
+    </dialog>
+    <noscript>Attiva JavaScript per giocare dal browser.</noscript>
+</body>
+</html>

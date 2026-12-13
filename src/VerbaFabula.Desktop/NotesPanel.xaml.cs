@@ -110,7 +110,7 @@ public partial class NotesPanel : UserControl, INotesEditor
             e.CancelCommand();
     }
 
-    private static void ValidateRtf(ReadOnlySpan<byte> rtf)
+    internal static void ValidateRtf(ReadOnlySpan<byte> rtf)
     {
         if (!rtf.StartsWith("{\\rtf1"u8) || rtf.Length < 7 || char.IsAsciiLetterOrDigit((char)rtf[6]))
             throw new InvalidDataException("Il formato degli appunti non è valido.");

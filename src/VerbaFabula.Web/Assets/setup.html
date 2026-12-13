@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="it">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+    <meta name="referrer" content="no-referrer">
+    <title>Prima connessione · VerbaFabula</title>
+    <link rel="stylesheet" href="palette.css">
+    <link rel="stylesheet" href="setup.css">
+    <script defer src="setup.js"></script>
+</head>
+<body>
+    <header>
+        <svg viewBox="0 0 32 32" aria-hidden="true">
+            <path d="M2 6Q11 4 16 9Q21 4 30 6V24Q22 22 16 27Q10 22 2 24Z M16 9V27 M6 10Q10 10 13 12 M19 12Q23 10 26 10"/>
+        </svg>
+        VerbaFabula
+    </header>
+    <main>
+        <h1>Collega il dispositivo al PC</h1>
+        <p class="warning">Questa pagina HTTP non è autenticata. <strong>Inserisci il codice solo nella pagina HTTPS</strong> dopo aver verificato che l’indirizzo coincida con quello sul PC. Se il browser mostra un avviso di sicurezza, fermati.</p>
+        <a class="continue" href="{{HTTPS_ADDRESS}}/">Certificato già installato? Vai all’associazione HTTPS</a>
+        <ol>
+            <li>
+                <h2>Scarica il certificato pubblico</h2>
+                <p>Il certificato CA permette al dispositivo di riconoscere il server del PC.</p>
+                <a class="download" href="VerbaFabula-CA.crt" download>Scarica VerbaFabula-CA.crt</a>
+            </li>
+            <li>
+                <h2>Verifica il file prima di installarlo</h2>
+                <p>Con uno strumento affidabile sul dispositivo, calcola l’impronta <strong>SHA-256</strong> del file scaricato. Confrontala per intero con quella mostrata in <strong>Accesso remoto</strong> sul PC.</p>
+                <p>Se non coincide o non puoi verificarla, elimina il file. Esporta il certificato dal PC e trasferiscilo direttamente via USB.</p>
+            </li>
+            <li>
+                <h2>Installa il certificato sul dispositivo</h2>
+                <p>Segui le istruzioni del dispositivo per installare il file verificato come <strong>certificato CA</strong>. I passaggi variano in base al sistema operativo. Al termine, torna in questa scheda del browser.</p>
+            </li>
+        </ol>
+        <section aria-labelledby="destination">
+            <h2 id="destination">Verifica l’indirizzo sul PC</h2>
+            <code>{{HTTPS_ADDRESS}}</code>
+            <a class="continue primary" href="{{HTTPS_ADDRESS}}/">Continua in HTTPS</a>
+        </section>
+        <p class="expiry">Il collegamento dura 10 minuti. Se è scaduto, genera un nuovo QR sul PC e inquadralo di nuovo.</p>
+    </main>
+</body>
+</html>

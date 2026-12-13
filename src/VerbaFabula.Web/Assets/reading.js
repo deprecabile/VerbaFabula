@@ -1,0 +1,240 @@
+const byId = id => document.getElementById(id);
+
+function element(tag, text, css) {
+    const el = document.createElement(tag);
+    if (text) el.textContent = text;
+    if (css) el.className = css;
+    return el;
+}
+
+// Only produce formatting elements. A link, image or script in a message never
+// becomes an actionable URL or HTML, even when the campaign was imported.
+function formatLine(el, text, chat) {
+    const tokens = /\*\*([^*\n]+)\*\*|\*([^*\n]+)\*|_([^_\n]+)_|`([^`\n]+)`|!?\[([^\]\n]+)\]\([^)\n]*\)/g;
+    let index = 0;
+    for (const match of text.matchAll(tokens)) {
+        el.append(text.slice(index, match.index));
+        const [, bold, star, italic, code, label] = match;
+        if (label) el.append(label);
+        else el.append(element(code ? "code" : bold || (chat && star) ? "strong" : "em", bold || star || italic || code));
+        index = match.index + match[0].length;
+    }
+    el.append(text.slice(index));
+}
+
+function paragraphs(parent, text, chat = false) {
+    let list;
+    for (let line of text.replace(/\r\n?/g, "\n").split("\n")) {
+        if (chat) line = line.replaceAll("\\*", "*");
+        const item = /^\s*([-+*•]|\d+[.)])\s+(.*)/.exec(line);
+        if (item) {
+            const kind = /^\d/.test(item[1]) ? "ol" : "ul";
+            if (list?.localName !== kind) {
+                list = element(kind);
+                parent.append(list);
+            }
+            const li = element("li");
+            formatLine(li, item[2], chat);
+            list.append(li);
+            continue;
+        }
+        list = null;
+        if (!line.trim()) continue;
+        const heading = !chat && /^(#{1,6})\s+(.+)/.exec(line);
+        const block = element(heading ? (heading[1].length === 1 ? "h3" : "h4") : "p");
+        formatLine(block, heading ? heading[2] : line, chat);
+        parent.append(block);
+    }
+}
+
+const sections = byId("sections");
+const character = byId("characterText");
+const journal = byId("journalText");
+let pages = [];
+let journalText = "";
+
+export function clearDocuments() {
+    pages = [];
+    journalText = "";
+    byId("name").textContent = "";
+    sections.replaceChildren();
+    character.replaceChildren();
+    journal.replaceChildren();
+}
+
+function renderSection(page) {
+    const block = element("section");
+    const text = page.markdown.replace(/<!--[\s\S]*?-->/g, "").trim();
+    if (!text.startsWith("# ")) block.append(element("h3", page.title));
+    paragraphs(block, text);
+    if (!page.hasContent) block.append(element("p", "Ancora da scoprire.", "empty"));
+    return block;
+}
+
+function showPages() {
+    const shown = sections.value === "all" ? pages : [pages[Number(sections.value)]];
+    character.replaceChildren(...shown.map(renderSection));
+    if (!shown.length) character.append(element("p", "La scheda si compila mentre il protagonista prende forma.", "empty"));
+    character.scrollTop = 0;
+}
+sections.onchange = showPages;
+
+export function showDocuments(campaign, reset, changes) {
+    if (reset || "characterName" in changes) byId("name").textContent = campaign.characterName || "Protagonista";
+    const next = campaign.characterSections;
+    if (!reset && changes.sectionChanges) {
+        const scroll = character.scrollTop;
+        for (const { index, section } of changes.sectionChanges) {
+            if (section.title !== pages[index].title) sections.options[index + 1].text = section.title;
+            const position = sections.value === "all" ? index : Number(sections.value) === index ? 0 : -1;
+            if (position >= 0) character.children[position].replaceWith(renderSection(section));
+        }
+        pages = next;
+        character.scrollTop = scroll;
+    } else if (reset || (pages !== next && (next.length !== pages.length || next.some((p, i) =>
+        p.title !== pages[i].title || p.markdown !== pages[i].markdown || p.hasContent !== pages[i].hasContent)))) {
+        const previous = reset ? null : pages[Number(sections.value)]?.title;
+        const scroll = reset ? 0 : character.scrollTop;
+        pages = next;
+        sections.replaceChildren(new Option("Scheda completa", "all"));
+        pages.forEach((page, i) => sections.add(new Option(page.title, String(i), false, page.title === previous)));
+        showPages();
+        character.scrollTop = scroll;
+    }
+    if (reset || campaign.journal !== journalText) {
+        const scroll = reset ? 0 : journal.scrollTop;
+        const entry = changes.journalAppend?.text;
+        // A new journal entry starts after a blank line. Partial lines need reparsing.
+        if (!reset && journalText.trim() && entry?.startsWith("\n\n")) {
+            paragraphs(journal, entry);
+        } else {
+            journal.replaceChildren();
+            if (campaign.journal.trim()) paragraphs(journal, campaign.journal);
+            else journal.append(element("p", "Qui troverai le tue scoperte e le missioni emerse durante la storia.", "empty"));
+        }
+        journalText = campaign.journal;
+        journal.scrollTop = scroll;
+    }
+}
+
+export function conversation(id, send, clear) {
+    const panel = byId(id);
+    const advisor = id === "advise";
+    panel.append(byId("chatTemplate").content.cloneNode(true));
+    const title = advisor ? "Consulente" : "Game Master";
+    panel.querySelector("h2").textContent = title;
+    const log = panel.querySelector("article");
+    log.setAttribute("aria-label", title);
+    const input = panel.querySelector("textarea");
+    input.placeholder = advisor ? "Chiedi un consiglio a tempo fermo…" : "Descrivi la tua prossima azione…";
+    input.setAttribute("aria-label", advisor ? "Domanda per il Consulente" : "Azione per il Game Master");
+    const submit = panel.querySelector(".compose button");
+    submit.setAttribute("aria-label", advisor ? "Chiedi consiglio" : "Invia azione");
+    const clearButton = panel.querySelector(".clear");
+    clearButton.hidden = !advisor;
+    clearButton.onclick = clear;
+    const search = panel.querySelector(".find");
+    const lookup = panel.querySelector(".lookup");
+    const query = lookup.querySelector("input");
+    const [previous, next] = lookup.querySelectorAll("button");
+    const hits = lookup.querySelector("output");
+    let matches = [], cursor = 0, lines = [], enabled = false, follow = true;
+
+    function jump(step = 0) {
+        log.querySelector(".found")?.classList.remove("found");
+        next.disabled = previous.disabled = matches.length < 2;
+        const total = matches.length;
+        hits.value = total ? ((cursor + step + total) % total + 1) + "/" + total : query.value ? "0" : "";
+        if (total) {
+            cursor = (cursor + step + total) % total;
+            matches[cursor].classList.add("found");
+            matches[cursor].scrollIntoView({ block: "center" });
+        }
+    }
+    function find() {
+        const needle = query.value.toLocaleLowerCase("it").trim();
+        matches = needle ? [...log.children].filter(el => el.textContent.toLocaleLowerCase("it").includes(needle)) : [];
+        cursor = 0;
+        jump();
+    }
+    search.onclick = () => {
+        lookup.hidden = !lookup.hidden;
+        search.setAttribute("aria-expanded", String(!lookup.hidden));
+        if (lookup.hidden) query.value = "";
+        else query.focus();
+        find();
+    };
+    query.oninput = find;
+    query.onkeydown = e => { if (e.key === "Enter") jump(e.shiftKey ? -1 : 1); };
+    previous.onclick = () => jump(-1);
+    next.onclick = () => jump(1);
+    function allow() { submit.disabled = !enabled || !input.value.trim(); }
+    input.oninput = allow;
+    input.onkeydown = e => {
+        if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.isComposing) input.form.requestSubmit();
+    };
+    input.form.onsubmit = e => {
+        e.preventDefault();
+        if (submit.disabled) return;
+        const draft = input.value;
+        follow = true;
+        send(draft.trim(), () => {
+            if (input.value === draft) input.value = "";
+            allow();
+        });
+    };
+    log.onscroll = () => {
+        if (!panel.hidden) follow = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
+    };
+    function scroll() {
+        if (follow && !panel.hidden && !query.value) log.scrollTop = log.scrollHeight;
+    }
+    new ResizeObserver(scroll).observe(log);
+
+    return {
+        enable(value, canClear) {
+            enabled = value;
+            clearButton.disabled = !canClear;
+            allow();
+        },
+        render(history, reset, appendFrom) {
+            if (reset) {
+                input.value = "";
+                follow = true;
+            }
+            const rebuild = reset || history.length < lines.length ||
+                (appendFrom === undefined && lines.some((line, i) =>
+                    line.text !== history[i].text || line.speaker !== history[i].speaker));
+            if (rebuild) {
+                log.replaceChildren();
+                lines = [];
+                query.value = "";
+                lookup.hidden = true;
+                search.setAttribute("aria-expanded", "false");
+                find();
+            }
+            const start = appendFrom ?? lines.length;
+            if (!start) {
+                log.replaceChildren();
+                if (!history.length) log.append(element("p", advisor ?
+                    "Chiedi aiuto per interpretare gli indizi senza far avanzare il turno." :
+                    "La scena iniziale comparirà qui.", "empty"));
+            }
+            lines = history;
+            if (start === history.length) return;
+            const fragment = document.createDocumentFragment();
+            for (let index = start; index < history.length; index++) {
+                const { speaker, text } = history[index];
+                const mine = speaker === "Giocatore";
+                const message = element("div", "", mine ? "message mine" : "message");
+                message.append(element("b", mine ? "Tu" : speaker));
+                if (mine) message.append(element("p", text));
+                else paragraphs(message, text, true);
+                fragment.append(message);
+            }
+            log.append(fragment);
+            if (query.value) find();
+            scroll();
+        }
+    };
+}

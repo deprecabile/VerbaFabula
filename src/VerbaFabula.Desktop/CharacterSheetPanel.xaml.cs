@@ -1,6 +1,8 @@
+using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
+using VerbaFabula.Application;
 using VerbaFabula.Core;
 
 namespace VerbaFabula.Desktop;
@@ -8,6 +10,7 @@ namespace VerbaFabula.Desktop;
 public partial class CharacterSheetPanel : UserControl
 {
     private static readonly CharacterSection Overview = new(ProtagonistWiki.Index, "Scheda completa", "", false);
+    private ObservableCollection<CharacterSection> choices = [];
     private IReadOnlyList<CharacterSection> pages = [];
     private CharacterMarkdown? rendered;
     private bool updating;
@@ -18,21 +21,41 @@ public partial class CharacterSheetPanel : UserControl
         RichTextSelection.Attach(Page);
     }
 
-    internal void Show(string name, IReadOnlyList<CharacterSection> sections, bool changing)
+    internal void Show(PlayingCampaign campaign, SessionUpdate update, bool changing)
     {
-        CharacterName.Text = string.IsNullOrWhiteSpace(name) ? "Protagonista" : name;
-        if (!changing && pages.SequenceEqual(sections)) return;
+        if (update.Changed(SessionField.CharacterName))
+            CharacterName.Text = string.IsNullOrWhiteSpace(campaign.CharacterName) ? "Protagonista" : campaign.CharacterName;
+        if (!update.SectionsChanged) return;
 
         var previous = changing ? null : Sections.SelectedItem as CharacterSection;
-        pages = sections.ToArray();
-        var choices = new[] { Overview }.Concat(pages.Where(section => !IsOverview(section.Path))).ToArray();
-        var selected = choices.FirstOrDefault(section => SamePath(section.Path, previous?.Path)) ?? Overview;
+        bool samePaths = !update.ReplaceSections && update.ChangedSections.All(i =>
+            pages[i].Path == campaign.CharacterSections[i].Path);
+        pages = campaign.CharacterSections;
         updating = true;
-        Sections.ItemsSource = choices;
-        Sections.SelectedItem = selected;
-        updating = false;
-        Sections.ScrollIntoView(selected);
+        CharacterSection selected;
+        try
+        {
+            // The overview is a UI entry before the actual pages.
+            if (update.ReplaceSections)
+            {
+                choices = [Overview, .. pages];
+                Sections.ItemsSource = choices;
+            }
+            else
+            {
+                foreach (int index in update.ChangedSections) choices[index + 1] = pages[index];
+            }
+            selected = choices.FirstOrDefault(section => SamePath(section.Path, previous?.Path)) ?? Overview;
+            Sections.SelectedItem = selected;
+        }
+        finally { updating = false; }
+        if (update.ReplaceSections) Sections.ScrollIntoView(selected);
         if (previous == selected && !IsOverview(selected.Path) && rendered?.LinkTargetsChanged() == false) return;
+        if (samePaths && IsOverview(selected.Path) && rendered is not null)
+        {
+            foreach (int index in update.ChangedSections) rendered.ReplaceSection(pages[index]);
+            return;
+        }
         ShowSelection(keepScroll: SamePath(previous?.Path, selected.Path));
     }
 

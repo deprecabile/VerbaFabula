@@ -1,6 +1,8 @@
+using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using VerbaFabula.Core;
 
@@ -9,12 +11,20 @@ namespace VerbaFabula.Desktop;
 public partial class ChatPanel : UserControl
 {
     private bool canSend;
-    private IReadOnlyList<ChatLine> lines = [];
+    private ObservableCollection<ChatLine> lines = [];
+    private ScrollViewer? scrolling;
     private string emptyHint = "";
     public event EventHandler? Submitted;
     public string Draft => DraftBox.Text.Trim();
 
-    public ChatPanel() => InitializeComponent();
+    public ChatPanel()
+    {
+        InitializeComponent();
+        History.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, e) =>
+        {
+            if (e.OriginalSource is ScrollViewer viewer && viewer.TemplatedParent == History) scrolling = viewer;
+        }));
+    }
 
     public void Configure(string title, string purpose, string empty, string action, string inputName)
     {
@@ -25,25 +35,46 @@ public partial class ChatPanel : UserControl
         AutomationProperties.SetName(DraftBox, inputName);
     }
 
-    public void ShowHistory(IReadOnlyList<ChatLine> history)
+    public void ShowHistory(IReadOnlyList<ChatLine> history, int? appendFrom = null, bool changing = false)
     {
-        if (lines.SequenceEqual(history)) return;
-        lines = history;
-        RefreshHistory();
+        bool follow = string.IsNullOrWhiteSpace(SearchBox.Text) &&
+            (scrolling is null || scrolling.VerticalOffset >= scrolling.ScrollableHeight - 1);
+        if (appendFrom != lines.Count || History.ItemsSource is null)
+        {
+            double? offset = !changing && !follow ? scrolling?.VerticalOffset : null;
+            lines = new ObservableCollection<ChatLine>(history);
+            History.ItemsSource = new ListCollectionView(lines);
+            RefreshHistory(offset);
+            return;
+        }
+
+        // ListCollectionView applies the active filter to each new row only.
+        for (int i = lines.Count; i < history.Count; i++) lines.Add(history[i]);
+        EmptyBlock.Visibility = History.HasItems ? Visibility.Collapsed : Visibility.Visible;
+        if (follow && History.HasItems) ScrollToLast();
     }
 
     public void ClearSearch() => SearchBox.Clear();
     private void SearchChanged(object sender, TextChangedEventArgs e) => RefreshHistory();
 
-    private void RefreshHistory()
+    private void RefreshHistory(double? savedOffset = null)
     {
         var term = SearchBox.Text.Trim();
-        var matches = term.Length == 0 ? lines
-            : lines.Where(line => line.Text.Contains(term, StringComparison.CurrentCultureIgnoreCase)).ToList();
-        History.ItemsSource = matches;
+        if (History.ItemsSource is not ListCollectionView view) return;
+        view.Filter = term.Length == 0 ? null :
+            item => ((ChatLine)item).Text.Contains(term, StringComparison.CurrentCultureIgnoreCase);
         EmptyBlock.Text = term.Length == 0 ? emptyHint : "Nessun messaggio trovato.";
-        EmptyBlock.Visibility = matches.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        if (matches.Count > 0) History.ScrollIntoView(term.Length == 0 ? matches[^1] : matches[0]);
+        EmptyBlock.Visibility = History.HasItems ? Visibility.Collapsed : Visibility.Visible;
+        if (!History.HasItems) return;
+        if (savedOffset.HasValue) scrolling?.ScrollToVerticalOffset(savedOffset.Value);
+        else if (term.Length == 0) ScrollToLast();
+        else History.ScrollIntoView(History.Items[0]);
+    }
+
+    private void ScrollToLast()
+    {
+        if (scrolling is not null) scrolling.ScrollToBottom();
+        else History.ScrollIntoView(History.Items[^1]);
     }
 
     public void AllowSending(bool enabled)

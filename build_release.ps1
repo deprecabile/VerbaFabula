@@ -71,7 +71,7 @@ function Assert-GameContent([string]$Folder) {
     }
     $manual = [IO.File]::ReadAllText((Join-Path $Folder 'MANUALE.md'))
     foreach ($link in [regex]::Matches($manual, '\[[^\]]*\]\(<?([^\s)>]+)')) {
-        $target = $link.Groups[1].Value.Split('#', '?')[0]
+        $target = $link.Groups[1].Value.Split([char[]]'#?')[0]
         if (-not $target -or $target -match '^https?://|^mailto:') { continue }
         $resource = Join-Path $Folder ([Uri]::UnescapeDataString($target))
         Assert-Child $Folder $resource

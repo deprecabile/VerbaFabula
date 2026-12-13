@@ -15,15 +15,21 @@ public partial class MainWindow : Window
     private readonly IGameSession session;
     private readonly AgentPreferencesStore preferences;
     private readonly string settingsRoot;
+    private readonly string? userDirectory;
+    private RemoteAccess? remote;
+    private bool editingSettings;
     private GameSessionState rendered = new();
+    private Guid? cursor;
+    private int renderQueued;
     private bool initialized;
     private bool closing;
     private bool canClose;
 
-    public MainWindow(string settingsRoot, IGameSession session, AgentPreferencesStore preferences)
+    public MainWindow(string settingsRoot, IGameSession session, AgentPreferencesStore preferences, string? userDirectory = null)
     {
         InitializeComponent();
         this.settingsRoot = settingsRoot;
+        this.userDirectory = userDirectory;
         this.session = session;
         this.preferences = preferences;
         preferences.Restored += PreferencesRestored;
@@ -50,19 +56,37 @@ public partial class MainWindow : Window
     private async void WindowLoaded(object sender, RoutedEventArgs e)
     {
         session.StateChanged += SessionStateChanged;
-        Render(session.Current);
+        Render();
         if (rendered.InMenu) await session.RefreshCatalogAsync();
     }
 
-    private void SessionStateChanged(GameSessionState state) => Dispatcher.InvokeAsync(() => Render(state));
-
-    private void Render(GameSessionState next)
+    // A slow dispatcher only needs one pending notification. Read from the last
+    // applied cursor so a direct render after a command cannot be rolled back.
+    private void SessionStateChanged(GameSessionState state)
     {
-        if (canClose || next.Version <= rendered.Version) return;
+        if (Interlocked.Exchange(ref renderQueued, 1) != 0) return;
+        Dispatcher.InvokeAsync(() =>
+        {
+            Interlocked.Exchange(ref renderQueued, 0);
+            Render();
+        });
+    }
+
+    private void Render()
+    {
+        if (canClose) return;
+        var update = session.ReadUpdate(cursor);
+        var next = update.State;
+        if (cursor.HasValue && next.Version <= rendered.Version) return;
         var previous = rendered;
+        cursor = update.Cursor;
         rendered = next;
-        if (previous.Catalog != next.Catalog) ShowCatalog(next.Catalog, next.Operation == GameOperation.Delete);
-        if (previous.Campaign?.SessionId != next.Campaign?.SessionId)
+        if (update.SettingsChanged) ShowSettings(next.Catalog);
+        if (update.CampaignsChanged)
+            ShowSaves(next.Catalog, next.Operation == GameOperation.Delete ||
+                next.Catalog.Campaigns.Length < previous.Catalog.Campaigns.Length);
+        bool changing = previous.Campaign?.SessionId != next.Campaign?.SessionId;
+        if (changing)
         {
             ResetNotes();
             GameMaster.ClearDraft();
@@ -71,12 +95,12 @@ public partial class MainWindow : Window
         }
         if (next.Campaign is { } campaign)
         {
-            if (previous.Campaign != campaign)
-                ShowCampaign(campaign, previous.Campaign?.SessionId != campaign.SessionId);
+            if (update.IsFull || !ReferenceEquals(previous.Campaign, campaign))
+                ShowCampaign(update, campaign, previous.Campaign, changing);
             if (Notes.IsVisible && access == NotesAccess.ReadOnly && next.Notes is { } notes &&
                 (previous.Notes?.Revision != notes.Revision || !notes.InUse))
                 _ = OpenNotesAsync();
-            ShowNotesStatus(next.Notes);
+            if (update.IsFull || previous.Notes != next.Notes) ShowNotesStatus(next.Notes);
         }
         else
         {
@@ -91,8 +115,8 @@ public partial class MainWindow : Window
     private async void MenuNavClick(object sender, RoutedEventArgs e)
     {
         if (rendered.Campaign is not { } campaign) return;
-        var result = await session.LeaveCampaignAsync(campaign.SessionId);
-        Render(session.Current);
+        var result = await session.LeaveCampaignAsync(campaign.SessionId, rendered.OperationId);
+        Render();
         if (result.Outcome == CommandOutcome.Cancelled) FocusNotes();
     }
 
@@ -103,7 +127,7 @@ public partial class MainWindow : Window
         base.OnClosed(e);
     }
 
-    private async void RefreshClick(object sender, RoutedEventArgs e) => await session.RefreshCatalogAsync();
+    private async void RefreshClick(object sender, RoutedEventArgs e) => await session.RefreshCatalogAsync(rendered.OperationId);
 
     private void PreferencesRestored(CliProvider provider, string backup)
     {
@@ -123,17 +147,52 @@ public partial class MainWindow : Window
 
     private void AgentSettingsClick(object sender, RoutedEventArgs e)
     {
-        if (!session.Current.Idle) return;
-        try { new AgentSettingsWindow(preferences) { Owner = this }.ShowDialog(); }
+        editingSettings = true;
+        UpdateControls();
+        try
+        {
+            if (session.Current.Idle) new AgentSettingsWindow(preferences) { Owner = this }.ShowDialog();
+        }
         catch (Exception ex) { SetStatus(ex.Message); }
+        finally
+        {
+            editingSettings = false;
+            UpdateControls();
+        }
     }
 
-    private void ShowCatalog(GameCatalog catalog, bool clearSelection)
+    private void RemoteAccessClick(object sender, RoutedEventArgs e)
+    {
+        if (closing || IsDeleteDialogOpen) return;
+        try
+        {
+            if (remote is null)
+            {
+                remote = new RemoteAccess(session, userDirectory, Dispatcher);
+                remote.Changed += RemoteChanged;
+            }
+            new RemoteAccessWindow(remote) { Owner = this }.ShowDialog();
+        }
+        catch (Exception ex) { SetStatus($"Accesso remoto non disponibile. {ex.Message}"); }
+    }
+
+    private void RemoteChanged()
+    {
+        RemoteAccessButton.Foreground = (Brush)FindResource(remote!.Running ? "Cool" : "Ink");
+        RemoteAccessButton.ToolTip = remote.Status;
+        System.Windows.Automation.AutomationProperties.SetHelpText(RemoteAccessButton, remote.Status);
+    }
+
+    private void ShowSettings(GameCatalog catalog)
     {
         var previousSetting = (SettingsList.SelectedItem as SettingEntry)?.Id;
         SettingsList.ItemsSource = catalog.Settings;
         SettingsList.SelectedItem = catalog.Settings.FirstOrDefault(x => x.Id == previousSetting) ?? catalog.Settings.FirstOrDefault();
         UpdateSetting();
+    }
+
+    private void ShowSaves(GameCatalog catalog, bool clearSelection)
+    {
         var previousSave = (SavesList.SelectedItem as CampaignEntry)?.Selection;
         var saves = catalog.Campaigns.Select(info => info with { UpdatedAt = info.UpdatedAt.ToLocalTime() }).ToList();
         var view = new ListCollectionView(saves);
@@ -178,7 +237,7 @@ public partial class MainWindow : Window
     {
         if (SettingsList.SelectedItem is not SettingEntry setting) return;
         string? character = Custom.IsChecked == true ? CharacterBox.Text : null;
-        await session.CreateCampaignAsync(setting.Id, character);
+        await session.CreateCampaignAsync(setting.Id, character, rendered.OperationId);
     }
 
     private async void LoadClick(object sender, RoutedEventArgs e) => await LoadSelectionAsync();
@@ -192,28 +251,41 @@ public partial class MainWindow : Window
     private async Task LoadSelectionAsync()
     {
         if (!IsDeleteDialogOpen && SavesList.SelectedItem is CampaignEntry selected)
-            await session.LoadCampaignAsync(selected.Selection);
+            await session.LoadCampaignAsync(selected.Selection, rendered.OperationId);
     }
 
-    private void ShowCampaign(PlayingCampaign next, bool changing)
+    private void ShowCampaign(SessionUpdate update, PlayingCampaign next, PlayingCampaign? previous, bool changing)
     {
-        Title = $"{next.SettingTitle} • Campagna {next.Number} | VerbaFabula";
-        CampaignHeader.Text = $"{next.CharacterName}  ·  {next.SettingTitle}";
-        TurnHeader.Text = $"Campagna {next.Number}  ·  Turno {next.Turn}";
-        SceneHeader.Text = next.Scene is { } scene
-            ? $"{scene.LocationName} · {scene.Day} {scene.Month} {scene.Year}, {scene.Time} · {scene.TemperatureC}°C {scene.Weather}"
-            : next.Phase == CampaignPhase.AwaitingAnswer ? "Il Game Master attende un chiarimento sul personaggio."
-            : next.Phase == CampaignPhase.Character ? "Il Game Master sta preparando il personaggio."
-            : "La scena iniziale è in preparazione.";
+        if (update.Changed(SessionField.SettingTitle) || update.Changed(SessionField.Number))
+            Title = $"{next.SettingTitle} • Campagna {next.Number} | VerbaFabula";
+        if (update.Changed(SessionField.CharacterName) || update.Changed(SessionField.SettingTitle))
+            CampaignHeader.Text = $"{next.CharacterName}  ·  {next.SettingTitle}";
+        if (update.Changed(SessionField.Number) || update.Changed(SessionField.Turn))
+            TurnHeader.Text = $"Campagna {next.Number}  ·  Turno {next.Turn}";
+        if (update.Changed(SessionField.Phase) || previous?.Scene != next.Scene)
+            SceneHeader.Text = next.Scene is { } scene
+                ? $"{scene.LocationName} · {scene.Day} {scene.Month} {scene.Year}, {scene.Time} · {scene.TemperatureC}°C {scene.Weather}"
+                : next.Phase == CampaignPhase.AwaitingAnswer ? "Il Game Master attende un chiarimento sul personaggio."
+                : next.Phase == CampaignPhase.Character ? "Il Game Master sta preparando il personaggio."
+                : "La scena iniziale è in preparazione.";
         if (changing)
         {
             GameMaster.ClearSearch();
             Advisor.ClearSearch();
         }
-        GameMaster.ShowHistory(next.GameChat);
-        Advisor.ShowHistory(next.AdvisorChat);
-        CharacterSheet.Show(next.CharacterName, next.CharacterSections, changing);
-        JournalText.Text = string.IsNullOrWhiteSpace(next.Journal) ? "Qui troverai le tue scoperte e le missioni emerse durante la storia." : next.Journal;
+        if (update.GameChat.Changed) GameMaster.ShowHistory(next.GameChat, update.GameChat.AppendFrom, changing);
+        if (update.AdvisorChat.Changed) Advisor.ShowHistory(next.AdvisorChat, update.AdvisorChat.AppendFrom, changing);
+        if (update.SectionsChanged || update.Changed(SessionField.CharacterName))
+            CharacterSheet.Show(next, update, changing);
+        if (update.Journal.Changed)
+        {
+            // The first entry replaces the empty journal's hint.
+            if (update.Journal.AppendFrom is int from && !string.IsNullOrWhiteSpace(previous?.Journal))
+                JournalText.AppendText(next.Journal[from..]);
+            else
+                JournalText.Text = string.IsNullOrWhiteSpace(next.Journal)
+                    ? "Qui troverai le tue scoperte e le missioni emerse durante la storia." : next.Journal;
+        }
         MenuArea.Visibility = Visibility.Collapsed;
         GameNav.Visibility = SessionArea.Visibility = Visibility.Visible;
         if (changing) SelectPage(showJournal: false);
@@ -236,14 +308,14 @@ public partial class MainWindow : Window
 
     private async void RetryClick(object sender, RoutedEventArgs e)
     {
-        if (rendered.Campaign is { } campaign) await session.RetryPreparationAsync(campaign.SessionId);
+        if (rendered.Campaign is { } campaign) await session.RetryPreparationAsync(campaign.SessionId, rendered.OperationId);
     }
 
     private async void ClearAdvisorClick(object sender, RoutedEventArgs e)
     {
         if (rendered.Campaign is not { } campaign) return;
-        var result = await session.ClearAdvisorChatAsync(campaign.SessionId);
-        Render(session.Current);
+        var result = await session.ClearAdvisorChatAsync(campaign.SessionId, rendered.OperationId);
+        Render();
         if (result.Outcome == CommandOutcome.Completed && rendered.Campaign?.SessionId == campaign.SessionId)
         {
             Advisor.ClearSearch();
@@ -256,9 +328,9 @@ public partial class MainWindow : Window
         if (rendered.Campaign is not { } campaign) return;
         var message = panel.Draft;
         var result = panel == GameMaster
-            ? await session.ActAsync(campaign.SessionId, message)
-            : await session.AdviseAsync(campaign.SessionId, message);
-        Render(session.Current);
+            ? await session.ActAsync(campaign.SessionId, message, rendered.OperationId)
+            : await session.AdviseAsync(campaign.SessionId, message, rendered.OperationId);
+        Render();
         if (rendered.Campaign?.SessionId != campaign.SessionId) return;
         if (result.MessageRecorded && panel.Draft == message) panel.ClearDraft();
         if (CanFocusChat(panel)) panel.FocusDraft();
@@ -277,6 +349,8 @@ public partial class MainWindow : Window
     {
         if (!initialized) return;
         MenuArea.IsEnabled = rendered.InMenu && !IsDeleteDialogOpen;
+        RemoteAccessButton.IsEnabled = !closing && !rendered.Stopping && !IsDeleteDialogOpen;
+        if (remote is not null) remote.Server.Paused = closing || editingSettings || IsDeleteDialogOpen;
         AgentSettingsButton.IsEnabled = rendered.Idle && !IsDeleteDialogOpen;
         SessionArea.IsEnabled = GameNav.IsEnabled = !rendered.Stopping && rendered.Operation != GameOperation.Leave;
         MenuNav.IsEnabled = rendered.CanLeave;
@@ -305,15 +379,26 @@ public partial class MainWindow : Window
         }
         if (closing) return;
         closing = true;
+        UpdateControls();
         // Close must run after WPF has returned from the initial Closing event.
         await Task.Yield();
         var result = await session.ShutdownAsync();
-        canClose = result.Outcome == CommandOutcome.Completed;
-        if (canClose) Close();
+        if (result.Outcome == CommandOutcome.Completed)
+        {
+            if (remote is not null)
+            {
+                remote.Changed -= RemoteChanged;
+                try { await remote.DisposeAsync(); }
+                catch (Exception ex) { MessageBox.Show(this, ex.Message, "Chiusura accesso remoto"); }
+            }
+            canClose = true;
+            Close();
+        }
         else
         {
             closing = false;
-            Render(session.Current);
+            Render();
+            UpdateControls();
             if (result.Outcome == CommandOutcome.Cancelled) FocusNotes();
         }
     }

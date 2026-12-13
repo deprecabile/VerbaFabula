@@ -6,18 +6,20 @@ namespace VerbaFabula.Application;
 public interface IGameSession
 {
     GameSessionState Current { get; }
+    SessionUpdate ReadUpdate(Guid? since = null);
     SessionNotes? Notes { get; }
+    SessionNotes? GetNotes(Guid sessionId);
     event Action<GameSessionState>? StateChanged;
 
-    Task<CommandResult> RefreshCatalogAsync();
-    Task<CommandResult> CreateCampaignAsync(string settingId, string? character);
-    Task<CommandResult> LoadCampaignAsync(Guid selection);
+    Task<CommandResult> RefreshCatalogAsync(long? expectedOperationId = null);
+    Task<CommandResult> CreateCampaignAsync(string settingId, string? character, long? expectedOperationId = null);
+    Task<CommandResult> LoadCampaignAsync(Guid selection, long? expectedOperationId = null);
     Task<CommandResult> DeleteCampaignAsync(Guid selection);
-    Task<CommandResult> LeaveCampaignAsync(Guid sessionId);
-    Task<CommandResult> ActAsync(Guid sessionId, string message);
-    Task<CommandResult> AdviseAsync(Guid sessionId, string message);
-    Task<CommandResult> ClearAdvisorChatAsync(Guid sessionId);
-    Task<CommandResult> RetryPreparationAsync(Guid sessionId);
+    Task<CommandResult> LeaveCampaignAsync(Guid sessionId, long? expectedOperationId = null);
+    Task<CommandResult> ActAsync(Guid sessionId, string message, long? expectedOperationId = null);
+    Task<CommandResult> AdviseAsync(Guid sessionId, string message, long? expectedOperationId = null);
+    Task<CommandResult> ClearAdvisorChatAsync(Guid sessionId, long? expectedOperationId = null);
+    Task<CommandResult> RetryPreparationAsync(Guid sessionId, long? expectedOperationId = null);
     bool CancelCurrentOperation(long operationId);
     Task<CommandResult> ShutdownAsync();
 }

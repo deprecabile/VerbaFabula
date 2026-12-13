@@ -36,6 +36,8 @@ internal static class Program
 
     private static async Task RunAsync(string temp, bool longCampaign)
     {
+        await RemoteNetworkChecks.RunAsync(temp);
+        RemoteNoteChecks.Run();
         var root = new DirectoryInfo(AppContext.BaseDirectory);
         while (root is not null && !File.Exists(Path.Combine(root.FullName, "VerbaFabula.slnx"))) root = root.Parent;
         if (root is null) throw new InvalidOperationException("Progetto non trovato.");
@@ -43,6 +45,7 @@ internal static class Program
         var store = new CampaignStore(settings, temp);
         var runner = new DelayedRunner();
         var session = new GameSessionManager(store, runner);
+        await RemoteAccessChecks.RunAsync(temp, session);
         var window = new MainWindow(settings, session, new AgentPreferencesStore(root.FullName, temp))
             { ShowInTaskbar = false, ShowActivated = false, Opacity = 0 };
         try { await ExerciseWindowAsync(window, session, runner, longCampaign); }
@@ -69,6 +72,7 @@ internal static class Program
         Click(Find<Button>("CreateButton"));
         await UntilAsync(() => session.Current.CanAct && !draft.IsReadOnly);
         var id = session.Current.Campaign!.SessionId;
+        await CheckIncrementalRenderingAsync(window, session, id);
         var timings = new Dictionary<string, List<double>>();
         string expected = "";
 
@@ -158,10 +162,13 @@ internal static class Program
 
         await UntilAsync(() => session.Current.Idle && !draft.IsReadOnly && session.Current.Notes is { InUse: false });
         if (draft.Text != new string('a', 40)) throw new InvalidOperationException("Bozza locale persa.");
+        search.Text = "porto";
         Click(Find<Button>("MenuNav"));
         await UntilAsync(() => session.Current.CanLoad && Find<Button>("LoadButton").IsEnabled);
         Click(Find<Button>("LoadButton"));
         await UntilAsync(() => session.Current.CanAct && !draft.IsReadOnly);
+        if (draft.Text.Length != 0 || search.Text.Length != 0 || history.Items.Count != session.Current.Campaign!.GameChat.Length)
+            throw new InvalidOperationException("Interfaccia non riallineata dopo la riapertura.");
         tabs.SelectedIndex = 1;
         await UntilAsync(() => notes.IsVisible && !notes.IsReadOnly && Text(notes) == expected);
         window.Close();
@@ -176,6 +183,60 @@ internal static class Program
             if (samples.Count >= 20 && (p95 > 100 || samples[^1] > 500)) slow = true;
         }
         if (slow) throw new InvalidOperationException("Reattività da verificare (p95 oltre 100 ms o picco oltre 500 ms).");
+    }
+
+    private static async Task CheckIncrementalRenderingAsync(MainWindow window, IGameSession session, Guid id)
+    {
+        var chat = window.GameMaster;
+        var history = chat.History;
+        var source = history.ItemsSource;
+        var advisor = window.Advisor.History.ItemsSource;
+        var sheet = window.CharacterSheet;
+        var document = sheet.Page.Document;
+        var firstHeading = ((Section)document.Blocks.FirstBlock!).Blocks.FirstBlock;
+        var choices = sheet.Sections.ItemsSource;
+        var firstItem = sheet.Sections.Items[1];
+        var journal = window.JournalText;
+        var settings = window.SettingsList.ItemsSource;
+        var saves = window.SavesList.ItemsSource;
+        chat.DraftBox.Text = "Bozza sul PC";
+        chat.SearchBox.Text = "PORTO";
+        int count = history.Items.Count;
+        var first = history.Items[0];
+
+        async Task TurnAsync(string text)
+        {
+            var result = await session.ActAsync(id, text);
+            if (result.Outcome != CommandOutcome.Completed) throw new InvalidOperationException(result.Message);
+            await UntilAsync(() => !chat.DraftBox.IsReadOnly && window.TurnHeader.Text.EndsWith($"Turno {session.Current.Campaign!.Turn}"));
+            count++;
+            if (history.ItemsSource != source || window.Advisor.History.ItemsSource != advisor ||
+                window.SettingsList.ItemsSource != settings || window.SavesList.ItemsSource != saves ||
+                history.Items.Count != count || history.Items[0] != first || chat.SearchBox.Text != "PORTO" ||
+                chat.DraftBox.Text != "Bozza sul PC")
+                throw new InvalidOperationException("Aggiornamento incrementale dello storico filtrato non riuscito.");
+        }
+
+        await TurnAsync("parlo");
+        if (journal.Text != session.Current.Campaign!.Journal || !journal.Text.Contains("traghettatore"))
+            throw new InvalidOperationException("Primo aggiornamento del diario non valido.");
+        journal.Select(0, 5);
+        await TurnAsync("compro una corda");
+        if (sheet.Sections.ItemsSource != choices || sheet.Sections.Items[1] != firstItem ||
+            sheet.Page.Document != document || ((Section)document.Blocks.FirstBlock!).Blocks.FirstBlock != firstHeading ||
+            !Text(sheet.Page).Contains("Una corda"))
+            throw new InvalidOperationException("Le sezioni della scheda devono aggiornarsi in posizione.");
+        sheet.Sections.SelectedIndex = 1;
+        var selected = sheet.Page.Document;
+        await TurnAsync("chiudo arco");
+        if (journal.SelectedText != "Manca" || journal.Text.ReplaceLineEndings("\n") != session.Current.Campaign!.Journal ||
+            sheet.Page.Document != selected || sheet.Sections.SelectedItem != firstItem)
+            throw new InvalidOperationException("Selezione della scheda o del diario persa dopo l’aggiornamento.");
+        chat.ClearSearch();
+        chat.ClearDraft();
+        if (history.ItemsSource != source || history.Items.Count != session.Current.Campaign!.GameChat.Length)
+            throw new InvalidOperationException("Ripristino dello storico completo non riuscito.");
+        Console.WriteLine("OK WPF incrementale, filtro e bozza locali, selezione del diario e sezioni della scheda.");
     }
 
     private static string Text(RichTextBox editor) =>

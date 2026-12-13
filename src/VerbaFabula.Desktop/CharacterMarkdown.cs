@@ -38,6 +38,7 @@ internal sealed class CharacterMarkdown
     private readonly Dictionary<string, string> references = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<(string Source, string Anchor), Paragraph> headings = [];
     private readonly Dictionary<(string Source, string Destination), (string Path, string Fragment)?> linkTargets = [];
+    private readonly Dictionary<string, Section> parts = [];
 
     public CharacterMarkdown(FrameworkElement theme, Func<string, string, (string Path, string Fragment)?> resolveLink,
         Action<string, string> navigate)
@@ -69,6 +70,23 @@ internal sealed class CharacterMarkdown
 
     public void AddSection(CharacterSection section)
     {
+        var part = new Section();
+        parts.Add(section.Path, part);
+        Document.Blocks.Add(part);
+        FillSection(section, part);
+    }
+
+    public void ReplaceSection(CharacterSection section)
+    {
+        var part = parts[section.Path];
+        foreach (var key in headings.Keys.Where(k => k.Source == section.Path).ToArray()) headings.Remove(key);
+        foreach (var key in linkTargets.Keys.Where(k => k.Source == section.Path).ToArray()) linkTargets.Remove(key);
+        part.Blocks.Clear();
+        FillSection(section, part);
+    }
+
+    private void FillSection(CharacterSection section, Section part)
+    {
         var lines = HtmlComments.Replace(section.Markdown.ReplaceLineEndings("\n"), "").Split('\n');
         ReadReferences(lines);
         int at = 0;
@@ -85,27 +103,27 @@ internal sealed class CharacterMarkdown
             subtitle = parts.Length == 2 ? parts[1] : null;
         }
 
-        bool first = Document.Blocks.Count == 0;
+        bool first = Document.Blocks.FirstBlock == part;
         var heading = NewHeading(title, section.Path, 1);
         heading.Margin = new Thickness(0, first ? 0 : 20, 0, 7);
         heading.BorderBrush = rule;
         heading.BorderThickness = new Thickness(0, first ? 0 : 1, 0, 0);
         if (!first) heading.Padding = new Thickness(0, 14, 0, 0);
-        Document.Blocks.Add(heading);
+        part.Blocks.Add(heading);
         headings[(section.Path, "")] = heading;
         if (!string.IsNullOrWhiteSpace(subtitle))
         {
             var description = NewParagraph(subtitle, section.Path);
             description.Foreground = muted;
-            Document.Blocks.Add(description);
+            part.Blocks.Add(description);
         }
 
         if (!section.HasContent)
         {
-            AddEmptyMessage("Non ci sono ancora dati in questa sezione.");
+            AddEmptyMessage("Non ci sono ancora dati in questa sezione.", part.Blocks);
             return;
         }
-        AddBlocks(lines, ref at, section.Path);
+        AddBlocks(lines, ref at, section.Path, part.Blocks);
     }
 
     private void ReadReferences(string[] lines)
@@ -129,9 +147,9 @@ internal sealed class CharacterMarkdown
         }
     }
 
-    public void AddEmptyMessage(string text)
+    public void AddEmptyMessage(string text, BlockCollection? destination = null)
     {
-        Document.Blocks.Add(new Paragraph(new Run(text))
+        (destination ?? Document.Blocks).Add(new Paragraph(new Run(text))
         {
             Foreground = muted,
             FontStyle = FontStyles.Italic,
@@ -139,7 +157,7 @@ internal sealed class CharacterMarkdown
         });
     }
 
-    private void AddBlocks(string[] lines, ref int at, string source)
+    private void AddBlocks(string[] lines, ref int at, string source, BlockCollection destination)
     {
         while (at < lines.Length)
         {
@@ -153,7 +171,7 @@ internal sealed class CharacterMarkdown
             var heading = Heading.Match(line);
             if (heading.Success)
             {
-                Document.Blocks.Add(NewHeading(heading.Groups[2].Value, source, heading.Groups[1].Length));
+                destination.Add(NewHeading(heading.Groups[2].Value, source, heading.Groups[1].Length));
                 at++;
                 continue;
             }
@@ -161,7 +179,7 @@ internal sealed class CharacterMarkdown
             var marker = ListMarker.Match(line);
             if (marker.Success)
             {
-                Document.Blocks.Add(ReadList(lines, ref at, source, marker, depth: 0));
+                destination.Add(ReadList(lines, ref at, source, marker, depth: 0));
                 continue;
             }
 
@@ -173,7 +191,7 @@ internal sealed class CharacterMarkdown
                 while (at < lines.Length && !lines[at].Trim().StartsWith(fence, StringComparison.Ordinal))
                     code.Add(lines[at++]);
                 if (at < lines.Length) at++;
-                Document.Blocks.Add(new Paragraph(new Run(string.Join('\n', code)))
+                destination.Add(new Paragraph(new Run(string.Join('\n', code)))
                 {
                     FontFamily = new FontFamily("Consolas"),
                     Background = raised,
@@ -185,7 +203,7 @@ internal sealed class CharacterMarkdown
 
             if (IsTable(lines, at))
             {
-                Document.Blocks.Add(ReadTable(lines, ref at, source));
+                destination.Add(ReadTable(lines, ref at, source));
                 continue;
             }
 
@@ -194,7 +212,7 @@ internal sealed class CharacterMarkdown
             while (at < lines.Length && !string.IsNullOrWhiteSpace(lines[at]) && !Heading.IsMatch(lines[at])
                 && !ListMarker.IsMatch(lines[at]) && Fence(lines[at]) is null && !IsTable(lines, at))
                 prose.Add(lines[at++].Trim());
-            Document.Blocks.Add(NewParagraph(string.Join(' ', prose), source));
+            destination.Add(NewParagraph(string.Join(' ', prose), source));
         }
     }
 
