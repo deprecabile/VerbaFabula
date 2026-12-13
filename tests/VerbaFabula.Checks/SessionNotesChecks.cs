@@ -8,7 +8,7 @@ internal static class SessionNotesChecks
     {
         var store = new CampaignStore(settings, Path.Combine(root, "session-notes"));
         var campaign = store.Create(store.ListSettings().Single(s => s.Id == "fantasy"), null);
-        IGameSessionHost session = new GameSessionManager(store, new EngineChecks.ScriptedRunner());
+        IGameSessionHost session = new GameSessionManager(store, new ScriptedRunner());
         session.SetAgentAvailability(false);
         await session.RefreshCatalogAsync();
         await session.LoadCampaignAsync(session.Current.Catalog.Campaigns.Single().Selection);
@@ -49,7 +49,7 @@ internal static class SessionNotesChecks
         Check((await session.ShutdownAsync()).Outcome == CommandOutcome.Completed &&
             Encoding.UTF8.GetString((await store.LoadNotesAsync(campaign.Path))!) == "modifica in sospeso", "scarto esplicito");
 
-        var unreadable = new GameSessionManager(store, new EngineChecks.ScriptedRunner());
+        var unreadable = new GameSessionManager(store, new ScriptedRunner());
         await unreadable.RefreshCatalogAsync();
         await unreadable.LoadCampaignAsync(unreadable.Current.Catalog.Campaigns.Single().Selection);
         var bad = new Editor { FailImport = true };

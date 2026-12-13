@@ -15,7 +15,7 @@ internal static class WebChecks
     {
         SessionUpdateChecks.Run();
         var store = new CampaignStore(settings, Path.Combine(root, "web-saves"));
-        var runner = new EngineChecks.ScriptedRunner();
+        var runner = new ScriptedRunner();
         var session = new GameSessionManager(store, runner);
         await session.RefreshCatalogAsync();
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);

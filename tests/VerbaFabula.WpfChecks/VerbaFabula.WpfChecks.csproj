@@ -8,6 +8,9 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/VerbaFabula.Desktop/VerbaFabula.Desktop.csproj" />
-    <ProjectReference Include="../VerbaFabula.Checks/VerbaFabula.Checks.csproj" />
+    <Compile Include="../Shared/CharacterFixture.cs" Link="Shared/CharacterFixture.cs" />
+    <Compile Include="../Shared/PremiseFixture.cs" Link="Shared/PremiseFixture.cs" />
+    <Compile Include="../Shared/ScriptedRunner.cs" Link="Shared/ScriptedRunner.cs" />
+    <Compile Include="../Shared/RepositoryPaths.cs" Link="Shared/RepositoryPaths.cs" />
   </ItemGroup>
 </Project>

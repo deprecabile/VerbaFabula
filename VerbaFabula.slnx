@@ -6,4 +6,6 @@
   <Project Path="src/VerbaFabula.Desktop/VerbaFabula.Desktop.csproj" />
   <Project Path="tests/VerbaFabula.Checks/VerbaFabula.Checks.csproj" />
   <Project Path="tests/VerbaFabula.WpfChecks/VerbaFabula.WpfChecks.csproj" />
+  <Project Path="tests/VerbaFabula.FakeCli/VerbaFabula.FakeCli.csproj" />
+  <Project Path="tests/VerbaFabula.SyncBenchmark/VerbaFabula.SyncBenchmark.csproj" />
 </Solution>

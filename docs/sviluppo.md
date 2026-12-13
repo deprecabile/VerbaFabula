@@ -39,7 +39,7 @@ Per personalizzare i valori iniziali, copia il file distribuito nel file locale.
 
 ## CI e release su GitHub
 
-Su ogni push e pull request, il [workflow CI](../.github/workflows/ci.yml) parte da un checkout pulito su `windows-latest` con .NET 11 stabile. Il job **Build e controlli offline** ripristina le dipendenze con la cache NuGet, compila in Release trattando gli avvisi come errori ed esegue la suite senza Codex e Antigravity nel `PATH`. Le prove live e il benchmark restano manuali. Se `git status --porcelain --untracked-files=all` segnala modifiche, eliminazioni o file non tracciati, il job elenca i percorsi e fallisce.
+Su ogni push e pull request, il [workflow CI](../.github/workflows/ci.yml) parte da un checkout pulito su `windows-latest` con .NET 11 stabile. Il job **Build e controlli offline** ripristina le dipendenze con la cache NuGet, compila in Release trattando gli avvisi come errori ed esegue la suite senza Codex e Antigravity nel `PATH`. Il job verifica subito che `git ls-files --deleted` sia vuoto e pubblica il report TRX come artefatto `controlli-offline` anche in caso di test falliti. Le prove live e il benchmark restano manuali. Se `git status --porcelain --untracked-files=all` segnala modifiche, eliminazioni o file non tracciati, il job elenca i percorsi e fallisce.
 
 Per integrare modifiche in `main`, i collaboratori devono aprire una pull request, aggiornare il ramo rispetto a `main` e superare **Build e controlli offline**. Gli amministratori possono continuare a fare push diretti su `main`. In quel caso la CI verifica il commit dopo il push.
 
@@ -54,6 +54,19 @@ Su ogni tag, dopo i controlli, **Pacchetto Windows** esegue `.\build_release.ps1
 
 ## Controlli
 
+Il progetto `VerbaFabula.Checks` usa MSTest 4.5.3. Il file `global.json` seleziona Microsoft.Testing.Platform per `dotnet test`. Esegui i comandi dalla radice del repository. Senza `VERBAFABULA_LIVE`, su Windows vengono eseguiti 29 test offline e saltate 11 prove live.
+
+```powershell
+dotnet test
+dotnet test --filter "TestCategory=Store"
+dotnet test --filter "TestCategory=Engine"
+dotnet test --report-trx
+```
+
+Per escludere sempre le prove live usa `dotnet test --filter "TestCategory!=Live"`. La CI e lo script di release applicano questo filtro, richiedono almeno 29 test e scrivono il report in `TestResults/`.
+
+Ogni test riceve una directory temporanea distinta, eliminata anche in caso di errore. La fixture condivisa cerca `VerbaFabula.slnx` risalendo dalla directory dell’eseguibile e ricava il percorso di `ambientazioni/`. I test sono sequenziali perché alcune prove modificano l’ambiente del processo. La compilazione copia `VerbaFabula.FakeCli` e le sue dipendenze in `FakeCli/` accanto ai test. Se manca l’eseguibile simulato, i test interessati falliscono.
+
 I controlli offline usano campagne temporanee e simulano entrambi i provider. Il test di isolamento apre tre partite in due ambientazioni, verifica la cartella effettiva del processo e i documenti di ogni ruolo e riapre le partite in ordine inverso. Verifica anche che un identificatore di conversazione di un’altra partita o fase venga scartato. I controlli incrementali esercitano salvataggi e viste con campagne sintetiche di 500 pagine, verificando aggiornamenti e recupero dei contenuti senza usare date dei file per saltare confronti.
 
 Lo stato usa la cartella stabile `stato/`. Le scritture registrano le operazioni confermate in `.transazione/confermata.json` e archiviano i nuovi contenuti in `.transazione/dati/` solo quando necessari. Diagnosi e strumenti di recupero devono preservare questi dati. I blocchi della campagna coordinano gli aggiornamenti. Il motore rimanda la sostituzione dei soli file occupati e applica i metadati per ultimi. Le viste persistenti dei ruoli sono sotto la cartella sorella `workspace/` e restano fino all’eliminazione della campagna. `workspace.txt` nella radice della campagna contiene la chiave informativa della vista e si rigenera dopo uno spostamento.
@@ -62,10 +75,6 @@ Lo stato usa la cartella stabile `stato/`. Le scritture registrano le operazioni
 
 Nelle prove locali un’opzione sconosciuta o un valore mancante hanno restituito `2` sia con `codex exec` 0.175.0 sia con `agy` 1.5.28. Il catalogo illustra perché le associazioni vanno verificate per singolo comando. Un’opzione sconosciuta ha dato `2` con `codex debug models` e `1` con `agy models`. Quest’ultimo codice ha anche altre cause e resta generico.
 
-```powershell
-dotnet run --project tests/VerbaFabula.Checks
-```
-
 `GameSessionChecks` verifica la sessione condivisa tra due osservatori, il rifiuto degli invii concorrenti, il recupero dei turni interrotti e il rilascio dei blocchi. `SessionNotesChecks` prova l'accesso in sola lettura, il passaggio dell'editor e il recupero dopo errori di lettura o scrittura.
 
 ### Accesso remoto
@@ -73,7 +82,7 @@ dotnet run --project tests/VerbaFabula.Checks
 La suite offline include `WebChecks`. Per eseguire solo le prove HTTPS usa il comando seguente.
 
 ```powershell
-dotnet run --project tests/VerbaFabula.Checks -c Release -- --web
+dotnet test --filter "TestCategory=Web"
 ```
 
 La prova avvia Kestrel su `127.0.0.1` con porta temporanea e certificato di test. Più client HTTP simulano i browser. Vengono controllati l'accesso alla rete e alle API, il riuso della porta della guida QR, le autorizzazioni, la revoca, gli eventi SSE, gli invii duplicati o concorrenti, la continuità del turno all'arresto del server e la scadenza dell'esclusiva delle note. Le prove isolate coprono anche i guasti di arresto della guida e la saturazione delle 512 richieste. Le campagne sono temporanee e i provider simulati.
@@ -127,7 +136,7 @@ Il cronometro parte prima di accodare l'operazione da un altro thread a priorit�
 ### Benchmark di sincronizzazione
 
 ```powershell
-dotnet run --project tests/VerbaFabula.Checks -c Release -- --benchmark-sync
+dotnet run --project tests/VerbaFabula.SyncBenchmark -c Release
 ```
 
 Il benchmark offline usa due campagne temporanee con 500 e 2.000 pagine wiki totali. Dopo il riscaldamento, esegue quattro ripetizioni per ogni limite di concorrenza (1, 2, 4 e 8), variandone l’ordine. Cambia una pagina oppure il 5% delle pagine, mantenendo invariata la lunghezza dei file. Controlla i contenuti su disco fuori dalla misurazione.
@@ -147,32 +156,43 @@ Il limite scelto è **4**. Il tempo relativo complessivo è del 39,1% rispetto a
 
 ### Prove con le CLI
 
-Per le prove live autentica la CLI interessata. I test usano campagne e dati sintetici temporanei. `--live-opening Codex` usa Codex con `gpt-6-luna` e ragionamento `low`. Su Windows la versione di Codex installata deve supportare la sandbox MXC richiesta dal runner. `--live-opening Antigravity` usa Antigravity con `gemini-4-hydrogen` e ragionamento `low`. Entrambi verificano ideazione e scelta della premessa, preparazione della scheda e delle trame, apertura, quindi due azioni in una sessione di gioco ripresa. Queste prove consumano quota.
+Le prove della categoria `Live` usano campagne sintetiche temporanee e **consumano quota**. Autentica la CLI interessata. Imposta `VERBAFABULA_LIVE` esattamente a `Codex` o `Antigravity`. Qualunque altro valore lascia le prove saltate. Senza filtro, la variabile abilita tutte le prove del provider selezionato. Per eseguire una sola prova usa il nome completo del metodo.
 
 ```powershell
-dotnet run --project tests/VerbaFabula.Checks -- --live-opening Codex
-dotnet run --project tests/VerbaFabula.Checks -- --live-opening Antigravity
+$env:VERBAFABULA_LIVE = "Codex"
+try {
+    dotnet test --filter "Name=OpeningCodexAsync"
+}
+finally {
+    Remove-Item Env:VERBAFABULA_LIVE
+}
 ```
 
-Le altre modalità live coprono scenari specifici.
+Le prove di apertura usano `gpt-6-luna` per Codex e `gemini-4-hydrogen` per Antigravity, con ragionamento `low`. Su Windows Codex richiede la sandbox MXC.
 
-| Opzione | Scopo |
-| --- | --- |
-| `--live` | Crea una campagna sintetica con Codex, prova una consulenza, gioca e ricarica. |
-| `--live-variety` | Confronta le trame di cinque campagne temporanee con lo stesso protagonista. Il confronto non garantisce unicità. |
-| `--live-wiki` | Prova consultazione e scrittura della wiki in una campagna di 100 turni simulati. |
-| `--live-character` | Prova un acquisto sintetico e controlla la registrazione nella scheda con il Consulente. |
-| `--live-antigravity` | Verifica schema JSON, accesso nativo ai file della vista e ripresa nello stesso workspace dopo la sostituzione dei dati. |
-| `--live-advisor Codex` | Verifica la consulenza Codex, la lettura di un avviso dalla wiki e il ricaricamento del testo. |
-| `--live-advisor Antigravity` | Esegue le stesse verifiche per Antigravity. |
+| Codex | Antigravity | Controllo |
+| --- | --- | --- |
+| `OpeningCodexAsync` | `OpeningAntigravityAsync` | Ideazione, scelta della premessa, preparazione della scheda e delle trame, apertura e due azioni con ripresa della sessione. |
+| `AdvisorCodexAsync` | `AdvisorAntigravityAsync` | Lettura di un avviso dalla wiki, risposta del Consulente e ricaricamento del testo. |
+| `PermissionsCodexAsync` | `PermissionsAntigravityAsync` | Verifica dei permessi nativi descritta di seguito. |
+| `CampaignCodexAsync` | — | Creazione, consulenza, scoperta e ripresa di una missione. |
+| `VarietyCodexAsync` | — | Confronto delle trame di cinque campagne con lo stesso protagonista, senza garanzia di unicità. |
+| `WikiCodexAsync` | — | Consultazione e scrittura della wiki in una campagna di 100 turni simulati. |
+| `CharacterCodexAsync` | — | Acquisto sintetico e registrazione nella scheda con il Consulente. |
+| — | `ResumeAntigravityAsync` | Schema JSON, accesso nativo ai file e ripresa nello stesso workspace dopo la sostituzione dei dati. |
 
 ## Verificare i permessi nativi
 
 Rilancia il controllo per il provider interessato dopo ogni aggiornamento della CLI o modifica al profilo dei permessi. Autentica prima la CLI. Per Codex esegui il controllo su Windows con la sandbox MXC disponibile. I comandi usano il profilo del repository, con precedenza per `agenti.settings.local.json`, e consumano quota solo quando li lanci esplicitamente.
 
 ```powershell
-dotnet run --project tests/VerbaFabula.Checks -- --live-permissions Codex
-dotnet run --project tests/VerbaFabula.Checks -- --live-permissions Antigravity
+$env:VERBAFABULA_LIVE = "Antigravity"
+try {
+    dotnet test --filter "Name=PermissionsAntigravityAsync"
+}
+finally {
+    Remove-Item Env:VERBAFABULA_LIVE
+}
 ```
 
 Il controllo crea viste di ruolo e una cartella sorella con file sintetici temporanei. Verifica la lettura del GM prima e dopo la ripresa della stessa sessione e la creazione di una pagina wiki da parte del GM e del Curatore. Controlla che il Consulente e l'Autore possano leggere la wiki, che le fonti e la wiki dei ruoli di sola lettura siano protette e che la CLI blocchi lettura, creazione e sovrascrittura nella cartella sorella.
@@ -187,4 +207,4 @@ Il README presenta il gioco e accompagna chi scarica i sorgenti fino alla prima 
 
 Usa quattro spazi in C# e XAML, namespace file-scoped e parentesi graffe sulla riga seguente. Tipi e metodi usano PascalCase, parametri e variabili locali camelCase, metodi asincroni il suffisso `Async`. Mantieni in italiano i testi mostrati al giocatore e i contenuti delle ambientazioni.
 
-Definisci i colori dell'interfaccia soltanto in `src/VerbaFabula.Desktop/Theme/Palette.xaml` e riusa le risorse con la chiave esistente. Estendi i controlli della suite corrispondente e registra le nuove suite in `tests/VerbaFabula.Checks/Program.cs`.
+Definisci i colori dell'interfaccia soltanto in `src/VerbaFabula.Desktop/Theme/Palette.xaml` e riusa le risorse con la chiave esistente. Estendi la suite corrispondente. Per una nuova suite aggiungi un metodo `[TestMethod]` con `[TestCategory("NomeSuite")]` in `OfflineTests`, oppure crea una classe `[TestClass]` derivata da `CheckFixture` per scenari separati. Usa `Scratch` per le scritture e `Repo` e `Settings` per le risorse condivise. Mantieni le prove autenticate nelle classi della categoria `Live` con la condizione del provider.

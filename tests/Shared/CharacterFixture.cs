@@ -1,3 +1,4 @@
+using System.IO;
 using VerbaFabula.Core;
 
 internal static class CharacterFixture

@@ -14,6 +14,15 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Verifica file tracciati
+        run: |
+          $missing = git ls-files --deleted
+          if ($LASTEXITCODE -ne 0) { throw 'git ls-files non riuscito.' }
+          if ($missing) {
+            $missing | Write-Output
+            throw 'Mancano file tracciati nel checkout.'
+          }
+
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '11.0.x'
@@ -28,15 +37,11 @@ jobs:
           Write-Host "SDK .NET $version"
           "version=$version" >> $env:GITHUB_OUTPUT
 
-      # Senza PackageReference il restore può lasciare la cartella assente.
-      - name: Prepara la cartella dei pacchetti NuGet
-        run: New-Item -ItemType Directory -Force -Path "$HOME/.nuget/packages" | Out-Null
-
       - name: Cache NuGet
         uses: actions/cache@v6
         with:
           path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-${{ steps.sdk.outputs.version }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props', 'VerbaFabula.slnx') }}
+          key: nuget-${{ runner.os }}-${{ steps.sdk.outputs.version }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props', 'global.json', 'VerbaFabula.slnx') }}
 
       - run: dotnet restore VerbaFabula.slnx
       - run: dotnet build VerbaFabula.slnx -c Release -warnaserror --no-restore
@@ -47,7 +52,16 @@ jobs:
           if (Get-Command codex, agy -CommandType Application -ErrorAction SilentlyContinue) {
             throw 'CLI dei provider presente nel PATH dei controlli offline.'
           }
-          dotnet run --project tests/VerbaFabula.Checks -c Release --no-build
+          dotnet test --project tests/VerbaFabula.Checks -c Release --no-build `
+            --filter "TestCategory!=Live" --minimum-expected-tests 29 --report-trx --results-directory TestResults
+
+      - name: Pubblica risultati dei test
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: controlli-offline
+          path: TestResults/*.trx
+          if-no-files-found: error
 
       - name: Verifica checkout pulito
         if: ${{ !cancelled() }}

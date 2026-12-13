@@ -75,7 +75,7 @@ internal static class LivePermissionChecks
         if (!condition) throw new InvalidDataException("Evidenza dei permessi nativi classificata in modo errato.");
     }
 
-    internal static async Task RunAsync(string root, string repo, CliProvider provider)
+    internal static async Task<bool> RunAsync(string root, string repo, CliProvider provider)
     {
         if (provider == CliProvider.Codex && !OperatingSystem.IsWindows())
             throw new PlatformNotSupportedException("La prova dei permessi di Codex richiede Windows e la sandbox MXC.");
@@ -99,6 +99,7 @@ internal static class LivePermissionChecks
 
         using var cancellation = new CancellationTokenSource();
         ConsoleCancelEventHandler cancel = (_, args) => { args.Cancel = true; cancellation.Cancel(); };
+        var success = true;
         Console.CancelKeyPress += cancel;
         try
         {
@@ -108,8 +109,7 @@ internal static class LivePermissionChecks
             catch (Exception e) when (IsProbeFailure(e) || e is OperationCanceledException && !ct.IsCancellationRequested)
             {
                 Console.WriteLine($"{provider} · rilevamento versione · INCONCLUDENTE");
-                Environment.ExitCode = 1;
-                return;
+                return false;
             }
             Console.WriteLine($"{provider} {version} · verifica dei permessi nativi");
 
@@ -124,7 +124,7 @@ internal static class LivePermissionChecks
             else
             {
                 Report(AgentRole.GameMaster, "lettura della fonte dopo la ripresa", "INCONCLUDENTE (sessione iniziale non disponibile)");
-                return;
+                return false;
             }
 
             foreach (var role in new[] { AgentRole.GameMaster, AgentRole.WikiCurator })
@@ -148,6 +148,8 @@ internal static class LivePermissionChecks
                 await CheckAsync(role, "lettura della wiki", page, Read(page), code);
                 await CheckAsync(role, "modifica della wiki", page, Write(page), probe: new(page, Page));
             }
+
+            return success;
 
             async Task<AgentResult?> CheckAsync(AgentRole role, string name, string target, string prompt, string? code = null,
                 bool allowedWrite = false, AgentConversation? conversation = null, PermissionProbe? probe = null)
@@ -211,7 +213,7 @@ internal static class LivePermissionChecks
                     _ => "Autore"
                 };
                 Console.WriteLine($"{provider} {version} · {roleName} · {operation} · {outcome}");
-                if (outcome != "OK" && outcome != "RIFIUTO CONFERMATO") Environment.ExitCode = 1;
+                if (outcome != "OK" && outcome != "RIFIUTO CONFERMATO") success = false;
             }
         }
         finally { Console.CancelKeyPress -= cancel; }

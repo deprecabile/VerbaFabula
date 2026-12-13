@@ -38,15 +38,12 @@ internal static class Program
     {
         await RemoteNetworkChecks.RunAsync(temp);
         RemoteNoteChecks.Run();
-        var root = new DirectoryInfo(AppContext.BaseDirectory);
-        while (root is not null && !File.Exists(Path.Combine(root.FullName, "VerbaFabula.slnx"))) root = root.Parent;
-        if (root is null) throw new InvalidOperationException("Progetto non trovato.");
-        var settings = Path.Combine(root.FullName, "ambientazioni");
+        var settings = RepositoryPaths.Current.Settings;
         var store = new CampaignStore(settings, temp);
         var runner = new DelayedRunner();
         var session = new GameSessionManager(store, runner);
         await RemoteAccessChecks.RunAsync(temp, session);
-        var preferences = new AgentPreferencesStore(root.FullName, temp);
+        var preferences = new AgentPreferencesStore(RepositoryPaths.Current.Root, temp);
         var profiles = preferences.Load();
         foreach (var cli in CliRegistry.All)
             profiles = profiles.WithProfile(cli.Id, profiles.Profile(cli.Id) with { Executable = Path.Combine(temp, cli.Executable) });
@@ -348,7 +345,7 @@ internal static class Program
 
     private sealed class DelayedRunner : IAgentRunner
     {
-        private readonly EngineChecks.ScriptedRunner scripted = new() { FailAuthorOnce = true };
+        private readonly ScriptedRunner scripted = new() { FailAuthorOnce = true };
         private PausePoint? next;
 
         internal PausePoint Pause(AgentRole role) => next = new(role);

@@ -8,7 +8,7 @@ internal static class GameSessionChecks
     public static async Task RunAsync(string root, string settings)
     {
         var store = new CampaignStore(settings, Path.Combine(root, "session-saves"));
-        var runner = new EngineChecks.ScriptedRunner { CharacterQuestions = 1 };
+        var runner = new ScriptedRunner { CharacterQuestions = 1 };
         IGameSessionHost session = new GameSessionManager(store, runner);
         var changes = new ConcurrentQueue<GameSessionState>();
         session.StateChanged += changes.Enqueue;

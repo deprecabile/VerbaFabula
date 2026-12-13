@@ -117,7 +117,12 @@ function Copy-UnmanagedFiles([string]$Source, [string]$Target, $PreviousFiles, [
 
 if ($Options -notcontains '--skipTest') {
     Invoke-Dotnet @('build', (Join-Path $projectRoot 'VerbaFabula.slnx'), '-c', 'Release', '--nologo')
-    Invoke-Dotnet @('run', '--project', (Join-Path $projectRoot 'tests\VerbaFabula.Checks'), '-c', 'Release', '--no-build')
+    Push-Location -LiteralPath $projectRoot
+    try {
+        Invoke-Dotnet @('test', '--project', 'tests\VerbaFabula.Checks', '-c', 'Release', '--no-build',
+            '--filter', 'TestCategory!=Live', '--minimum-expected-tests', '29', '--report-trx', '--results-directory', 'TestResults')
+    }
+    finally { Pop-Location }
 }
 if ($Options -contains '--testOnly') { return }
 

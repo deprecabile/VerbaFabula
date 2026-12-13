@@ -9,7 +9,9 @@ La soluzione `VerbaFabula.slnx` separa il motore narrativo, la sessione applicat
 | `src/VerbaFabula.Agents/` | Avvio delle CLI Codex e Antigravity e caricamento dei profili per ruolo. |
 | `src/VerbaFabula.Desktop/` | Applicazione WPF, finestre, impostazioni, rete Windows, certificati e conversione RTF. Stili e palette in `Theme/`. |
 | `src/VerbaFabula.Web/` | Server HTTPS, associazione dei dispositivi, API della sessione e interfaccia per il browser. Dipende da Application e dal framework ASP.NET Core. |
-| `tests/VerbaFabula.Checks/` | Controlli eseguibili con fixture temporanee e provider simulati. |
+| `tests/VerbaFabula.Checks/` | Test MSTest su Microsoft.Testing.Platform con fixture isolate e prove live facoltative. |
+| `tests/VerbaFabula.FakeCli/` | Processo simulato avviato dai runner Codex e Antigravity nei test offline. |
+| `tests/VerbaFabula.SyncBenchmark/` | Console per la misura manuale della sincronizzazione. |
 | `tests/VerbaFabula.WpfChecks/` | Prove di reattività della finestra Windows con agenti simulati. |
 
 ## Sessione applicativa
