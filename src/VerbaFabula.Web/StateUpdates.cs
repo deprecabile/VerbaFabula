@@ -25,6 +25,8 @@ internal static class StateUpdates
         Set(result, "stopping", SessionField.Stopping, s.Stopping);
         Set(result, "idle", SessionField.Idle, s.Idle);
         Set(result, "inMenu", SessionField.InMenu, s.InMenu);
+        Set(result, "agentsAvailable", SessionField.AgentsAvailable, s.AgentsAvailable);
+        Set(result, "agentNotice", SessionField.AgentNotice, s.AgentNotice);
         Set(result, "canCreate", SessionField.CanCreate, s.CanCreate);
         Set(result, "canLoad", SessionField.CanLoad, s.CanLoad);
         Set(result, "canAct", SessionField.CanAct, s.CanAct);

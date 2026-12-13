@@ -12,12 +12,13 @@ namespace VerbaFabula.Desktop;
 
 public partial class MainWindow : Window
 {
-    private readonly IGameSession session;
+    private readonly IGameSessionHost session;
     private readonly AgentPreferencesStore preferences;
     private readonly string settingsRoot;
     private readonly string? userDirectory;
     private RemoteAccess? remote;
     private bool editingSettings;
+    private string? dismissedAgentNotice;
     private GameSessionState rendered = new();
     private Guid? cursor;
     private int renderQueued;
@@ -25,7 +26,7 @@ public partial class MainWindow : Window
     private bool closing;
     private bool canClose;
 
-    public MainWindow(string settingsRoot, IGameSession session, AgentPreferencesStore preferences, string? userDirectory = null)
+    public MainWindow(string settingsRoot, IGameSessionHost session, AgentPreferencesStore preferences, string? userDirectory = null)
     {
         InitializeComponent();
         this.settingsRoot = settingsRoot;
@@ -56,6 +57,7 @@ public partial class MainWindow : Window
     private async void WindowLoaded(object sender, RoutedEventArgs e)
     {
         session.StateChanged += SessionStateChanged;
+        DiscoverAgents();
         Render();
         if (rendered.InMenu) await session.RefreshCatalogAsync();
     }
@@ -108,7 +110,8 @@ public partial class MainWindow : Window
             GameNav.Visibility = SessionArea.Visibility = Visibility.Collapsed;
             MenuArea.Visibility = Visibility.Visible;
         }
-        SetStatus(next.Status);
+        ShowAgentBanner(next);
+        SetStatus(next.CanPrepare && next.Status == next.PreparationNotice ? null : next.Status);
         UpdateControls();
     }
 
@@ -133,16 +136,35 @@ public partial class MainWindow : Window
     {
         Dispatcher.Invoke(() =>
         {
+            var providerName = CliRegistry.Get(provider).Name;
             var message = $"Le impostazioni IA non erano valide. Ho ripristinato i valori predefiniti.\n" +
-                $"CLI attiva: {provider}\nCopia delle impostazioni precedenti: {backup}";
+                $"CLI attiva: {providerName}\nCopia delle impostazioni precedenti: {backup}";
             var current = session.Current;
             if (!current.Cancellable)
                 MessageBox.Show(this, message, "Impostazioni IA ripristinate", MessageBoxButton.OK, MessageBoxImage.Information);
-            else if (MessageBox.Show(this, message + $"\n\nInviare la richiesta a {provider}?",
+            else if (MessageBox.Show(this, message + $"\n\nInviare la richiesta a {providerName}?",
                 "Impostazioni IA ripristinate", MessageBoxButton.YesNo, MessageBoxImage.Question,
                 MessageBoxResult.No) != MessageBoxResult.Yes)
                 session.CancelCurrentOperation(current.OperationId);
         });
+    }
+
+    private CliSelection? DiscoverAgents()
+    {
+        try
+        {
+            var selection = preferences.Discover();
+            bool available = selection.Available.Count > 0;
+            session.SetAgentAvailability(available, available ? selection.Notice :
+                $"VerbaFabula ha bisogno di una CLI IA per funzionare. Installa {CliRegistry.Names} oppure verifica il PATH di Windows.");
+            return selection;
+        }
+        catch (Exception ex) when (ex is System.IO.InvalidDataException or System.IO.IOException or UnauthorizedAccessException)
+        {
+            session.SetAgentAvailability(false, "Impossibile leggere le impostazioni IA. Controlla la configurazione sul PC.");
+            MessageBox.Show(this, ex.Message, "Impostazioni IA", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return null;
+        }
     }
 
     private void AgentSettingsClick(object sender, RoutedEventArgs e)
@@ -151,12 +173,18 @@ public partial class MainWindow : Window
         UpdateControls();
         try
         {
-            if (session.Current.Idle) new AgentSettingsWindow(preferences) { Owner = this }.ShowDialog();
+            if (session.Current.Idle && DiscoverAgents() is { } selection)
+            {
+                Render();
+                if (new AgentSettingsWindow(preferences, selection) { Owner = this }.ShowDialog() == true)
+                    session.SetAgentAvailability(true);
+            }
         }
         catch (Exception ex) { SetStatus(ex.Message); }
         finally
         {
             editingSettings = false;
+            Render();
             UpdateControls();
         }
     }
@@ -266,8 +294,8 @@ public partial class MainWindow : Window
             SceneHeader.Text = next.Scene is { } scene
                 ? $"{scene.LocationName} · {scene.Day} {scene.Month} {scene.Year}, {scene.Time} · {scene.TemperatureC}°C {scene.Weather}"
                 : next.Phase == CampaignPhase.AwaitingAnswer ? "Il Game Master attende un chiarimento sul personaggio."
-                : next.Phase == CampaignPhase.Character ? "Il Game Master sta preparando il personaggio."
-                : "La scena iniziale è in preparazione.";
+                : next.Phase == CampaignPhase.Character ? "Personaggio da completare."
+                : "Scena iniziale da completare.";
         if (changing)
         {
             GameMaster.ClearSearch();
@@ -338,10 +366,32 @@ public partial class MainWindow : Window
 
     private bool CanFocusChat(ChatPanel panel) => !closing && rendered.Idle && panel.IsVisible && !NotesTab.IsSelected;
 
+    private void DismissAgentNoticeClick(object sender, RoutedEventArgs e)
+    {
+        dismissedAgentNotice = rendered.AgentNotice;
+        ShowAgentBanner(rendered);
+    }
+
+    private void ShowAgentBanner(GameSessionState state)
+    {
+        bool missing = !state.AgentsAvailable;
+        bool retry = state.CanPrepare;
+        if (state.AgentNotice != dismissedAgentNotice) dismissedAgentNotice = null;
+        bool changed = !missing && state.Campaign is null && state.AgentNotice != null && dismissedAgentNotice == null;
+        DismissAgentNotice.Visibility = changed ? Visibility.Visible : Visibility.Collapsed;
+        AgentBanner.Visibility = missing || retry || changed ? Visibility.Visible : Visibility.Collapsed;
+        RetryButton.Visibility = retry ? Visibility.Visible : Visibility.Collapsed;
+        BannerSettings.Visibility = missing ? Visibility.Visible : Visibility.Collapsed;
+        BannerTitle.Text = missing ? "Nessuna CLI IA disponibile" :
+            retry ? "Preparazione interrotta" : "CLI attiva modificata";
+        BannerText.Text = retry ? state.PreparationNotice ?? "Riprendi la preparazione dallo stato salvato." :
+            state.AgentNotice ?? "Apri Impostazioni IA per verificare le CLI disponibili.";
+    }
+
     private void SetStatus(string? text)
     {
         StatusText.Text = text ?? "";
-        StatusArea.Visibility = string.IsNullOrWhiteSpace(text) && rendered.Idle && !rendered.CanPrepare
+        StatusArea.Visibility = string.IsNullOrWhiteSpace(text) && rendered.Idle
             ? Visibility.Collapsed : Visibility.Visible;
     }
 
@@ -351,7 +401,7 @@ public partial class MainWindow : Window
         MenuArea.IsEnabled = rendered.InMenu && !IsDeleteDialogOpen;
         RemoteAccessButton.IsEnabled = !closing && !rendered.Stopping && !IsDeleteDialogOpen;
         if (remote is not null) remote.Server.Paused = closing || editingSettings || IsDeleteDialogOpen;
-        AgentSettingsButton.IsEnabled = rendered.Idle && !IsDeleteDialogOpen;
+        BannerSettings.IsEnabled = AgentSettingsButton.IsEnabled = rendered.Idle && !IsDeleteDialogOpen;
         SessionArea.IsEnabled = GameNav.IsEnabled = !rendered.Stopping && rendered.Operation != GameOperation.Leave;
         MenuNav.IsEnabled = rendered.CanLeave;
         CreateButton.IsEnabled = rendered.CanCreate && SettingsList.SelectedItem is SettingEntry
@@ -360,7 +410,6 @@ public partial class MainWindow : Window
         GameMaster.AllowSending(rendered.CanAct);
         Advisor.AllowSending(rendered.CanAdvise);
         Advisor.ClearChatButton.IsEnabled = rendered.CanClearAdvisor;
-        RetryButton.Visibility = rendered.CanPrepare ? Visibility.Visible : Visibility.Collapsed;
         BusyBar.Visibility = rendered.Idle ? Visibility.Collapsed : Visibility.Visible;
         CancelButton.Visibility = rendered.Cancellable ? Visibility.Visible : Visibility.Collapsed;
         CancelButton.IsEnabled = rendered.CanCancel;

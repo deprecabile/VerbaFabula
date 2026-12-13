@@ -14,9 +14,9 @@ internal static class PreferencesChecks
         var store = new AgentPreferencesStore(root, user);
         File.Copy(Path.Combine(repo, AgentPreferencesStore.DefaultsFile), defaults);
         var shipped = store.Load();
-        Require(shipped.Active == CliProvider.Codex && shipped.Codex.Executable == "codex.exe" &&
-            shipped.Antigravity.Executable == "agy.exe" && shipped.Antigravity.Roles.Values.All(r => r.Model == null)
-            && shipped.Codex.Roles[AgentRole.WikiCurator].Model != null && !File.Exists(personal),
+        Require(shipped.Active == CliProvider.Antigravity && shipped.Profile(CliProvider.Codex).Executable == "codex.exe" &&
+            shipped.Profile(CliProvider.Antigravity).Executable == "agy.exe" && shipped.Profile(CliProvider.Antigravity).Roles.Values.All(r => r.Model == null)
+            && shipped.Profile(CliProvider.Codex).Roles[AgentRole.WikiCurator].Model != null && !File.Exists(personal),
             "Profili distribuiti incompleti.");
         var source = JsonNode.Parse(File.ReadAllText(defaults))!;
         source["active"] = "Antigravity";
@@ -25,16 +25,33 @@ internal static class PreferencesChecks
         File.WriteAllText(local, source.ToJsonString());
         var configured = store.Load();
         Require(configured.Active == CliProvider.Antigravity &&
-            configured.Codex.Executable == Path.Combine(root, "bin", "codex.exe") &&
-            configured.Antigravity.Executable == Path.Combine(root, "bin", "agy.exe"),
+            configured.Profile(CliProvider.Codex).Executable == Path.Combine(root, "bin", "codex.exe") &&
+            configured.Profile(CliProvider.Antigravity).Executable == Path.Combine(root, "bin", "agy.exe"),
             "Precedenza o percorsi del profilo locale errati.");
-        store.Save(shipped);
+        store.Save(shipped with { Active = CliProvider.Codex });
         var original = File.ReadAllBytes(personal);
         Require(store.Load().Active == CliProvider.Codex && File.ReadAllBytes(personal).SequenceEqual(original),
             "Preferenze personali valide alterate.");
         File.WriteAllText(personal, source.ToJsonString());
-        Require(store.Load().Codex.Executable == Path.Combine(user, "bin", "codex.exe"),
+        Require(store.Load().Profile(CliProvider.Codex).Executable == Path.Combine(user, "bin", "codex.exe"),
             "Percorso relativo delle preferenze personali errato.");
+
+        var partial = source.DeepClone().AsObject();
+        partial.Remove("antigravity");
+        partial["codex"]!["timeoutSeconds"] = 123;
+        File.WriteAllText(personal, partial.ToJsonString());
+        var inherited = store.Load();
+        Require(inherited.Profile(CliProvider.Antigravity).Executable == Path.Combine(root, "bin", "agy.exe") &&
+            inherited.Profile(CliProvider.Codex).TimeoutSeconds == 123 &&
+            inherited.Profile(CliProvider.Codex).Executable == Path.Combine(user, "bin", "codex.exe") &&
+            File.ReadAllText(personal) == partial.ToJsonString() && Directory.GetFiles(user, "*.bak").Length == 0,
+            "Profilo aggiunto dai predefiniti senza riscrivere il file personale.");
+        var limited = source.DeepClone().AsObject();
+        limited.Remove("antigravity");
+        File.WriteAllText(local, limited.ToJsonString());
+        Require(store.Load().Profile(CliProvider.Antigravity).Executable == "agy.exe",
+            "Profilo assente anche dalla configurazione locale.");
+        File.WriteAllText(local, source.ToJsonString());
 
         var backups = new List<string>();
         store.Restored += (active, backup) =>
@@ -52,6 +69,8 @@ internal static class PreferencesChecks
                 settings.Active == CliProvider.Antigravity && store.Load().Active == settings.Active &&
                 backups.Count == before + 1, "Ripristino o conservazione del file originale falliti.");
         }
+        partial["sconosciuto"] = new JsonObject();
+        Restore(partial.ToJsonString());
         Restore("{");
         Restore("null");
         Restore("""{"active":"Codex"}""");

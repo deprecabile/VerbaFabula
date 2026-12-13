@@ -3,6 +3,11 @@ using VerbaFabula.Core;
 
 namespace VerbaFabula.Application;
 
+public interface IGameSessionHost : IGameSession
+{
+    void SetAgentAvailability(bool available, string? notice = null);
+}
+
 public interface IGameSession
 {
     GameSessionState Current { get; }
@@ -47,6 +52,9 @@ public sealed record GameSessionState
     public GameCatalog Catalog { get; init; } = new([], []);
     public PlayingCampaign? Campaign { get; init; }
     public NotesState? Notes { get; init; }
+    public bool AgentsAvailable { get; init; } = true;
+    public string? AgentNotice { get; init; }
+    public string? PreparationNotice { get; init; }
     public string? Status { get; init; }
     public GameOperation? Operation { get; init; }
     public long OperationId { get; init; }
@@ -55,14 +63,14 @@ public sealed record GameSessionState
 
     public bool Idle => Operation is null && !Stopping;
     public bool InMenu => Idle && Campaign is null;
-    public bool CanCreate => InMenu && Catalog.Settings.Length > 0;
+    public bool CanCreate => AgentsAvailable && InMenu && Catalog.Settings.Length > 0;
     public bool CanLoad => InMenu && Catalog.Campaigns.Length > 0;
     public bool CanDelete => CanLoad;
     public bool CanLeave => Idle && Campaign is not null;
-    public bool CanAct => Idle && Campaign is { NeedsPreparation: false };
-    public bool CanAdvise => Idle && Campaign is { Phase: CampaignPhase.Playing };
+    public bool CanAct => AgentsAvailable && Idle && Campaign is { NeedsPreparation: false };
+    public bool CanAdvise => AgentsAvailable && Idle && Campaign is { Phase: CampaignPhase.Playing };
     public bool CanClearAdvisor => Idle && Campaign is { AdvisorChat.Length: > 0 };
-    public bool CanPrepare => Idle && Campaign is { NeedsPreparation: true };
+    public bool CanPrepare => AgentsAvailable && Idle && Campaign is { NeedsPreparation: true };
     public bool Cancellable => Operation is GameOperation.Create or GameOperation.Load or GameOperation.Act
         or GameOperation.Advise or GameOperation.ClearAdvisor or GameOperation.Prepare;
     public bool CanCancel => Cancellable && !Cancelling && !Stopping;

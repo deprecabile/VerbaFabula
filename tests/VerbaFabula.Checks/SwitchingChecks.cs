@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Text;
 using System.Text.Json;
 using VerbaFabula.Agents;
@@ -312,11 +313,13 @@ internal static class SwitchingChecks
             role => new RoleOptions(Model: $"fixture-codex-{role}", ReasoningEffort: Effort(role)));
         var agy = Enum.GetValues<AgentRole>().ToDictionary(role => role,
             role => new RoleOptions(Model: $"fixture-antigravity-{role}", ReasoningEffort: Effort(role)));
-        store.Save(new(CliProvider.Codex, new(executable, 17, codex), new(executable, 15, agy)));
+        store.Save(new(CliProvider.Codex, ImmutableDictionary<CliProvider, CliProfile>.Empty
+            .Add(CliProvider.Codex, new(executable, 17, codex.ToImmutableDictionary()))
+            .Add(CliProvider.Antigravity, new(executable, 15, agy.ToImmutableDictionary()))));
         var configured = store.Load();
         await CampaignIsolationChecks.RunAsync(root, store);
-        Require(configured.Codex.Roles[AgentRole.WikiCurator] == codex[AgentRole.WikiCurator] &&
-            configured.Antigravity.Roles[AgentRole.WikiCurator] == agy[AgentRole.WikiCurator],
+        Require(configured.Profile(CliProvider.Codex).Roles[AgentRole.WikiCurator] == codex[AgentRole.WikiCurator] &&
+            configured.Profile(CliProvider.Antigravity).Roles[AgentRole.WikiCurator] == agy[AgentRole.WikiCurator],
             "Il profilo esplicito del Curatore non è stato conservato.");
         using (var json = JsonDocument.Parse(File.ReadAllText(Path.Combine(user, "agenti.json"))))
         {
@@ -361,8 +364,9 @@ internal static class SwitchingChecks
                      (CliProvider.Codex, true), (CliProvider.Antigravity, false), (CliProvider.Codex, false) })
         {
             var loaded = store.Load();
-            store.Save(loaded with { Active = provider, Codex = loaded.Codex with
-                { Executable = provider == CliProvider.Codex ? executable : Path.Combine(root, "codex-assente.exe") } });
+            var profile = loaded.Profile(CliProvider.Codex) with
+                { Executable = provider == CliProvider.Codex ? executable : Path.Combine(root, "codex-assente.exe") };
+            store.Save(loaded.WithProfile(CliProvider.Codex, profile) with { Active = provider });
             if (reopen)
             {
                 campaigns = Open();
@@ -434,7 +438,8 @@ internal static class SwitchingChecks
         var preferences = store.Load();
         try
         {
-            store.Save(preferences with { Antigravity = preferences.Antigravity with { TimeoutSeconds = 1 } });
+            var timed = preferences.Profile(CliProvider.Antigravity) with { TimeoutSeconds = 1 };
+            store.Save(preferences.WithProfile(CliProvider.Antigravity, timed));
             await DiagnosticsChecks.ExpectFailureAsync<TimeoutException>("scadenza Antigravity",
                 "Antigravity ha superato il limite di 1 secondo.",
                 () => engine.ActAsync(newGame.Info.Path, "attendi", default));

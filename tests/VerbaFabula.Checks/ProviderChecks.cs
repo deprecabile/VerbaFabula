@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Text;
 using System.Text.Json;
 using VerbaFabula.Agents;
@@ -182,8 +183,8 @@ internal static class ProviderChecks
         var settings = new AgentPreferencesStore(root, Path.Combine(root, "provider-di-prova"));
         var executable = Path.ChangeExtension(typeof(ProviderChecks).Assembly.Location, ".exe");
         var profile = new CliProfile(executable, 15, Enum.GetValues<AgentRole>()
-            .ToDictionary(role => role, _ => new RoleOptions("modello-di-prova", "high")));
-        settings.Save(new(CliProvider.Codex, profile, profile));
+            .ToImmutableDictionary(role => role, _ => new RoleOptions("modello-di-prova", "high")));
+        settings.Save(new(CliProvider.Codex, CliRegistry.All.ToImmutableDictionary(cli => cli.Id, _ => profile)));
         var runner = new ConfiguredAgentRunner(settings);
         var workspace = Path.Combine(root, "vista di prova");
         var wiki = Directory.CreateDirectory(Path.Combine(workspace, "wiki", "pubblica")).FullName;

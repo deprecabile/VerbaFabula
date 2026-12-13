@@ -158,6 +158,22 @@ internal static class WebChecks
         server.Paused = true;
         Check((await tab.PostAsJsonAsync("/api/campaigns/create", create)).StatusCode == HttpStatusCode.Conflict, "dialogo WPF");
         server.Paused = false;
+        session.SetAgentAvailability(false, @"CLI non disponibile in C:\Utenti\Riservato\bin\codex.exe");
+        var privateNotice = await JsonAsync(await tab.GetAsync("/api/state"));
+        Check(privateNotice.GetProperty("agentNotice").GetString() == "Controlla le impostazioni IA sul PC." &&
+            !privateNotice.GetRawText().Contains("Riservato"), "nessun percorso locale nell’avviso IA");
+        session.SetAgentAvailability(false, "Nessuna CLI IA disponibile");
+        var disabled = await JsonAsync(await tab.GetAsync("/api/state"));
+        Check(!disabled.GetProperty("canCreate").GetBoolean() && !disabled.GetProperty("agentsAvailable").GetBoolean() &&
+            disabled.GetProperty("agentNotice").GetString() == "Nessuna CLI IA disponibile", "avviso IA nel catalogo");
+        var blocked = create with { requestId = Guid.NewGuid() };
+        await tab.PostAsJsonAsync("/api/campaigns/create", blocked);
+        await WaitAsync(tab, blocked.requestId, "Rejected");
+        Check(store.ListCampaigns().Count == 0 && session.Current.Campaign == null, "nessuna campagna senza CLI via Web");
+        session.SetAgentAvailability(true);
+        var enabled = await JsonAsync(await tab.GetAsync("/api/state?since=" + disabled.GetProperty("content").GetGuid()));
+        Check(enabled.GetProperty("canCreate").GetBoolean() && enabled.GetProperty("agentsAvailable").GetBoolean() &&
+            enabled.GetProperty("agentNotice").ValueKind == JsonValueKind.Null, "ripristino IA incrementale");
         await tab.PostAsJsonAsync("/api/campaigns/create", create);
         await WaitAsync(tab, create.requestId, "Completed");
         var id = session.Current.Campaign!.SessionId;

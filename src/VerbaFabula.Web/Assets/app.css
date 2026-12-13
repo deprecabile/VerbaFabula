@@ -70,7 +70,7 @@ svg { width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-wi
 .light { fill: var(--CompassLight); }
 .center { fill: var(--CompassCenter); }
 
-header, .brand, #connection, #notice, #progress, .title, .tools, .notesFooter, #scene {
+header, .brand, #connection, #agentNotice, #notice, #progress, .title, .tools, .notesFooter, #scene {
     display: flex;
     align-items: center;
     gap: .65rem;
@@ -94,15 +94,21 @@ header {
 }
 #connection.online::before { background: var(--Cool); }
 #feedback { flex-shrink: 0; }
-#notice, #progress {
+#agentNotice, #notice, #progress {
     align-items: safe center;
     padding: .35rem var(--space);
     font-size: .95rem;
     max-height: 23dvh;
     overflow-y: auto;
 }
+#agentNotice, #progress.interrupted {
+    background: var(--Raised);
+    color: var(--Accent);
+    border-bottom: 1px solid var(--Accent);
+    font-weight: 600;
+}
 #notice { color: var(--DangerInk); background: var(--DangerBackground); }
-#notice span, #status, #noteStatus { margin-right: auto; }
+#agentNotice span, #notice span, #status, #noteStatus { margin-right: auto; }
 #notice button { font-size: 1.5rem; padding: 0; }
 #progress { background: var(--Selected); }
 #progress button { color: var(--Accent); }

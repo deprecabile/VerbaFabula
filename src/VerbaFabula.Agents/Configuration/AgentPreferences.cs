@@ -1,15 +1,16 @@
+using System.Collections.Immutable;
+
 namespace VerbaFabula.Agents;
 
 public enum CliProvider { Codex, Antigravity }
 
-public sealed record AgentPreferences(CliProvider Active, CliProfile Codex, CliProfile Antigravity)
+public sealed record AgentPreferences(CliProvider Active, ImmutableDictionary<CliProvider, CliProfile> Profiles)
 {
-    public CliProfile Profile(CliProvider provider) => provider switch
-    {
-        CliProvider.Codex => Codex,
-        CliProvider.Antigravity => Antigravity,
-        _ => throw new ArgumentOutOfRangeException(nameof(provider))
-    };
+    public CliProfile Profile(CliProvider provider) => Profiles[provider];
 
-    internal bool IsValid => Enum.IsDefined(Active) && Codex?.IsValid == true && Antigravity?.IsValid == true;
+    public AgentPreferences WithProfile(CliProvider provider, CliProfile profile) =>
+        this with { Profiles = Profiles.SetItem(provider, profile) };
+
+    internal bool IsValid => Profiles.Count == CliRegistry.All.Count && Profiles.ContainsKey(Active) &&
+        CliRegistry.All.All(cli => Profiles.GetValueOrDefault(cli.Id)?.IsValid == true);
 }

@@ -9,7 +9,7 @@ public readonly record struct SequenceChange(bool Changed, int? AppendFrom = nul
 public enum SessionField
 {
     OperationId, Operation, Cancelling, Stopping, Idle, InMenu, CanCreate, CanLoad, CanAct, CanAdvise,
-    CanPrepare, CanLeave, CanCancel, Cancellable, CanClearAdvisor, Status,
+    CanPrepare, CanLeave, CanCancel, Cancellable, CanClearAdvisor, Status, AgentsAvailable, AgentNotice, PreparationNotice,
     NotesInUse, NotesPending, NotesError, NotesStatus, NotesRevision,
     CharacterName, SettingTitle, Number, Turn, Phase, NeedsPreparation,
     LocationName, Day, Month, Year, Time, TemperatureC, Weather
@@ -131,6 +131,8 @@ internal sealed class SessionUpdates
         var scene = c?.Scene;
         return new()
         {
+            [SessionField.PreparationNotice] = s.PreparationNotice,
+            [SessionField.AgentsAvailable] = s.AgentsAvailable, [SessionField.AgentNotice] = s.AgentNotice,
             [SessionField.OperationId] = s.OperationId, [SessionField.Operation] = s.Operation,
             [SessionField.Cancelling] = s.Cancelling, [SessionField.Stopping] = s.Stopping,
             [SessionField.Idle] = s.Idle, [SessionField.InMenu] = s.InMenu,

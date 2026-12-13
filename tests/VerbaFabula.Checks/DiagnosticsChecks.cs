@@ -31,7 +31,10 @@ internal static class DiagnosticsChecks
             AntigravityAgentRunner.DescribeFailure(new(2, "", """AGY_ERROR: {"status":"UNAUTHENTICATED"}"""), structuredOutput: true));
         CheckAntigravityErrorRecords();
         CheckAntigravityOutput();
-        return Task.CompletedTask;
+        var missing = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "assente.exe");
+        return ExpectFailureAsync<InvalidOperationException>("avvio senza percorsi privati",
+            "Impossibile avviare assente.exe. Verifica l’installazione della CLI e il percorso dell’eseguibile.",
+            () => CliProcess.RunAsync(CliProcess.StartInfo(missing, Path.GetTempPath()), "", default));
     }
 
     private static void CheckAntigravityErrorRecords()

@@ -1,10 +1,11 @@
+using System.Collections.Immutable;
 using VerbaFabula.Core;
 
 namespace VerbaFabula.Agents;
 
 public sealed record RoleOptions(string? Model = null, string? ReasoningEffort = null);
 
-public sealed record CliProfile(string Executable, int TimeoutSeconds, Dictionary<AgentRole, RoleOptions> Roles)
+public sealed record CliProfile(string Executable, int TimeoutSeconds, ImmutableDictionary<AgentRole, RoleOptions> Roles)
 {
     internal bool IsValid => !string.IsNullOrWhiteSpace(Executable) && !Executable.Contains('\0') &&
         TimeoutSeconds is >= 1 and <= 86400 && Roles != null && Roles.Count == Enum.GetValues<AgentRole>().Length &&

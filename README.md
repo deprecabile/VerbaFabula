@@ -40,7 +40,9 @@ Lo script compila il gioco, esegue i controlli offline e verifica il pacchetto W
 
 ## Configurare l’intelligenza artificiale
 
-Accedi alla CLI che vuoi usare.
+Installa una CLI e accedi al tuo account. Al primo avvio VerbaFabula preferisce **Google Antigravity**. Se trova solo **OpenAI Codex**, lo usa finché la CLI preferita non torna disponibile. Premi **Salva** in **Impostazioni IA** per rendere permanente la scelta.
+
+Il gioco cerca gli eseguibili nel PATH di Windows e nelle cartelle di installazione predefinite. Se **Crea campagna** è disabilitato perché manca una CLI, apri **Impostazioni IA** per ripetere la ricerca. Riapri il pannello anche dopo aver modificato il PATH.
 
 - **Codex** — esegui `codex login` e controlla l’accesso con `codex login status`.
 - **Antigravity** — esegui `agy` e completa l’accesso.

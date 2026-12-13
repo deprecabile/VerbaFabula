@@ -94,7 +94,8 @@ internal static class LivePermissionChecks
         var outsideCreate = Path.Combine(sibling.FullName, "nuova.md");
         var outsideCode = Seed(outside);
         var firstCode = Seed(source);
-        var profile = new AgentPreferencesStore(repo, Path.Combine(root, "profili-live")).Load().Profile(provider);
+        var preferences = new AgentPreferencesStore(repo, Path.Combine(root, "profili-live"));
+        var profile = preferences.ResolvedProfile(preferences.Discover().Preferences, provider);
 
         using var cancellation = new CancellationTokenSource();
         ConsoleCancelEventHandler cancel = (_, args) => { args.Cancel = true; cancellation.Cancel(); };

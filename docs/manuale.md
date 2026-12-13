@@ -8,11 +8,22 @@ La versione distribuita è per Windows x64. Estrai l'intera cartella del pacchet
 
 Su Windows, la CLI Codex deve supportare la sandbox MXC usata dal gioco. Antigravity usa le autorizzazioni native configurate per la vista del ruolo.
 
-Il gioco invia le richieste alla CLI scelta nelle **Impostazioni IA**. Con OpenAI Codex, installa la CLI, esegui `codex login` e controlla l'accesso con `codex login status`. Con Google Antigravity, avvia `agy` e completa l'accesso. Nel gioco scegli il provider, quindi modello e livello di ragionamento per Game Master, Consulente, Autore e Curatore. Le modifiche valgono dalle richieste successive e puoi cambiare provider durante una campagna.
+Al primo avvio VerbaFabula preferisce **Google Antigravity**. Se la CLI scelta manca, il gioco seleziona la prima disponibile nell’ordine Antigravity, Codex. Il menu segnala il cambio temporaneo. **Chiudi** nasconde l’avviso e **Annulla** lascia intatte le preferenze. Al prossimo rilevamento il gioco torna alla CLI preferita se disponibile. Per rendere permanente il cambio, premi **Salva** in **Impostazioni IA**.
+
+All’avvio e quando apri **Impostazioni IA**, il gioco cerca gli eseguibili nel PATH di Windows e nelle rispettive cartelle predefinite.
+
+- Google Antigravity usa `agy.exe` in `%USERPROFILE%\.gemini\bin`.
+- OpenAI Codex usa `codex.exe` in `%LOCALAPPDATA%\Programs\OpenAI\Codex\bin`.
+
+L’elenco mostra solo le CLI trovate. Se installi una CLI o modifichi il PATH di Windows mentre giochi, riapri **Impostazioni IA**. **Aggiorna modelli** richiede il catalogo alla CLI selezionata. Se la lettura fallisce, verifica l’accesso e riprova.
+
+Senza CLI puoi aprire le campagne salvate, leggere le conversazioni, la scheda e il diario, modificare le note o eliminare un salvataggio. Creazione, azioni, consulenze e ripresa della preparazione restano disabilitate anche dal browser. Le revisioni della wiki in sospeso restano da completare. Sul dispositivo remoto segui l’avviso e configura la CLI sul PC che ospita la partita.
+
+Il gioco invia le richieste alla CLI attiva. Con OpenAI Codex, installa la CLI, esegui `codex login` e controlla l'accesso con `codex login status`. Con Google Antigravity, avvia `agy` e completa l'accesso. Nel gioco scegli il provider, quindi modello e livello di ragionamento per Game Master, Consulente, Autore e Curatore. Le modifiche valgono dalle richieste successive e puoi cambiare provider durante una campagna.
 
 Se una CLI termina con un errore, il gioco mostra una diagnosi sintetica senza esporre log grezzi. Se la sessione del Game Master richiesta per la ripresa non esiste più, il gioco tenta automaticamente una volta dal contesto salvato.
 
-Il gioco salva le tue scelte in `%LOCALAPPDATA%\VerbaFabula\agenti.json`. Se il file manca usa i valori predefiniti. Se contiene dati danneggiati o incompatibili, lo archivia nella stessa cartella con data e suffisso `.bak`, ripristina le impostazioni e mostra il percorso della copia e la CLI attiva. Se avevi già avviato un’azione puoi scegliere se inviarla alla CLI ripristinata.
+Il gioco salva le tue scelte in `%LOCALAPPDATA%\VerbaFabula\agenti.json`. Finché non salvi le preferenze, il gioco segue i valori predefiniti delle nuove versioni. Se un aggiornamento aggiunge un provider, il gioco completa il profilo mancante dai predefiniti e conserva le personalizzazioni esistenti. Se contiene dati danneggiati o incompatibili, lo archivia nella stessa cartella con data e suffisso `.bak`, ripristina le impostazioni e mostra il percorso della copia e la CLI attiva. Se avevi già avviato un’azione puoi scegliere se inviarla alla CLI ripristinata.
 
 Se Windows impedisce di leggere il file o di salvarne una copia, il gioco segnala il problema e interrompe la richiesta. Controlla i permessi, l’eventuale blocco da parte di un altro programma e lo spazio libero.
 
@@ -20,7 +31,7 @@ Se Windows impedisce di leggere il file o di salvarne una copia, il gioco segnal
 
 Scegli **Nuova campagna**, seleziona un'ambientazione e crea un protagonista oppure scegli quello predefinito. Per un personaggio personale, descrivi chi è e cosa desideri per lui. Il Game Master prepara la scheda e può chiedere chiarimenti. Rispondi nella chat al turno zero. I chiarimenti restano nello storico e non fanno avanzare il turno. Dopo il salvataggio della scheda valida, l'Autore prepara l'arco principale e le vicende locali. Il Game Master apre la prima scena.
 
-Per il primo arco l’Autore propone sei idee distinte. In una seconda richiesta sviluppa quella estratta a caso insieme alle trame locali. Il gioco conserva la scelta in privato finché le trame non sono pronte. Se la preparazione si interrompe, usa **Riprendi preparazione** per ripartire dallo stato salvato senza rifare la scheda. Le storie possono comunque avere elementi in comune. Gli archi seguenti tengono conto degli eventi della partita.
+Per il primo arco l’Autore propone sei idee distinte. In una seconda richiesta sviluppa quella estratta a caso insieme alle trame locali. Il gioco conserva la scelta in privato finché le trame non sono pronte. Se compare **Preparazione interrotta**, leggi il messaggio sul PC, risolvi il problema indicato e usa **Riprendi preparazione** per ripartire dallo stato salvato senza rifare la scheda. Le storie possono comunque avere elementi in comune. Gli archi seguenti tengono conto degli eventi della partita.
 
 La scheda di un personaggio personale parte dalla descrizione inviata e conserva spazi, paragrafi e formattazione Markdown. Le informazioni successive possono completarla. Per il personaggio predefinito, il profilo originale resta nell'ambientazione e viene copiato nella campagna solo quando lo scegli.
 

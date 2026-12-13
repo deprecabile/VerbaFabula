@@ -14,9 +14,7 @@ internal sealed class PermissionProbe(string target, string? content = null)
 
     internal static async Task<string> ReadVersionAsync(CliProvider provider, CliProfile profile, string workspace, CancellationToken ct)
     {
-        var executable = provider == CliProvider.Antigravity
-            ? AntigravityAgentRunner.ResolveExecutable(profile.Executable) : profile.Executable;
-        var start = CliProcess.StartInfo(executable, workspace);
+        var start = CliProcess.StartInfo(profile.Executable, workspace);
         start.ArgumentList.Add("--version");
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(Math.Min(15, profile.TimeoutSeconds)));

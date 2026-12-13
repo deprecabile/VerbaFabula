@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using VerbaFabula.Agents;
 using VerbaFabula.Core;
 
@@ -9,9 +10,14 @@ internal static class LiveAgents
         var defaults = store.Load();
         static CliProfile ForTest(CliProfile profile, string model) => profile with
         {
-            Roles = Enum.GetValues<AgentRole>().ToDictionary(role => role, _ => new RoleOptions(model, "low"))
+            Roles = Enum.GetValues<AgentRole>().ToImmutableDictionary(role => role, _ => new RoleOptions(model, "low"))
         };
-        store.Save(new(provider, ForTest(defaults.Codex, "gpt-6-luna"), ForTest(defaults.Antigravity, "gemini-4-hydrogen")));
+        var settings = defaults
+            .WithProfile(CliProvider.Codex, ForTest(defaults.Profile(CliProvider.Codex), "gpt-6-luna"))
+            .WithProfile(CliProvider.Antigravity, ForTest(defaults.Profile(CliProvider.Antigravity), "gemini-4-hydrogen"));
+        store.Save(settings with { Active = provider });
+        if (!store.Discover().Available.Any(cli => cli.Id == provider))
+            throw new InvalidOperationException($"CLI {provider} non disponibile per il test.");
         return new ConfiguredAgentRunner(store);
     }
 }

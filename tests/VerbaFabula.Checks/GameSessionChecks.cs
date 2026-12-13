@@ -9,12 +9,17 @@ internal static class GameSessionChecks
     {
         var store = new CampaignStore(settings, Path.Combine(root, "session-saves"));
         var runner = new EngineChecks.ScriptedRunner { CharacterQuestions = 1 };
-        IGameSession session = new GameSessionManager(store, runner);
+        IGameSessionHost session = new GameSessionManager(store, runner);
         var changes = new ConcurrentQueue<GameSessionState>();
         session.StateChanged += changes.Enqueue;
         await session.RefreshCatalogAsync();
         Check(session.Current is { CanCreate: true, CanLoad: false } &&
             (await session.CreateCampaignAsync("fantasy", " ")).Outcome == CommandOutcome.Rejected, "catalogo e scelta personaggio");
+        session.SetAgentAvailability(false, "Nessuna CLI IA disponibile");
+        Check(!session.Current.CanCreate &&
+            (await session.CreateCampaignAsync("fantasy", null)).Outcome == CommandOutcome.Rejected &&
+            store.ListCampaigns().Count == 0 && session.Current.InMenu, "creazione senza CLI bloccata prima della scrittura");
+        session.SetAgentAvailability(true);
         var created = await session.CreateCampaignAsync("fantasy", null);
         Check(created.Outcome == CommandOutcome.Completed &&
             session.Current is { CanAct: true, CanAdvise: false, Campaign.Phase: CampaignPhase.AwaitingAnswer },
@@ -24,9 +29,14 @@ internal static class GameSessionChecks
         runner.FailAuthorOnce = true;
         var partial = await session.ActAsync(id, "Vengo dal porto");
         Check(partial is { Outcome: CommandOutcome.Failed, MessageRecorded: true } &&
-            session.Current is { CanPrepare: true, CanAct: false }, "risposta salvata prima del fallimento dell’Autore");
+            session.Current is { CanPrepare: true, CanAct: false, PreparationNotice: not null } &&
+            session.Current.PreparationNotice == partial.Message, "risposta salvata prima del fallimento dell’Autore");
+        session.SetAgentAvailability(false);
+        Check(!session.Current.CanPrepare &&
+            (await session.RetryPreparationAsync(id)).Outcome == CommandOutcome.Rejected, "ripresa senza CLI");
+        session.SetAgentAvailability(true);
         Check((await session.RetryPreparationAsync(id)).Outcome == CommandOutcome.Completed &&
-            session.Current is { CanPrepare: false, CanAct: true, CanAdvise: true, Campaign.Turn: 1 }, "ripresa della preparazione");
+            session.Current is { CanPrepare: false, CanAct: true, CanAdvise: true, Campaign.Turn: 1, PreparationNotice: null }, "ripresa della preparazione");
 
         var selected = store.ListCampaigns().Single();
         try
@@ -101,6 +111,16 @@ internal static class GameSessionChecks
         await session.LeaveCampaignAsync(id);
         var selection = session.Current.Catalog.Campaigns.Single().Selection;
         Check(session.Current.InMenu && session.Notes is null, "ritorno al catalogo");
+        session.SetAgentAvailability(false);
+        await session.LoadCampaignAsync(selection);
+        var browsing = session.Current.Campaign!.SessionId;
+        Check(session.Current is { CanAct: false, CanAdvise: false, CanPrepare: false, CanLeave: true } &&
+            (await session.ActAsync(browsing, "azione")).Outcome == CommandOutcome.Rejected &&
+            (await session.AdviseAsync(browsing, "domanda")).Outcome == CommandOutcome.Rejected &&
+            store.Read(selected.Path).PendingWikiReview, "consultazione senza CLI con revisione rinviata");
+        await session.LeaveCampaignAsync(browsing);
+        Check(session.Current.CanDelete, "eliminazione disponibile senza CLI");
+        session.SetAgentAvailability(true);
         await session.LoadCampaignAsync(selection);
         Check(session.Current.Campaign is { Turn: 3 } reopened && reopened.SessionId != id &&
             !store.Read(selected.Path).PendingWikiReview &&

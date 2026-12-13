@@ -85,7 +85,14 @@ public sealed partial class GameSessionManager
         lock (gate)
         {
             notes ??= new SessionNotes(store, view.Info.Path, OnNotesChanged);
-            Publish(state with { Campaign = campaign, Notes = state.Notes ?? new NotesState() }, revision);
+            var preparation = !view.NeedsPreparation ? null :
+                view.Interruption is PreparationInterruption.Failed or PreparationInterruption.Cancelled
+                    ? DisplayMessage(view.Notice ?? "Riprendi la preparazione dallo stato salvato.")
+                    : state.PreparationNotice;
+            Publish(state with
+            {
+                Campaign = campaign, Notes = state.Notes ?? new NotesState(), PreparationNotice = preparation
+            }, revision);
         }
     }
 

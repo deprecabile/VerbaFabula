@@ -52,10 +52,19 @@ public partial class App : System.Windows.Application
                 {
                     var preferences = new AgentPreferencesStore(root, scratch.FullName);
                     var defaults = preferences.Load();
-                    preferences.Save(defaults with { Active = CliProvider.Antigravity });
-                    if (preferences.Load().Active != CliProvider.Antigravity)
+                    var alternative = CliRegistry.All.First(cli => cli.Id != defaults.Active);
+                    preferences.Save(defaults with { Active = alternative.Id });
+                    if (preferences.Load().Active != alternative.Id)
                         throw new InvalidDataException("Configurazione IA incompleta.");
-                    new AgentSettingsWindow(preferences).ApplyTemplate();
+                    foreach (var list in new[] { Array.Empty<CliDefinition>(), CliRegistry.All.ToArray() })
+                    {
+                        var selection = new CliSelection(defaults, list, null);
+                        var dialog = new AgentSettingsWindow(preferences, selection);
+                        dialog.ApplyTemplate();
+                        if ((dialog.NoProviders.Visibility == Visibility.Visible) != (list.Length == 0) ||
+                            dialog.Provider.Items.Count != list.Length)
+                            throw new InvalidDataException("Interfaccia IA incompleta.");
+                    }
                 }
                 finally { scratch.Delete(recursive: true); }
                 var window = CreateMainWindow();

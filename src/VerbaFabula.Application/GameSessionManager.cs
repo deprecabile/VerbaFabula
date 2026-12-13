@@ -2,7 +2,7 @@ using VerbaFabula.Core;
 
 namespace VerbaFabula.Application;
 
-public sealed partial class GameSessionManager : IGameSession
+public sealed partial class GameSessionManager : IGameSessionHost
 {
     private readonly CampaignStore store;
     private readonly GameEngine engine;
@@ -37,6 +37,19 @@ public sealed partial class GameSessionManager : IGameSession
                 state.Operation != GameOperation.Leave ? notes : null;
     }
     public event Action<GameSessionState>? StateChanged;
+
+    // Only the desktop host configures the shared session, before play or while settings are open.
+    public void SetAgentAvailability(bool available, string? notice = null)
+    {
+        lock (gate)
+        {
+            if (!state.Idle) throw new InvalidOperationException("Impossibile cambiare le impostazioni IA durante un’operazione.");
+            if (notice != null && notice.IndexOfAny(['/', '\\']) >= 0)
+                notice = "Controlla le impostazioni IA sul PC.";
+            if (state.AgentsAvailable != available || state.AgentNotice != notice)
+                Publish(state with { AgentsAvailable = available, AgentNotice = notice });
+        }
+    }
 
     // Publish in commit order. Slow or detached observers must never hold up the engine.
     private void Publish(GameSessionState next, CampaignRevision? revision = null)

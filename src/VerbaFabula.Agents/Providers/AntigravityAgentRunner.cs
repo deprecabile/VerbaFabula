@@ -5,15 +5,6 @@ namespace VerbaFabula.Agents;
 
 internal static class AntigravityAgentRunner
 {
-    internal static string ResolveExecutable(string executable)
-    {
-        if (!executable.Equals("agy.exe", StringComparison.OrdinalIgnoreCase)) return executable;
-        if ((Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator)
-            .Any(dir => File.Exists(Path.Combine(dir.Trim('"'), executable)))) return executable;
-        var bundled = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".gemini", "bin", executable);
-        return File.Exists(bundled) ? bundled : executable;
-    }
-
     internal static async Task<AgentResult> RunAsync(CliProfile profile, AgentRequest request, CancellationToken ct,
         PermissionProbe? probe = null)
     {
@@ -104,7 +95,7 @@ internal static class AntigravityAgentRunner
             var resume = CliSession.Resume(CliProvider.Antigravity, conversation?.Previous, workspace);
             async Task<CliOutput> InvokeAsync(Guid? session)
             {
-                var start = CliProcess.StartInfo(ResolveExecutable(profile.Executable), workspace);
+                var start = CliProcess.StartInfo(profile.Executable, workspace);
                 // The CLI can implicitly read its system temp directory, including sibling
                 // workspaces when the game runs in a temporary location.
                 start.Environment["TEMP"] = work.FullName;
@@ -295,7 +286,7 @@ internal static class AntigravityAgentRunner
     };
 
     internal static Task<IReadOnlyList<CliModel>> ReadModelsAsync(string executable, CancellationToken ct) =>
-        ModelCatalog.ReadAsync(CliProvider.Antigravity, ResolveExecutable(executable), ["models"], ParseModels, ct);
+        ModelCatalog.ReadAsync(CliProvider.Antigravity, executable, ["models"], ParseModels, ct);
 
     private static List<CliModel> ParseModels(string output)
     {

@@ -89,7 +89,7 @@ public sealed partial class GameSessionManager
                 sessionId = Guid.NewGuid();
                 var saved = store.LoadView(path);
                 ct.ThrowIfCancellationRequested();
-                return saved.PendingWikiReview ? engine.PrepareAsync(path, ct) : Task.FromResult(saved);
+                return saved.PendingWikiReview && Current.AgentsAvailable ? engine.PrepareAsync(path, ct) : Task.FromResult(saved);
             }));
 
     public Task<CommandResult> LeaveCampaignAsync(Guid sessionId, long? expectedOperationId = null) =>
@@ -112,7 +112,7 @@ public sealed partial class GameSessionManager
         lock (gate)
         {
             notes = null;
-            Publish(state with { Campaign = null, Notes = null });
+            Publish(state with { Campaign = null, Notes = null, PreparationNotice = null });
         }
     }
 }

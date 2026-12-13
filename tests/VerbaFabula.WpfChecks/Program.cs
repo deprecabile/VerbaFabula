@@ -46,16 +46,92 @@ internal static class Program
         var runner = new DelayedRunner();
         var session = new GameSessionManager(store, runner);
         await RemoteAccessChecks.RunAsync(temp, session);
-        var window = new MainWindow(settings, session, new AgentPreferencesStore(root.FullName, temp))
+        var preferences = new AgentPreferencesStore(root.FullName, temp);
+        var profiles = preferences.Load();
+        foreach (var cli in CliRegistry.All)
+            profiles = profiles.WithProfile(cli.Id, profiles.Profile(cli.Id) with { Executable = Path.Combine(temp, cli.Executable) });
+        preferences.Save(profiles with { Active = CliProvider.Antigravity });
+        var window = new MainWindow(settings, session, preferences)
             { ShowInTaskbar = false, ShowActivated = false, Opacity = 0 };
-        try { await ExerciseWindowAsync(window, session, runner, longCampaign); }
+        try
+        {
+            await CheckAvailabilityAsync(window, session, preferences, temp);
+            await ExerciseWindowAsync(window, session, runner, longCampaign);
+        }
         finally { await session.ShutdownAsync(); }
+    }
+
+    private static async Task CheckAvailabilityAsync(MainWindow window, IGameSession session, AgentPreferencesStore preferences, string temp)
+    {
+        window.Width = window.MinWidth;
+        window.Height = window.MinHeight;
+        window.Show();
+        await UntilAsync(() => session.Current.InMenu && session.Current.Catalog.Settings.Length > 0 && window.BannerSettings.IsEnabled);
+        window.UpdateLayout();
+        if (window.CreateButton.IsEnabled || !window.AgentBanner.IsVisible || !window.BannerText.Text.Contains("PATH") ||
+            window.CreateButton.TranslatePoint(new Point(0, window.CreateButton.ActualHeight), window).Y > window.ActualHeight)
+            throw new InvalidOperationException("Avviso IA assente o creazione disponibile senza CLI.");
+        var empty = new AgentSettingsWindow(preferences, preferences.Discover())
+            { ShowActivated = false, Opacity = 0, ShowInTaskbar = false };
+        empty.Show();
+        if (empty.ProviderControls.IsVisible || empty.RolesGrid.IsVisible || empty.Save.IsVisible ||
+            !empty.NoProviders.IsVisible || empty.Cancel.Content.ToString() != "Chiudi" ||
+            CliRegistry.All.Any(c => !empty.SupportedProviders.Text.Contains(c.Executable)))
+            throw new InvalidOperationException("Impostazioni IA senza CLI errate.");
+        empty.Close();
+
+        // A non-executable fixture exercises catalog failure without invoking any real provider.
+        var executable = Path.Combine(temp, "codex.exe");
+        File.WriteAllText(executable, "");
+        Click(window.RefreshButton);
+        await UntilAsync(() => session.Current.InMenu && window.BannerSettings.IsEnabled);
+        if (session.Current.CanCreate) throw new InvalidOperationException("Rilevamento durante l’aggiornamento del catalogo.");
+        var inspected = window.Dispatcher.InvokeAsync(async () =>
+        {
+            var dialog = window.OwnedWindows.OfType<AgentSettingsWindow>().Single();
+            dialog.Opacity = 0;
+            try
+            {
+                await UntilAsync(() => dialog.Status.Text.Contains("Catalogo dei modelli non disponibile"));
+                if (dialog.Provider.Items.Count != 1 || !Equals(dialog.Provider.SelectedValue, CliProvider.Codex) ||
+                    !dialog.RolesGrid.IsVisible || !dialog.Save.IsVisible)
+                    throw new InvalidOperationException("Selezione della sola CLI disponibile.");
+            }
+            finally { dialog.Close(); }
+        }, DispatcherPriority.ApplicationIdle);
+        Click(window.BannerSettings);
+        await inspected.Task.Unwrap();
+        await UntilAsync(() => window.CreateButton.IsEnabled);
+        if (!window.AgentBanner.IsVisible || !window.BannerText.Text.Contains("OpenAI Codex") ||
+            preferences.Load().Active != CliProvider.Antigravity)
+            throw new InvalidOperationException("Ripiego non segnalato o salvato senza consenso.");
+
+        void OpenSettings(bool save)
+        {
+            window.Dispatcher.InvokeAsync(() =>
+            {
+                var dialog = window.OwnedWindows.OfType<AgentSettingsWindow>().Single();
+                if (save) Click(dialog.Save);
+                else dialog.Close();
+            }, DispatcherPriority.ApplicationIdle);
+            Click(window.AgentSettingsButton);
+        }
+        OpenSettings(false);
+        if (!window.DismissAgentNotice.IsVisible) throw new InvalidOperationException("Avviso perso dopo Annulla.");
+        Click(window.DismissAgentNotice);
+        OpenSettings(false);
+        if (window.AgentBanner.IsVisible) throw new InvalidOperationException("Avviso chiuso riproposto.");
+        OpenSettings(true);
+        if (preferences.Load().Active != CliProvider.Codex || session.Current.AgentNotice != null)
+            throw new InvalidOperationException("Preferenza esplicita non salvata.");
+        File.Delete(executable);
+        window.Width = 1180;
+        window.Height = 790;
+        Console.WriteLine("OK WPF: avviso IA, catalogo assente, selezione automatica e rilevamento su apertura.");
     }
 
     private static async Task ExerciseWindowAsync(MainWindow window, IGameSession session, DelayedRunner runner, bool longCampaign)
     {
-        window.Show();
-
         T Find<T>(string name) => (T)window.FindName(name);
         var gm = Find<ChatPanel>("GameMaster");
         var draft = (TextBox)gm.FindName("DraftBox");
@@ -70,6 +146,10 @@ internal static class Program
         var list = Find<ComboBox>("SettingsList");
         list.SelectedItem = list.Items.OfType<SettingEntry>().Single(x => x.Id == "fantasy");
         Click(Find<Button>("CreateButton"));
+        await UntilAsync(() => session.Current.CanPrepare && window.RetryButton.IsVisible);
+        if (!window.AgentBanner.IsVisible || !window.BannerTitle.Text.Contains("interrotta") || !window.BannerText.Text.Contains("Partita salvata"))
+            throw new InvalidOperationException("Errore di preparazione non visibile.");
+        Click(window.RetryButton);
         await UntilAsync(() => session.Current.CanAct && !draft.IsReadOnly);
         var id = session.Current.Campaign!.SessionId;
         await CheckIncrementalRenderingAsync(window, session, id);
@@ -268,7 +348,7 @@ internal static class Program
 
     private sealed class DelayedRunner : IAgentRunner
     {
-        private readonly EngineChecks.ScriptedRunner scripted = new();
+        private readonly EngineChecks.ScriptedRunner scripted = new() { FailAuthorOnce = true };
         private PausePoint? next;
 
         internal PausePoint Pause(AgentRole role) => next = new(role);

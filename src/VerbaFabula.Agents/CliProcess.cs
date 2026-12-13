@@ -49,7 +49,7 @@ internal static class CliProcess
         try { process.Start(); }
         catch (Win32Exception error)
         {
-            throw new InvalidOperationException($"Impossibile avviare {start.FileName}. Verifica l’installazione della CLI e il percorso dell’eseguibile.", error);
+            throw new InvalidOperationException($"Impossibile avviare {Path.GetFileName(start.FileName)}. Verifica l’installazione della CLI e il percorso dell’eseguibile.", error);
         }
         void Stop()
         {

@@ -272,9 +272,23 @@ function showCatalog(catalog) {
     }
 }
 
+let dismissedAgentNotice;
+$("dismissAgentNotice").onclick = () => {
+    dismissedAgentNotice = state.agentNotice;
+    controls();
+};
+
 function controls() {
     if (!state) return;
     const enabled = online && !pending;
+    if (dismissedAgentNotice !== state.agentNotice) dismissedAgentNotice = null;
+    const warning = !state.agentsAvailable
+        ? "Nessuna CLI IA disponibile. " + (state.agentNotice || "") + " Apri Impostazioni IA sul PC."
+        : !state.campaign && !dismissedAgentNotice ? state.agentNotice : null;
+    $("agentNotice").hidden = !warning;
+    $("dismissAgentNotice").hidden = !state.agentsAvailable;
+    $("agentNotice").querySelector("span").textContent = warning || "";
+    $("progress").classList.toggle("interrupted", state.canPrepare);
     $("start").disabled = !enabled || !state.canCreate || !$("setting").value ||
         ($("custom").checked && !$("character").value.trim());
     $("refresh").disabled = !enabled || !state.inMenu;
@@ -286,7 +300,7 @@ function controls() {
     advisor.enable(enabled && state.canAdvise, enabled && state.canClearAdvisor);
     $("progress").hidden = !state.status && !state.operation && !state.canPrepare && !pending;
     $("progress").classList.toggle("busy", Boolean(state.operation || pending));
-    $("status").textContent = state.status || (state.canPrepare ? "Preparazione in sospeso." :
+    $("status").textContent = state.status || (state.canPrepare ? "Preparazione interrotta. Controlla il messaggio sul PC e riprova." :
         pending || state.operation ? "Operazione in corso…" : "");
     $("cancel").hidden = !state.cancellable;
     $("prepare").hidden = !state.canPrepare;
@@ -354,7 +368,7 @@ function render(next, changes) {
             $("location").textContent = scene?.locationName || campaign.characterName || campaign.settingTitle;
             $("weather").textContent = scene ?
                 [scene.day + " " + scene.month + " " + scene.year, scene.time, scene.temperatureC + " °C", scene.weather].join(" · ") :
-                campaign.phase === "AwaitingAnswer" ? "Il Game Master attende un chiarimento." : "Preparazione della scena iniziale";
+                campaign.phase === "AwaitingAnswer" ? "Il Game Master attende un chiarimento." : "Scena iniziale da completare";
         }
         if (reset || previous.turn !== campaign.turn) $("turn").textContent = "Turno " + campaign.turn;
         if (reset || changes.gameChatAppend || previous.gameChat !== campaign.gameChat)

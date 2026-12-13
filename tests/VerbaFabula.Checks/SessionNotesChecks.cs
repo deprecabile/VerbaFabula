@@ -8,7 +8,8 @@ internal static class SessionNotesChecks
     {
         var store = new CampaignStore(settings, Path.Combine(root, "session-notes"));
         var campaign = store.Create(store.ListSettings().Single(s => s.Id == "fantasy"), null);
-        IGameSession session = new GameSessionManager(store, new EngineChecks.ScriptedRunner());
+        IGameSessionHost session = new GameSessionManager(store, new EngineChecks.ScriptedRunner());
+        session.SetAgentAvailability(false);
         await session.RefreshCatalogAsync();
         await session.LoadCampaignAsync(session.Current.Catalog.Campaigns.Single().Selection);
         var notes = session.Notes!;

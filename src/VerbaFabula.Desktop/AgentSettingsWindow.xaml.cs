@@ -13,16 +13,30 @@ public partial class AgentSettingsWindow : Window
     private const string DefaultName = "Predefinito della CLI";
     private readonly List<Row> rows = [];
     private readonly AgentPreferencesStore store;
-    private readonly AgentPreferences draft;
+    private AgentPreferences draft;
     private CancellationTokenSource? loading;
     private bool populating;
-    private CliProvider Active => (CliProvider)Provider.SelectedItem;
+    private CliProvider Active => (CliProvider)Provider.SelectedValue;
 
-    public AgentSettingsWindow(AgentPreferencesStore store)
+    public AgentSettingsWindow(AgentPreferencesStore store, CliSelection selection)
     {
         this.store = store;
-        draft = store.Load();
+        draft = selection.Preferences;
         InitializeComponent();
+        if (selection.Available.Count == 0)
+        {
+            ProviderControls.Visibility = RolesGrid.Visibility = Status.Visibility = Save.Visibility = Visibility.Collapsed;
+            NoProviders.Visibility = Visibility.Visible;
+            SupportedProviders.Text = string.Join(Environment.NewLine, CliRegistry.All.Select(c => $"•  {c.Name} ({c.Executable})"));
+            Save.IsDefault = false;
+            Cancel.Content = "Chiudi";
+            return;
+        }
+        if (selection.Notice != null)
+        {
+            SelectionNotice.Text = selection.Notice;
+            SelectionNotice.Visibility = Visibility.Visible;
+        }
         foreach (var (role, label) in new[]
         {
             (AgentRole.GameMaster, "Game Master"),
@@ -47,8 +61,8 @@ public partial class AgentSettingsWindow : Window
             model.SelectionChanged += (_, _) => ModelChanged(row);
             effort.SelectionChanged += (_, _) => StoreRow(row);
         }
-        Provider.ItemsSource = Enum.GetValues<CliProvider>();
-        Provider.SelectedItem = draft.Active;
+        Provider.ItemsSource = selection.Available;
+        Provider.SelectedValue = draft.Active;
         Loaded += async (_, _) => await RefreshAsync();
         Closed += (_, _) => loading?.Cancel();
     }
@@ -91,7 +105,7 @@ public partial class AgentSettingsWindow : Window
         }
         catch (Exception ex)
         {
-            if (!request.IsCancellationRequested) Status.Text = ex.Message;
+            if (!request.IsCancellationRequested) Status.Text = $"Catalogo dei modelli non disponibile. {ex.Message}";
         }
         finally
         {
@@ -144,8 +158,9 @@ public partial class AgentSettingsWindow : Window
     private void StoreRow(Row row)
     {
         if (populating || row.Model.SelectedItem is not Choice model || row.Effort.SelectedItem is not Choice effort) return;
-        var roles = draft.Profile(Active).Roles;
-        roles[row.Role] = roles[row.Role] with { Model = model.Id, ReasoningEffort = effort.Id };
+        var profile = draft.Profile(Active);
+        var options = new RoleOptions(model.Id, effort.Id);
+        draft = draft.WithProfile(Active, profile with { Roles = profile.Roles.SetItem(row.Role, options) });
     }
 
     private void SaveClick(object sender, RoutedEventArgs e)

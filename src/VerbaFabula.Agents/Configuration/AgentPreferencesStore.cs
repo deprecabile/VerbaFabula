@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using VerbaFabula.Core;
@@ -41,22 +42,69 @@ public sealed class AgentPreferencesStore(string contentRoot, string userDirecto
     // Handlers run synchronously before the caller can send a request to the restored provider.
     public event Action<CliProvider, string>? Restored;
 
-    public Task<IReadOnlyList<CliModel>> ReadModelsAsync(CliProvider provider, CancellationToken ct)
+    private sealed record Discovery(ImmutableDictionary<CliProvider, string> Paths, CliProvider? First);
+    private Discovery? discovery;
+
+    public CliSelection Discover() => Discover(
+        target => Environment.GetEnvironmentVariable("PATH", target), Environment.GetFolderPath);
+
+    internal CliSelection Discover(Func<EnvironmentVariableTarget, string?> readPath,
+        Func<Environment.SpecialFolder, string> folder)
     {
-        var executable = Load().Profile(provider).Executable;
-        return provider switch
+        var settings = Load();
+        var directories = CliRegistry.SearchDirectories(readPath);
+        var found = ImmutableDictionary.CreateBuilder<CliProvider, string>();
+        foreach (var cli in CliRegistry.All)
         {
-            CliProvider.Codex => CodexAgentRunner.ReadModelsAsync(executable, ct),
-            CliProvider.Antigravity => AntigravityAgentRunner.ReadModelsAsync(executable, ct),
-            _ => throw new ArgumentOutOfRangeException(nameof(provider))
-        };
+            var executable = CliRegistry.Find(cli, settings.Profile(cli.Id).Executable, directories, folder);
+            if (executable != null) found.Add(cli.Id, executable);
+        }
+        var available = CliRegistry.All.Where(cli => found.ContainsKey(cli.Id)).ToArray();
+        var selected = CliRegistry.Select(available, settings.Active);
+        Volatile.Write(ref discovery, new Discovery(found.ToImmutable(), available.FirstOrDefault()?.Id));
+        string? notice = null;
+        if (selected != null && settings.Active != selected.Id)
+        {
+            notice = $"{CliRegistry.Get(settings.Active).Name} non è disponibile. VerbaFabula usa {selected.Name}. " +
+                "Per mantenere la scelta, premi Salva in Impostazioni IA.";
+            settings = settings with { Active = selected.Id };
+        }
+        return new(settings, available, notice);
     }
 
-    public AgentPreferences Load()
+    internal (CliDefinition Cli, CliProfile Profile) ResolveActive()
+    {
+        var snapshot = Volatile.Read(ref discovery);
+        var settings = Load(snapshot);
+        return (CliRegistry.Get(settings.Active), Resolve(settings, settings.Active, snapshot));
+    }
+
+    internal CliProfile ResolvedProfile(AgentPreferences settings, CliProvider provider) =>
+        Resolve(settings, provider, Volatile.Read(ref discovery));
+
+    private static CliProfile Resolve(AgentPreferences settings, CliProvider provider, Discovery? snapshot)
+    {
+        var profile = settings.Profile(provider);
+        // Standalone runners and offline fixtures can supply an absolute executable directly.
+        if (snapshot == null && Path.IsPathFullyQualified(profile.Executable)) return profile;
+        if (snapshot?.Paths.TryGetValue(provider, out var executable) == true)
+            return profile with { Executable = executable };
+        throw new InvalidOperationException($"CLI {CliRegistry.Get(provider).Name} non disponibile. Apri Impostazioni IA.");
+    }
+
+    public Task<IReadOnlyList<CliModel>> ReadModelsAsync(CliProvider provider, CancellationToken ct) =>
+        CliRegistry.Get(provider).ReadModelsAsync(ResolvedProfile(Load(), provider).Executable, ct);
+
+    // Discovery always starts from the saved preference. Only execution applies the in-memory fallback.
+    public AgentPreferences Load() => Load(null);
+
+    private AgentPreferences Load(Discovery? snapshot)
     {
         AgentPreferences result;
         string? backup;
         lock (FileAccessLock) result = LoadPersonal(out backup);
+        if (snapshot?.First is { } first && !snapshot.Paths.ContainsKey(result.Active))
+            result = result with { Active = first };
         if (backup != null) Restored?.Invoke(result.Active, backup);
         return result;
     }
@@ -77,7 +125,7 @@ public sealed class AgentPreferencesStore(string contentRoot, string userDirecto
         {
             throw new InvalidDataException($"Impossibile leggere le impostazioni IA in {path}.", e);
         }
-        try { return Parse(path, contents); }
+        try { return Parse(path, contents, LoadDefaults); }
         catch (JsonException)
         {
             var defaults = LoadDefaults();
@@ -96,8 +144,12 @@ public sealed class AgentPreferencesStore(string contentRoot, string userDirecto
         string source = Path.Combine(root, "agenti.settings.local.json");
         try
         {
-            try { return Parse(source, File.ReadAllText(source)); }
-            catch (FileNotFoundException)
+            string local;
+            try { local = File.ReadAllText(source); }
+            catch (FileNotFoundException) { return Shipped(); }
+            return Parse(source, local, Shipped);
+
+            AgentPreferences Shipped()
             {
                 source = Path.Combine(root, DefaultsFile);
                 return Parse(source, File.ReadAllText(source));
@@ -105,25 +157,40 @@ public sealed class AgentPreferencesStore(string contentRoot, string userDirecto
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
         {
-            throw new InvalidDataException($"Configurazione IA non disponibile o non valida in {source}. Controlla entrambi i profili e i quattro ruoli.", e);
+            throw new InvalidDataException($"Configurazione IA non disponibile o non valida in {source}. Controlla i profili IA e i ruoli.", e);
         }
     }
 
-    private static AgentPreferences Parse(string source, string contents)
+    private static AgentPreferences Parse(string source, string contents, Func<AgentPreferences>? defaults = null)
     {
-        var preferences = JsonSerializer.Deserialize<AgentPreferences>(contents, Json);
-        if (preferences?.IsValid != true) throw new JsonException();
+        // Preserve the flat v0.1.1 wire format with a named property for each registered profile.
+        using var document = JsonDocument.Parse(contents, new JsonDocumentOptions { AllowDuplicateProperties = false });
+        var root = document.RootElement;
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("active", out var active))
+            throw new JsonException();
         var directory = Path.GetDirectoryName(source)!;
-        try
+        var profiles = ImmutableDictionary.CreateBuilder<CliProvider, CliProfile>();
+        foreach (var field in root.EnumerateObject())
         {
-            return preferences with
-            {
-                Codex = preferences.Codex.Resolve(directory),
-                Antigravity = preferences.Antigravity.Resolve(directory)
-            };
+            if (field.NameEquals("active")) continue;
+            var cli = CliRegistry.All.FirstOrDefault(c => field.NameEquals(ProfileKey(c.Id)));
+            if (cli == null || field.Value.Deserialize<CliProfile>(Json) is not { IsValid: true } profile)
+                throw new JsonException();
+            try { profiles.Add(cli.Id, profile.Resolve(directory)); }
+            catch (ArgumentException e) { throw new JsonException("Percorso della CLI non valido.", e); }
         }
-        catch (ArgumentException e) { throw new JsonException("Percorso della CLI non valido.", e); }
+        if (profiles.Count == 0) throw new JsonException();
+        if (profiles.Count < CliRegistry.All.Count && defaults != null)
+        {
+            // Inherited executables have already been resolved against their own source file.
+            foreach (var (provider, profile) in defaults().Profiles)
+                profiles.TryAdd(provider, profile);
+        }
+        var result = new AgentPreferences(active.Deserialize<CliProvider>(Json), profiles.ToImmutable());
+        return result.IsValid ? result : throw new JsonException();
     }
+
+    private static string ProfileKey(CliProvider id) => JsonNamingPolicy.CamelCase.ConvertName(id.ToString());
 
     public void Save(AgentPreferences preferences)
     {
@@ -137,7 +204,9 @@ public sealed class AgentPreferencesStore(string contentRoot, string userDirecto
         string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            File.WriteAllText(temporary, JsonSerializer.Serialize(preferences, Json));
+            var fields = new Dictionary<string, object> { ["active"] = preferences.Active };
+            foreach (var cli in CliRegistry.All) fields.Add(ProfileKey(cli.Id), preferences.Profile(cli.Id));
+            File.WriteAllText(temporary, JsonSerializer.Serialize(fields, Json));
             if (backup == null) File.Move(temporary, path, overwrite: true);
             else
             {

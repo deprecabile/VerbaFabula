@@ -18,12 +18,24 @@ files.set("/palette.css", ":root {" + colors.map(([, key, value]) =>
 
 function simulate() {
     window.confirm = () => true;
-    window.EventSource = class {};
+    window.step = 1;
+    window.EventSource = class {
+        constructor() { window.advance = () => this.onmessage({ data: ++window.step }); }
+    };
     window.calls = [];
     window.fetch = async path => {
         calls.push(path);
+        if (path === "/api/state" && window.step === 1) return Response.json({
+            version: 1, idle: true, inMenu: true, canCreate: false, agentsAvailable: false,
+            agentNotice: "Verifica il PATH.", catalog: { settings: [{ id: "demo", title: "Prova" }], campaigns: [] }
+        });
+        if (path === "/api/state" && window.step <= 3) return Response.json({
+            version: window.step, idle: true, inMenu: true, canCreate: true, agentsAvailable: true,
+            agentNotice: "VerbaFabula usa OpenAI Codex.", catalog: { settings: [{ id: "demo", title: "Prova" }], campaigns: [] }
+        });
         if (path === "/api/state") return Response.json({
-            version: 1, idle: true, canAct: true, canAdvise: true, canLeave: true, canClearAdvisor: true,
+            version: window.step, idle: true, agentsAvailable: true, canPrepare: window.step === 4,
+            canAct: window.step > 4, canAdvise: window.step > 4, canLeave: true, canClearAdvisor: true,
             campaign: { sessionId: "s", characterName: "Ada", turn: 8, gameChat: [], advisorChat: [],
                 characterSections: [], journal: "", phase: "Playing" }
         });
@@ -51,8 +63,24 @@ async function exercise() {
     const check = (condition, name) => { if (!condition) throw Error(name); };
     const measurements = [];
     try {
-        for (let i = 0; i < 20 && find("#game").hidden; i++) await delay();
-        check(!find("#game").hidden, "partita non visibile");
+        for (let i = 0; i < 20 && find("#catalog").hidden; i++) await delay();
+        check(!find("#agentNotice").hidden && find("#agentNotice").textContent.includes("PATH") &&
+            find("#start").disabled, "creazione senza CLI");
+        check(find("#dismissAgentNotice").hidden, "avviso obbligatorio chiudibile");
+        frame.contentWindow.advance();
+        await delay();
+        check(!find("#dismissAgentNotice").hidden && !find("#start").disabled, "ripiego temporaneo");
+        find("#dismissAgentNotice").click();
+        frame.contentWindow.advance();
+        await delay();
+        check(find("#agentNotice").hidden, "avviso chiuso riproposto");
+        frame.contentWindow.advance();
+        await delay();
+        check(!find("#game").hidden && find("#agentNotice").hidden && !find("#prepare").hidden &&
+            find("#status").textContent.includes("Preparazione interrotta"), "ripresa della preparazione");
+        frame.contentWindow.advance();
+        await delay();
+        check(find("#prepare").hidden && find("#progress").hidden, "ripresa completata");
         for (const [width, height] of [[568, 320], [640, 360], [844, 390], [390, 844]]) {
             frame.width = width;
             frame.height = height;
@@ -95,7 +123,8 @@ async function exercise() {
         }
         frame.width = 1200;
         frame.height = 720;
-        await delay();
+        // The media-query change event can follow the first layout at tablet width.
+        for (let i = 0; i < 20 && !find("#game").classList.contains("twoPanels"); i++) await delay();
         check(find("#act").offsetWidth > 0 && find("#advise").offsetWidth > 0, "due pannelli su tablet");
         frame.width = 390;
         frame.height = 844;

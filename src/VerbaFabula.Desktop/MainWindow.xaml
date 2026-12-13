@@ -5,7 +5,7 @@
     FontFamily="{StaticResource Sans}" FontSize="15" Loaded="WindowLoaded" Closing="WindowClosing">
     <Grid Background="{StaticResource Ground}">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <Border Background="{StaticResource Inset}" Padding="28,10" BorderBrush="{StaticResource Rule}" BorderThickness="0,0,0,1">
             <DockPanel>
@@ -32,7 +32,23 @@
                 </Viewbox>
             </DockPanel>
         </Border>
-        <Grid x:Name="MenuArea" Grid.Row="1" Margin="32,8,32,28">
+        <Border x:Name="AgentBanner" Grid.Row="1" Visibility="Collapsed" Margin="24,10,24,0" Padding="16,10"
+                Background="{StaticResource Raised}" BorderBrush="{StaticResource Accent}" BorderThickness="1" CornerRadius="5">
+            <DockPanel>
+                <Button x:Name="DismissAgentNotice" Content="Chiudi" Click="DismissAgentNoticeClick"
+                        DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0"
+                        AutomationProperties.Name="Chiudi avviso sulla CLI attiva"/>
+                <Button x:Name="BannerSettings" Content="Impostazioni IA" Click="AgentSettingsClick"
+                        DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                <Button x:Name="RetryButton" Content="_Riprendi preparazione" VerticalAlignment="Center"
+                        DockPanel.Dock="Right" Margin="12,0,0,0" Click="RetryClick" Style="{StaticResource Primary}"/>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock x:Name="BannerTitle" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource Accent}"/>
+                    <TextBlock x:Name="BannerText" Margin="0,3,0,0" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+        <Grid x:Name="MenuArea" Grid.Row="2" Margin="32,8,32,28">
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
             <Grid Height="102" Margin="0,0,0,8">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -146,7 +162,7 @@
                 </Border>
             </Grid>
         </Grid>
-        <Grid x:Name="SessionArea" Grid.Row="1" Margin="24,14,24,20" Visibility="Collapsed">
+        <Grid x:Name="SessionArea" Grid.Row="2" Margin="24,14,24,20" Visibility="Collapsed">
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
             <DockPanel Margin="0,0,0,10">
                 <TextBlock x:Name="TurnHeader" DockPanel.Dock="Right" Style="{StaticResource Hint}" VerticalAlignment="Center"/>
@@ -185,17 +201,15 @@
                 </TabControl>
             </Border>
         </Grid>
-        <Border x:Name="StatusArea" Grid.Row="2" Padding="20,8" Background="{StaticResource Raised}" Visibility="Collapsed">
+        <Border x:Name="StatusArea" Grid.Row="3" Padding="20,8" Background="{StaticResource Raised}" Visibility="Collapsed">
             <DockPanel>
                 <Button x:Name="CancelButton" DockPanel.Dock="Right" Content="_Annulla" Visibility="Collapsed" Click="CancelClick"/>
-                <Button x:Name="RetryButton" DockPanel.Dock="Right" Content="_Riprendi preparazione"
-                        Visibility="Collapsed" Click="RetryClick" Style="{StaticResource Primary}"/>
                 <ProgressBar x:Name="BusyBar" DockPanel.Dock="Left" Width="46" Height="5" IsIndeterminate="True"
                              Foreground="{StaticResource Accent}" Visibility="Collapsed" Margin="0,0,12,0"/>
                 <TextBlock x:Name="StatusText" VerticalAlignment="Center" Margin="0,0,8,0" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
             </DockPanel>
         </Border>
-        <Grid x:Name="DeleteOverlay" Grid.RowSpan="3" Visibility="Collapsed" Background="{StaticResource Overlay}"
+        <Grid x:Name="DeleteOverlay" Grid.RowSpan="4" Visibility="Collapsed" Background="{StaticResource Overlay}"
               KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.ControlTabNavigation="Cycle"
               KeyboardNavigation.DirectionalNavigation="Cycle" PreviewKeyDown="DeleteOverlayKeyDown"
               PreviewMouseLeftButtonDown="DeleteOverlayMouseDown">

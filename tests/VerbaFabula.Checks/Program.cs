@@ -103,6 +103,7 @@ try
         LivePermissionChecks.RunOffline(scratch.FullName);
         await CatalogChecks.RunAsync();
         PreferencesChecks.Run(scratch.FullName, repo.FullName);
+        CliDiscoveryChecks.Run(scratch.FullName, repo.FullName);
         FileContentChecks.Run(scratch.FullName);
         await StoreChecks.RunAsync(scratch.FullName, settings);
         WorkspaceChecks.Run(scratch.FullName, settings);
