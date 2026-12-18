@@ -1,5 +1,6 @@
 {
   "agents.antigravityAuthentication": "{provider} requires sign-in. Start agy in a terminal, sign in, and try again.",
+  "agents.initialSaveFailed": "Unable to save AI preferences. You can continue playing with {provider}. VerbaFabula will try again on the next launch.",
   "agents.authentication": "{provider} requires sign-in.",
   "agents.canceled": "{provider} cancelled the request.",
   "agents.catalogEmpty": "The {provider} CLI returned no models to choose from.",
@@ -39,6 +40,7 @@
   "common.close": "Close",
   "common.save": "_Save",
   "desktop.banner.changed": "Active CLI changed",
+  "desktop.banner.unsaved": "AI preferences not saved",
   "desktop.banner.dismiss": "Dismiss the active CLI notice",
   "desktop.banner.needCli": "VerbaFabula requires an AI CLI to play. Install {providers} or check your Windows PATH.",
   "desktop.banner.noCli": "No AI CLI available",

@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using VerbaFabula.Agents;
 using VerbaFabula.Core;
 
@@ -9,10 +10,7 @@ internal static class CliDiscoveryChecks
         var user = Path.Combine(root, "utente");
         var store = new AgentPreferencesStore(root, user);
         File.Copy(Path.Combine(repo, AgentPreferencesStore.DefaultsFile), Path.Combine(root, AgentPreferencesStore.DefaultsFile));
-        var initialDefaults = Path.Combine(root, AgentPreferencesStore.DefaultsFile);
-        var initialJson = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(initialDefaults))!;
-        initialJson["active"] = "Antigravity";
-        File.WriteAllText(initialDefaults, initialJson.ToJsonString());
+        CheckFirstRun(root);
         var personal = Path.Combine(user, "agenti.json");
         var bin = Path.Combine(root, "con spazi");
         var local = Path.Combine(root, "Local");
@@ -42,29 +40,27 @@ internal static class CliDiscoveryChecks
         Touch(claude);
         var onlyClaude = Discover();
         Check(onlyClaude.Available.Single().Id == CliProvider.ClaudeCode &&
-            onlyClaude.Notice == new AppMessage("agents.providerFallback", ("preferred", "Google Antigravity"),
-                ("selected", "Claude Code")) && store.ResolveActive().Profile.Executable == claude &&
-            !File.Exists(personal), "solo Claude Code nella cartella utente");
+            onlyClaude.Notice == null && store.ResolveActive().Profile.Executable == claude &&
+            store.Load().Active == CliProvider.ClaudeCode, "solo Claude Code nella cartella utente");
         File.Delete(claude);
+        File.Delete(personal);
 
         Touch(codex);
         var only = Discover();
-        var fallback = new AppMessage("agents.providerFallback", ("preferred", "Google Antigravity"), ("selected", "OpenAI Codex"));
-        Check(only.Available.Single().Id == CliProvider.Codex && only.Notice == fallback && only.Preferences.Active == CliProvider.Codex &&
-            store.Load().Active == CliProvider.Antigravity && !File.Exists(personal) &&
-            store.ResolveActive().Profile.Executable == codex, "solo Codex senza creare preferenze personali");
+        Check(only.Available.Single().Id == CliProvider.Codex && only.Notice == null && only.Preferences.Active == CliProvider.Codex &&
+            store.Load().Active == CliProvider.Codex && File.Exists(personal) &&
+            store.ResolveActive().Profile.Executable == codex, "solo Codex al primo avvio");
         var defaults = Path.Combine(root, AgentPreferencesStore.DefaultsFile);
-        var json = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(defaults))!;
+        var json = JsonNode.Parse(File.ReadAllText(defaults))!;
         json["codex"]!["roles"]!["GameMaster"]!["model"] = "aggiornato";
         json["codex"]!["executable"] = "codex";
         File.WriteAllText(defaults, json.ToJsonString());
         Check(Discover().Preferences.Active == CliProvider.Codex &&
-            store.ResolveActive().Profile.Roles[VerbaFabula.Core.AgentRole.GameMaster].Model == "aggiornato",
-            "modelli aggiornati e nome senza estensione");
+            store.ResolveActive().Profile.Roles[AgentRole.GameMaster] == only.Preferences.Profile(CliProvider.Codex).Roles[AgentRole.GameMaster],
+            "modelli salvati conservati dopo un aggiornamento");
         Touch(agy);
-        Check(Discover().Preferences.Active == CliProvider.Antigravity && !File.Exists(personal),
-            "ritorno alla preferita su nuova installazione");
-        store.Save(only.Preferences);
+        store = new AgentPreferencesStore(root, user);
+        Check(Discover().Preferences.Active == CliProvider.Codex, "scelta iniziale conservata dopo nuova installazione");
         var original = File.ReadAllBytes(personal);
         Touch(Path.Combine(bin, "codex.exe"));
         foreach (var target in new[] { EnvironmentVariableTarget.User, EnvironmentVariableTarget.Machine })
@@ -109,6 +105,73 @@ internal static class CliDiscoveryChecks
         var third = list[2];
         Check(CliRegistry.Select(list, third.Id) == third && CliRegistry.Select(list[1..], list[0].Id) == list[1],
             "scelta da un registro con tre provider");
+    }
+
+    private static void CheckFirstRun(string root)
+    {
+        var bin = Path.Combine(root, "first-run");
+        var providers = new[] { CliProvider.Antigravity, CliProvider.Codex, CliProvider.ClaudeCode };
+        for (int mask = 0; mask < 8; mask++)
+        {
+            var user = Path.Combine(bin, mask.ToString());
+            var personal = Path.Combine(user, "agenti.json");
+            var store = new AgentPreferencesStore(root, user);
+            var expected = providers.Where((_, index) => (mask & (1 << index)) != 0).ToArray();
+            foreach (var id in expected) Touch(Path.Combine(user, CliRegistry.Get(id).Executable));
+            var selection = store.Discover(_ => user, _ => "");
+            Check(selection.Notice == null && selection.Available.Select(cli => cli.Id).SequenceEqual(expected) &&
+                File.Exists(personal) == (mask != 0), $"prima apertura, combinazione {mask}");
+            if (mask == 0) continue;
+            var saved = new AgentPreferencesStore(root, user).Load();
+            Check(selection.Preferences.Active == expected[0] && store.ResolveActive().Cli.Id == expected[0] &&
+                saved.Active == expected[0] && saved.Profile(expected[0]).Executable == CliRegistry.Get(expected[0]).Executable,
+                $"preferenza iniziale, combinazione {mask}");
+        }
+
+        var all = Path.Combine(bin, "7");
+        var defaults = Path.Combine(bin, AgentPreferencesStore.DefaultsFile);
+        var json = JsonNode.Parse(File.ReadAllText(Path.Combine(root, AgentPreferencesStore.DefaultsFile)))!.AsObject();
+        var local = json.DeepClone();
+        local["claudeCode"]!["timeoutSeconds"] = 123;
+        local["claudeCode"]!["executable"] = "claude";
+        File.WriteAllText(Path.Combine(bin, "agenti.settings.local.json"), local.ToJsonString());
+        json.Remove("claudeCode", out var claude);
+        json.Insert(0, "claudeCode", claude);
+        File.WriteAllText(defaults, json.ToJsonString());
+        var reordered = new AgentPreferencesStore(bin, Path.Combine(bin, "riordinato"));
+        Check(reordered.Discover(_ => all, _ => "").Preferences.Active == CliProvider.ClaudeCode &&
+            reordered.ResolveActive().Cli.Id == CliProvider.ClaudeCode &&
+            reordered.Load().Profile(CliProvider.ClaudeCode) is { TimeoutSeconds: 123, Executable: "claude" },
+            "ordine distribuito con profili locali completi e nome senza estensione");
+
+        var blocked = Path.Combine(bin, "bloccato");
+        var temporary = new AgentPreferencesStore(bin, blocked);
+        // Make the destination unavailable after the initial read, without changing any ACLs.
+        var failed = temporary.Discover(_ => { Touch(blocked); return all; }, _ => "");
+        File.Delete(blocked);
+        Check(failed.Notice == new AppMessage("agents.initialSaveFailed", ("provider", "Claude Code")) &&
+            temporary.ResolveActive().Cli.Id == CliProvider.ClaudeCode, "scelta temporanea se il salvataggio fallisce");
+        temporary.Discover(_ => null, _ => "");
+        Check(temporary.Discover(_ => all, _ => "").Notice == failed.Notice &&
+            !File.Exists(Path.Combine(blocked, "agenti.json")), "nessun nuovo tentativo nella stessa sessione");
+        var retry = new AgentPreferencesStore(bin, blocked);
+        Check(retry.Discover(_ => all, _ => "").Notice == null && retry.Load().Active == CliProvider.ClaudeCode,
+            "nuovo tentativo al riavvio");
+        temporary.Save(failed.Preferences with { Active = CliProvider.Codex });
+        Check(temporary.ResolveActive().Cli.Id == CliProvider.Codex, "salvataggio manuale dopo errore");
+        File.Delete(Path.Combine(blocked, "agenti.json"));
+        Check(temporary.Discover(_ => all, _ => "").Notice == null && File.Exists(Path.Combine(blocked, "agenti.json")),
+            "nuova inizializzazione dopo il salvataggio manuale");
+
+        var concurrent = new AgentPreferencesStore(bin, Path.Combine(bin, "concorrente"));
+        var choice = concurrent.Load() with { Active = CliProvider.Codex };
+        var result = concurrent.Discover(target =>
+        {
+            if (target == EnvironmentVariableTarget.Process) concurrent.Save(choice);
+            return all;
+        }, _ => "");
+        Check(result.Preferences.Active == CliProvider.Codex && concurrent.Load().Active == CliProvider.Codex &&
+            concurrent.ResolveActive().Cli.Id == CliProvider.Codex, "scelta concorrente rispettata");
     }
 
     private static void Touch(string file)

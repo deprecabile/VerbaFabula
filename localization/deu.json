@@ -1,5 +1,6 @@
 {
   "agents.antigravityAuthentication": "Für {provider} musst du dich anmelden. Starte agy im Terminal, melde dich an und versuche es erneut.",
+  "agents.initialSaveFailed": "Die KI-Einstellungen konnten nicht gespeichert werden. Du kannst mit {provider} weiterspielen. VerbaFabula versucht es beim nächsten Start erneut.",
   "agents.authentication": "Für {provider} ist eine Anmeldung erforderlich.",
   "agents.canceled": "{provider} hat die Anfrage abgebrochen.",
   "agents.catalogEmpty": "Die CLI von {provider} hat keine Modelle zur Auswahl angeboten.",
@@ -39,6 +40,7 @@
   "common.close": "Schließen",
   "common.save": "_Speichern",
   "desktop.banner.changed": "Aktive CLI geändert",
+  "desktop.banner.unsaved": "KI-Einstellungen nicht gespeichert",
   "desktop.banner.dismiss": "Hinweis zur aktiven CLI schließen",
   "desktop.banner.needCli": "Zum Spielen benötigt VerbaFabula eine KI-CLI. Installiere {providers} oder prüfe die Windows-Variable PATH.",
   "desktop.banner.noCli": "Keine KI-CLI verfügbar",

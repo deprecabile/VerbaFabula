@@ -530,7 +530,8 @@ public partial class MainWindow : Window
         RetryButton.Visibility = retry ? Visibility.Visible : Visibility.Collapsed;
         BannerSettings.Visibility = missing || changed ? Visibility.Visible : Visibility.Collapsed;
         BannerTitle.Text = Loc.T(missing ? "desktop.banner.noCli" :
-            retry ? "desktop.banner.preparation" : "desktop.banner.changed");
+            retry ? "desktop.banner.preparation" :
+            state.AgentNotice?.Code == "agents.initialSaveFailed" ? "desktop.banner.unsaved" : "desktop.banner.changed");
         BannerText.Text = retry
             ? Loc.Text(state.PreparationNotice ?? new AppMessage("desktop.banner.resume"))
             : Loc.Text(state.AgentNotice ?? new AppMessage("desktop.banner.openSettings"));

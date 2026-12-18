@@ -1,5 +1,6 @@
 {
   "agents.antigravityAuthentication": "{provider} exige une authentification. Lance agy dans un terminal, connecte-toi et réessaie.",
+  "agents.initialSaveFailed": "Impossible d’enregistrer les préférences IA. Vous pouvez continuer à jouer avec {provider}. VerbaFabula réessaiera au prochain démarrage.",
   "agents.authentication": "{provider} exige une authentification.",
   "agents.canceled": "{provider} a annulé la demande.",
   "agents.catalogEmpty": "L’interface en ligne de commande de {provider} ne propose aucun modèle.",
@@ -39,6 +40,7 @@
   "common.close": "Fermer",
   "common.save": "_Enregistrer",
   "desktop.banner.changed": "Nouvelle CLI active",
+  "desktop.banner.unsaved": "Préférences IA non enregistrées",
   "desktop.banner.dismiss": "Masquer l’avis de changement d’interface en ligne de commande",
   "desktop.banner.needCli": "Installe une CLI d’IA ({providers}) ou vérifie la variable PATH de Windows pour jouer à VerbaFabula.",
   "desktop.banner.noCli": "Aucune CLI d’IA disponible",

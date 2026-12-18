@@ -20,7 +20,11 @@ La versione distribuita è per Windows x64. Estrai l'intera cartella del pacchet
 
 Su Windows, la CLI Codex deve supportare la sandbox MXC usata dal gioco. Antigravity usa le autorizzazioni native configurate per la vista del ruolo.
 
-Al primo avvio VerbaFabula preferisce **Google Antigravity**. Se la CLI scelta manca, il gioco seleziona la prima disponibile nell’ordine Antigravity, Codex, Claude Code. Il menu segnala il cambio temporaneo. **Chiudi** nasconde l’avviso e **Annulla** lascia intatte le preferenze. Al prossimo rilevamento il gioco torna alla CLI preferita se disponibile. Per rendere permanente il cambio, premi **Salva** in **Impostazioni → IA**.
+Se manca il file delle preferenze, al primo avvio il gioco seleziona e salva la prima CLI rilevata nell’ordine dei profili distribuiti, inizialmente Antigravity, Codex, Claude Code. Per questa scelta basta rilevare l’eseguibile. Per giocare devi anche aver effettuato l’accesso. Se il gioco non trova nessuna CLI, mostra le istruzioni e lascia il file assente.
+
+Se il salvataggio iniziale fallisce, un avviso ti informa che puoi continuare a giocare. Puoi salvare da **Impostazioni → IA** oppure aspettare il nuovo tentativo al prossimo avvio.
+
+Se la CLI salvata non è disponibile, il gioco passa temporaneamente alla prima CLI rilevata e ti avvisa nel menu. **Chiudi** nasconde l’avviso e **Annulla** lascia intatte le preferenze. Al prossimo rilevamento il gioco torna alla CLI preferita se disponibile. Per rendere permanente il cambio, premi **Salva** in **Impostazioni → IA**.
 
 All’avvio e quando apri **Impostazioni → IA**, il gioco cerca gli eseguibili nel PATH di Windows e nelle rispettive cartelle predefinite.
 
@@ -50,7 +54,7 @@ Se Claude Code segnala che l’uso extra è disabilitato, verifica i [modelli in
 
 Con Claude Code i ruoli di sola lettura ricevono lo strumento Read. Game Master e Curatore ricevono anche Edit e Write con una regola per la wiki. Questi permessi dipendono dalla CLI e non garantiscono l’isolamento del sistema operativo.
 
-Il gioco salva le tue scelte in `%LOCALAPPDATA%\VerbaFabula\agenti.json`. Finché non salvi le preferenze, il gioco segue i valori predefiniti delle nuove versioni. Se un aggiornamento aggiunge un provider, il gioco completa il profilo mancante dai predefiniti e conserva le personalizzazioni esistenti. Se contiene dati danneggiati o incompatibili, lo archivia nella stessa cartella con data e suffisso `.bak`, ripristina le impostazioni e mostra il percorso della copia e la CLI attiva. Se avevi già avviato un’azione puoi scegliere se inviarla alla CLI ripristinata.
+Il gioco salva le tue scelte in `%LOCALAPPDATA%\VerbaFabula\agenti.json`. Al primo salvataggio automatico vengono memorizzati anche i profili con i modelli configurati in quel momento. In **Impostazioni → IA** sono mostrati solo i provider rilevati. Se un aggiornamento aggiunge un provider, il gioco completa il profilo mancante dai predefiniti e conserva le personalizzazioni esistenti. Se il file contiene dati danneggiati o incompatibili, il gioco lo archivia nella stessa cartella con data e suffisso `.bak`, ripristina le impostazioni e mostra il percorso della copia e la CLI attiva. Se avevi già avviato un’azione puoi scegliere se inviarla alla CLI ripristinata.
 
 Se Windows impedisce di leggere il file o di salvarne una copia, il gioco segnala il problema e interrompe la richiesta. Controlla i permessi, l’eventuale blocco da parte di un altro programma e lo spazio libero.
 

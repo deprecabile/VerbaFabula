@@ -216,6 +216,12 @@ internal static class WebChecks
         server.Paused = true;
         Check((await tab.PostAsJsonAsync("/api/campaigns/create", create)).StatusCode == HttpStatusCode.Conflict, "dialogo WPF");
         server.Paused = false;
+        session.SetAgentAvailability(true, new AppMessage("agents.initialSaveFailed", ("provider", "OpenAI Codex")));
+        var unsaved = await JsonAsync(await tab.GetAsync("/api/state"));
+        Check(unsaved.GetProperty("agentsAvailable").GetBoolean() &&
+            unsaved.GetProperty("agentNoticeCode").GetString() == "agents.initialSaveFailed:OpenAI Codex" &&
+            unsaved.GetProperty("agentNotice").GetString()!.Contains("Puoi continuare a giocare con OpenAI Codex"),
+            "avviso Web per il salvataggio iniziale impedito");
         session.SetAgentAvailability(true, new AppMessage("agents.providerFallback",
             ("preferred", "OpenAI Codex"), ("selected", "Claude Code")));
         var fallback = await JsonAsync(await tab.GetAsync("/api/state"));

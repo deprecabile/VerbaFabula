@@ -1,5 +1,6 @@
 {
   "agents.antigravityAuthentication": "{provider} oturum açmanızı gerektiriyor. Terminalde agy komutunu çalıştırın, oturum açın ve tekrar deneyin.",
+  "agents.initialSaveFailed": "Yapay zekâ tercihleri kaydedilemedi. {provider} ile oynamaya devam edebilirsiniz. VerbaFabula bir sonraki açılışta yeniden deneyecek.",
   "agents.authentication": "{provider} oturum açmanızı gerektiriyor.",
   "agents.canceled": "{provider} isteği iptal etti.",
   "agents.catalogEmpty": "{provider} CLI seçilebilecek bir model döndürmedi.",
@@ -39,6 +40,7 @@
   "common.close": "Kapat",
   "common.save": "_Kaydet",
   "desktop.banner.changed": "Etkin CLI değişti",
+  "desktop.banner.unsaved": "Yapay zekâ tercihleri kaydedilemedi",
   "desktop.banner.dismiss": "Etkin CLI bildirimini kapat",
   "desktop.banner.needCli": "VerbaFabula'yı oynamak için yapay zekâ destekli bir CLI gerekir. {providers} yükleyin veya Windows PATH değişkeninizi kontrol edin.",
   "desktop.banner.noCli": "Yapay zekâ destekli kullanılabilir bir CLI yok",

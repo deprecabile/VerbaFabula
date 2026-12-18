@@ -169,6 +169,8 @@ internal static class StateUpdates
     private static (string? Code, string? Message) AgentNotice(WebLocalization loc, AppMessage? notice)
     {
         if (notice is null) return (null, null);
+        if (notice.Code == "agents.initialSaveFailed" && ProviderName(notice, "provider") is { } provider)
+            return (notice.Code + ":" + provider, loc.Text(notice.Code).Replace("{provider}", provider, StringComparison.Ordinal));
         if (notice.Code == "agents.providerFallback" && ProviderName(notice, "preferred") is { } preferred &&
             ProviderName(notice, "selected") is { } selected)
         {

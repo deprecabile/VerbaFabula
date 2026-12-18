@@ -1,5 +1,6 @@
 {
   "agents.antigravityAuthentication": "{provider} へのサインインが必要です。ターミナルで agy を起動してサインインし、もう一度お試しください。",
+  "agents.initialSaveFailed": "AI設定を保存できませんでした。{provider} でゲームを続けられます。VerbaFabula は次回の起動時に再試行します。",
   "agents.authentication": "{provider} へのサインインが必要です。",
   "agents.canceled": "{provider} がリクエストをキャンセルしました。",
   "agents.catalogEmpty": "{provider} CLI から選択可能なモデルが返されませんでした。",
@@ -39,6 +40,7 @@
   "common.close": "閉じる",
   "common.save": "保存(_S)",
   "desktop.banner.changed": "使用する CLI が変更されました",
+  "desktop.banner.unsaved": "AI 設定が保存されていません",
   "desktop.banner.dismiss": "CLI の変更通知を閉じる",
   "desktop.banner.needCli": "VerbaFabula のプレイには AI CLI が必要です。{providers} をインストールするか、Windows の PATH を確認してください。",
   "desktop.banner.noCli": "利用できる AI CLI がありません",

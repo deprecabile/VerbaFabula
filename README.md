@@ -41,7 +41,7 @@ Lo script compila il gioco, esegue i controlli offline e verifica il pacchetto W
 
 ## Configurare l’intelligenza artificiale
 
-Installa una CLI e accedi al tuo account. Al primo avvio VerbaFabula preferisce **Google Antigravity**. Se manca, cerca nell’ordine **OpenAI Codex**, **Claude Code**. Premi **Salva** in **Impostazioni → IA** per rendere permanente la scelta.
+Installa una CLI e accedi al tuo account. Al primo avvio VerbaFabula cerca prima **Google Antigravity**, poi **OpenAI Codex** e infine **Claude Code**. Salva automaticamente la prima CLI che trova. Puoi cambiare scelta in **Impostazioni → IA** e premere **Salva**. Se il salvataggio iniziale fallisce, il gioco mostra un avviso e riprova al prossimo avvio.
 
 Il gioco cerca gli eseguibili nel PATH di Windows e nelle cartelle di installazione predefinite. Se **Crea campagna** è disabilitato perché manca una CLI, apri **Impostazioni → IA** per ripetere la ricerca. Riapri il pannello anche dopo aver modificato il PATH.
 

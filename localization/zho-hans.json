@@ -1,5 +1,6 @@
 {
   "agents.antigravityAuthentication": "{provider} 需要登录。请在终端运行 agy，登录后重试。",
+  "agents.initialSaveFailed": "无法保存 AI 偏好设置。你可以使用 {provider} 继续游戏。VerbaFabula 将在下次启动时重试。",
   "agents.authentication": "{provider} 需要登录。",
   "agents.canceled": "{provider} 已取消请求。",
   "agents.catalogEmpty": "{provider} CLI 未返回可选模型。",
@@ -39,6 +40,7 @@
   "common.close": "关闭",
   "common.save": "保存(_S)",
   "desktop.banner.changed": "当前使用的 CLI 已变更",
+  "desktop.banner.unsaved": "AI 偏好设置未保存",
   "desktop.banner.dismiss": "关闭当前 CLI 变更通知",
   "desktop.banner.needCli": "VerbaFabula 需要 AI CLI 才能运行。请安装 {providers} 或检查 Windows 的 PATH 环境变量。",
   "desktop.banner.noCli": "没有可用的 AI CLI",

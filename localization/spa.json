@@ -1,5 +1,6 @@
 {
   "agents.antigravityAuthentication": "{provider} requiere iniciar sesión. Ejecuta agy en una terminal, inicia sesión y vuelve a intentarlo.",
+  "agents.initialSaveFailed": "No se han podido guardar las preferencias de IA. Puedes seguir jugando con {provider}. VerbaFabula lo intentará de nuevo en el próximo inicio.",
   "agents.authentication": "{provider} requiere iniciar sesión.",
   "agents.canceled": "{provider} canceló la solicitud.",
   "agents.catalogEmpty": "La CLI de {provider} no devolvió ningún modelo seleccionable.",
@@ -39,6 +40,7 @@
   "common.close": "Cerrar",
   "common.save": "_Guardar",
   "desktop.banner.changed": "Se cambió la CLI activa",
+  "desktop.banner.unsaved": "Preferencias de IA sin guardar",
   "desktop.banner.dismiss": "Cerrar el aviso sobre la CLI activa",
   "desktop.banner.needCli": "Para jugar a VerbaFabula necesitas una CLI de IA. Instala {providers} o comprueba el PATH de Windows.",
   "desktop.banner.noCli": "No hay ninguna CLI de IA disponible",

@@ -42,7 +42,8 @@ public sealed class AgentPreferencesStore(string contentRoot, string userDirecto
     // Handlers run synchronously before the caller can send a request to the restored provider.
     public event Action<CliProvider, string>? Restored;
 
-    private sealed record Discovery(ImmutableDictionary<CliProvider, string> Paths, CliProvider? First);
+    private sealed record Discovery(ImmutableDictionary<CliProvider, string> Paths, CliProvider? First,
+        CliProvider? UnsavedInitial);
     private Discovery? discovery;
     private sealed record Catalog(CliProvider Provider, string Executable, IReadOnlyList<CliModel> Models, long LoadedAt);
     private readonly SemaphoreSlim catalogLock = new(1, 1);
@@ -54,8 +55,16 @@ public sealed class AgentPreferencesStore(string contentRoot, string userDirecto
     internal CliSelection Discover(Func<EnvironmentVariableTarget, string?> readPath,
         Func<Environment.SpecialFolder, string> folder)
     {
-        var settings = Load();
+        // Only a missing personal file requests the shipped profile order.
+        var order = new List<CliProvider>();
+        var settings = Load(null, order);
         var directories = CliRegistry.SearchDirectories(readPath);
+        return Discover(settings, order, directories, folder);
+    }
+
+    private CliSelection Discover(AgentPreferences settings, List<CliProvider> order,
+        string[] directories, Func<Environment.SpecialFolder, string> folder)
+    {
         var found = ImmutableDictionary.CreateBuilder<CliProvider, string>();
         foreach (var cli in CliRegistry.All)
         {
@@ -63,15 +72,42 @@ public sealed class AgentPreferencesStore(string contentRoot, string userDirecto
             if (executable != null) found.Add(cli.Id, executable);
         }
         var available = CliRegistry.All.Where(cli => found.ContainsKey(cli.Id)).ToArray();
-        var selected = CliRegistry.Select(available, settings.Active);
-        Volatile.Write(ref discovery, new Discovery(found.ToImmutable(), available.FirstOrDefault()?.Id));
         AppMessage? notice = null;
-        if (selected != null && settings.Active != selected.Id)
+        var first = available.FirstOrDefault()?.Id;
+        var unsavedInitial = order.Count == 0 ? null : Volatile.Read(ref discovery)?.UnsavedInitial;
+        if (order.Count > 0)
+        {
+            first = order.Where(found.ContainsKey).Select(id => (CliProvider?)id).FirstOrDefault();
+            var selected = unsavedInitial is { } initial && found.ContainsKey(initial) ? initial : first;
+            if (selected is { } id)
+            {
+                settings = settings with { Active = id };
+                if (unsavedInitial == null)
+                {
+                    try
+                    {
+                        lock (FileAccessLock) Write(settings, overwrite: false);
+                    }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                    {
+                        // Another process may have saved different executable paths during discovery.
+                        order.Clear();
+                        var current = Load(null, order);
+                        if (order.Count == 0) return Discover(current, order, directories, folder);
+                        unsavedInitial = id;
+                    }
+                }
+                if (unsavedInitial != null)
+                    notice = new("agents.initialSaveFailed", ("provider", CliRegistry.Get(id).Name));
+            }
+        }
+        else if (CliRegistry.Select(available, settings.Active) is { } selected && settings.Active != selected.Id)
         {
             notice = new("agents.providerFallback", ("preferred", CliRegistry.Get(settings.Active).Name),
                 ("selected", selected.Name));
             settings = settings with { Active = selected.Id };
         }
+        Volatile.Write(ref discovery, new Discovery(found.ToImmutable(), first, unsavedInitial));
         return new(settings, available, notice);
     }
 
@@ -117,23 +153,26 @@ public sealed class AgentPreferencesStore(string contentRoot, string userDirecto
         finally { catalogLock.Release(); }
     }
 
-    // Discovery always starts from the saved preference. Only execution applies the in-memory fallback.
     public AgentPreferences Load() => Load(null);
 
-    private AgentPreferences Load(Discovery? snapshot)
+    private AgentPreferences Load(Discovery? snapshot, List<CliProvider>? order = null)
     {
         AgentPreferences result;
         string? backup;
-        lock (FileAccessLock) result = LoadPersonal(out backup);
+        bool missing;
+        lock (FileAccessLock) result = LoadPersonal(out backup, out missing, order);
+        if (missing && order == null && (snapshot ?? Volatile.Read(ref discovery))?.UnsavedInitial is { } initial)
+            result = result with { Active = initial };
         if (snapshot?.First is { } first && !snapshot.Paths.ContainsKey(result.Active))
             result = result with { Active = first };
         if (backup != null) Restored?.Invoke(result.Active, backup);
         return result;
     }
 
-    private AgentPreferences LoadPersonal(out string? backup)
+    private AgentPreferences LoadPersonal(out string? backup, out bool missing, List<CliProvider>? order)
     {
         backup = null;
+        missing = false;
         string contents;
         try
         {
@@ -141,13 +180,14 @@ public sealed class AgentPreferencesStore(string contentRoot, string userDirecto
         }
         catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
         {
-            return LoadDefaults();
+            missing = true;
+            return LoadDefaults(order);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             throw new AppException(new("agents.preferencesReadFailed"), e);
         }
-        try { return Parse(path, contents, LoadDefaults); }
+        try { return Parse(path, contents, () => LoadDefaults()); }
         catch (JsonException)
         {
             var defaults = LoadDefaults();
@@ -161,7 +201,7 @@ public sealed class AgentPreferencesStore(string contentRoot, string userDirecto
         }
     }
 
-    private AgentPreferences LoadDefaults()
+    private AgentPreferences LoadDefaults(List<CliProvider>? order = null)
     {
         string source = Path.Combine(root, "agenti.settings.local.json");
         try
@@ -169,12 +209,19 @@ public sealed class AgentPreferencesStore(string contentRoot, string userDirecto
             string local;
             try { local = File.ReadAllText(source); }
             catch (FileNotFoundException) { return Shipped(); }
+            if (order != null)
+            {
+                var localSource = source;
+                var shipped = Shipped();
+                source = localSource;
+                return Parse(source, local, () => shipped);
+            }
             return Parse(source, local, Shipped);
 
             AgentPreferences Shipped()
             {
                 source = Path.Combine(root, DefaultsFile);
-                return Parse(source, File.ReadAllText(source));
+                return Parse(source, File.ReadAllText(source), order: order);
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
@@ -183,7 +230,8 @@ public sealed class AgentPreferencesStore(string contentRoot, string userDirecto
         }
     }
 
-    private static AgentPreferences Parse(string source, string contents, Func<AgentPreferences>? defaults = null)
+    private static AgentPreferences Parse(string source, string contents, Func<AgentPreferences>? defaults = null,
+        List<CliProvider>? order = null)
     {
         // Preserve the flat v0.1.1 wire format with a named property for each registered profile.
         using var document = JsonDocument.Parse(contents, new JsonDocumentOptions { AllowDuplicateProperties = false });
@@ -200,6 +248,7 @@ public sealed class AgentPreferencesStore(string contentRoot, string userDirecto
                 throw new JsonException();
             try { profiles.Add(cli.Id, profile.Resolve(directory)); }
             catch (ArgumentException e) { throw new JsonException(null, e); }
+            order?.Add(cli.Id);
         }
         if (profiles.Count == 0) throw new JsonException();
         if (profiles.Count < CliRegistry.All.Count && defaults != null)
@@ -217,14 +266,20 @@ public sealed class AgentPreferencesStore(string contentRoot, string userDirecto
     public void Save(AgentPreferences preferences)
     {
         if (!preferences.IsValid) throw new AppException(new("agents.preferencesInvalid"));
-        try { lock (FileAccessLock) Write(preferences); }
+        try
+        {
+            lock (FileAccessLock) Write(preferences);
+            if (Volatile.Read(ref discovery) is { UnsavedInitial: not null } previous)
+                Interlocked.CompareExchange(ref discovery, previous with { UnsavedInitial = null }, previous);
+        }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             throw new AppException(new("agents.preferencesSaveFailed"), e);
         }
     }
 
-    private void Write(AgentPreferences preferences, string? backup = null, string? invalidContents = null)
+    private void Write(AgentPreferences preferences, string? backup = null, string? invalidContents = null,
+        bool overwrite = true)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -233,7 +288,7 @@ public sealed class AgentPreferencesStore(string contentRoot, string userDirecto
             var fields = new Dictionary<string, object> { ["active"] = preferences.Active };
             foreach (var cli in CliRegistry.All) fields.Add(ProfileKey(cli.Id), preferences.Profile(cli.Id));
             File.WriteAllText(temporary, JsonSerializer.Serialize(fields, Json));
-            if (backup == null) File.Move(temporary, path, overwrite: true);
+            if (backup == null) File.Move(temporary, path, overwrite);
             else
             {
                 if (File.ReadAllText(path) != invalidContents)
