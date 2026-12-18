@@ -100,6 +100,24 @@ internal static class Program
         Loc.Initialize(temp, CultureInfo.GetCultureInfo("it-IT"));
     }
 
+    private static void CheckAgentToolTips(SettingsPanel panel, Func<string, string> text)
+    {
+        var titles = panel.RolesGrid.Children.OfType<TextBlock>()
+            .Where(item => Grid.GetColumn(item) == 0 && Grid.GetRow(item) > 0);
+        foreach (var (label, role) in new[]
+        {
+            ("speaker.gm", "gm"), ("speaker.advisor", "advisor"), ("settings.ai.author", "author"),
+            ("settings.ai.curator", "curator"), ("settings.ai.translator", "translator")
+        })
+        {
+            var title = titles.Single(item => item.Text == text(label));
+            if (title.ToolTip is not TextBlock { TextWrapping: TextWrapping.Wrap } tip ||
+                !double.IsFinite(tip.MaxWidth) || tip.Text != text($"settings.ai.tooltip.{role}") ||
+                !ToolTipService.GetShowOnDisabled(title))
+                throw new InvalidOperationException($"Tooltip errato per {role} ({Loc.Language}).");
+        }
+    }
+
     private static async Task CheckAvailabilityAsync(MainWindow window, IGameSession session, AgentPreferencesStore preferences, string temp)
     {
         window.Width = window.MinWidth;
@@ -151,6 +169,7 @@ internal static class Program
             CheckName(window.GameMaster.DraftBox, "desktop.chat.gm.input");
             CheckName(window.Advisor.DraftBox, "desktop.chat.advisor.input");
             CheckName(window.CharacterBox, "desktop.catalog.characterDescription");
+            CheckAgentToolTips(panel, Text);
             CheckAdvisorDpi(window, tag);
             using var preference = JsonDocument.Parse(File.ReadAllText(Path.Combine(temp, "lingua.json")));
             if (session.Current.UiLanguage != tag || session.Current.CampaignLanguage.Code != tag ||
@@ -233,6 +252,7 @@ internal static class Program
         Click(panel.SaveLanguage);
         if (session.Current.CampaignLanguage.Code != "por-br")
             throw new InvalidOperationException("Variante della lingua narrativa persa al salvataggio.");
+        CheckAgentToolTips(panel, key => Loc.T(key));
         foreach (var query in new[] { "ara", "arabo", "العربية" })
         {
             panel.CampaignLanguageSearch.Text = query;

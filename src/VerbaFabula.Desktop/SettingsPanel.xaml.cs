@@ -15,7 +15,7 @@ public partial class SettingsPanel : UserControl
     private sealed record CampaignLanguageOption(string Tag, string Name, string NativeName, string Label);
     private sealed record ModelOption(CliModelChoice Choice, string Name);
     private sealed record EffortOption(string? Id, string Name);
-    private sealed record Row(AgentRole Role, string Label, TextBlock Title, ComboBox Model, ComboBox Effort);
+    private sealed record Row(AgentRole Role, string Label, string ToolTipKey, TextBlock Title, ComboBox Model, ComboBox Effort);
     private readonly List<Row> rows = [];
     private AgentPreferencesStore? store;
     private AgentPreferences? draft;
@@ -43,17 +43,18 @@ public partial class SettingsPanel : UserControl
             var culture = CultureInfo.GetCultureInfo(LanguageCode.Locale(tag));
             return new LanguageOption(tag, culture.TextInfo.ToTitleCase(culture.NativeName));
         }).ToArray();
-        foreach (var (role, label) in new[]
+        foreach (var (role, label, toolTipKey) in new[]
         {
-            (AgentRole.GameMaster, "speaker.gm"),
-            (AgentRole.Advisor, "speaker.advisor"),
-            (AgentRole.Author, "settings.ai.author"),
-            (AgentRole.WikiCurator, "settings.ai.curator"),
-            (AgentRole.Translator, "settings.ai.translator")
+            (AgentRole.GameMaster, "speaker.gm", "settings.ai.tooltip.gm"),
+            (AgentRole.Advisor, "speaker.advisor", "settings.ai.tooltip.advisor"),
+            (AgentRole.Author, "settings.ai.author", "settings.ai.tooltip.author"),
+            (AgentRole.WikiCurator, "settings.ai.curator", "settings.ai.tooltip.curator"),
+            (AgentRole.Translator, "settings.ai.translator", "settings.ai.tooltip.translator")
         })
         {
             var title = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
-            var row = new Row(role, label, title, Selector(), Selector());
+            ToolTipService.SetShowOnDisabled(title, true);
+            var row = new Row(role, label, toolTipKey, title, Selector(), Selector());
             rows.Add(row);
             void Place(UIElement control, int column)
             {
@@ -123,6 +124,12 @@ public partial class SettingsPanel : UserControl
         {
             string label = Loc.T(row.Label);
             row.Title.Text = label;
+            row.Title.ToolTip = new TextBlock
+            {
+                Text = Loc.T(row.ToolTipKey),
+                MaxWidth = 360,
+                TextWrapping = TextWrapping.Wrap
+            };
             AutomationProperties.SetName(row.Model, Loc.T("settings.ai.roleModel", ("role", label)));
             AutomationProperties.SetName(row.Effort, Loc.T("settings.ai.roleReasoning", ("role", label)));
         }
