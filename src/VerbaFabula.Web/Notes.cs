@@ -160,6 +160,7 @@ public sealed partial class RemoteServer
         {
             while (await timer.WaitForNextTickAsync(token))
             {
+                ReleaseCreatorTabs();
                 await edit.WaitAsync(token);
                 try
                 {

@@ -49,7 +49,8 @@ public partial class SettingsPanel : UserControl
             (AgentRole.Advisor, "speaker.advisor", "settings.ai.tooltip.advisor"),
             (AgentRole.Author, "settings.ai.author", "settings.ai.tooltip.author"),
             (AgentRole.WikiCurator, "settings.ai.curator", "settings.ai.tooltip.curator"),
-            (AgentRole.Translator, "settings.ai.translator", "settings.ai.tooltip.translator")
+            (AgentRole.Translator, "settings.ai.translator", "settings.ai.tooltip.translator"),
+            (AgentRole.PgCreator, "pg.role", "pg.roleHint")
         })
         {
             var title = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
@@ -123,13 +124,17 @@ public partial class SettingsPanel : UserControl
         foreach (var row in rows)
         {
             string label = Loc.T(row.Label);
+            string hint = Loc.T(row.ToolTipKey);
             row.Title.Text = label;
             row.Title.ToolTip = new TextBlock
             {
-                Text = Loc.T(row.ToolTipKey),
+                Text = hint,
                 MaxWidth = 360,
                 TextWrapping = TextWrapping.Wrap
             };
+            AutomationProperties.SetHelpText(row.Title, hint);
+            AutomationProperties.SetHelpText(row.Model, hint);
+            AutomationProperties.SetHelpText(row.Effort, hint);
             AutomationProperties.SetName(row.Model, Loc.T("settings.ai.roleModel", ("role", label)));
             AutomationProperties.SetName(row.Effort, Loc.T("settings.ai.roleReasoning", ("role", label)));
         }

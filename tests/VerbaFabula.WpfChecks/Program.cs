@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Documents;
+using System.Windows.Input;
 using System.Windows.Data;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -46,6 +47,7 @@ internal static class Program
         await RemoteNetworkChecks.RunAsync(temp);
         RemoteNoteChecks.Run();
         var settings = RepositoryPaths.Current.Settings;
+        await CheckCreatorLeaseAsync(settings, temp);
         var store = new CampaignStore(settings, Path.Combine(temp, "campagne"));
         var runner = new DelayedRunner();
         var session = new GameSessionManager(store, runner);
@@ -60,9 +62,20 @@ internal static class Program
         try
         {
             await CheckAvailabilityAsync(window, session, preferences, temp);
+            await CheckCreatorAsync(window, session, runner);
             await ExerciseWindowAsync(window, session, runner, longCampaign);
         }
         finally { await session.ShutdownAsync(); }
+
+        // Keep the extra DPI and language sweeps out of the timed input scenario.
+        var creatorPreview = new CreatorPanel { FontFamily = window.FontFamily, FontSize = window.FontSize };
+        foreach (string tag in Loc.Languages)
+        {
+            Loc.Save(temp, tag, null);
+            creatorPreview.Language = System.Windows.Markup.XmlLanguage.GetLanguage(Loc.Culture.IetfLanguageTag);
+            CheckCreatorLayout(creatorPreview, tag);
+        }
+        Console.WriteLine("OK layout di pgCreator in tutte le lingue al 100%, 125%, 150% e 200%.");
     }
 
     private static void CheckLanguagePreference(string temp)
@@ -107,14 +120,25 @@ internal static class Program
         foreach (var (label, role) in new[]
         {
             ("speaker.gm", "gm"), ("speaker.advisor", "advisor"), ("settings.ai.author", "author"),
-            ("settings.ai.curator", "curator"), ("settings.ai.translator", "translator")
+            ("settings.ai.curator", "curator"), ("settings.ai.translator", "translator"), ("pg.role", "pg")
         })
         {
             var title = titles.Single(item => item.Text == text(label));
             if (title.ToolTip is not TextBlock { TextWrapping: TextWrapping.Wrap } tip ||
-                !double.IsFinite(tip.MaxWidth) || tip.Text != text($"settings.ai.tooltip.{role}") ||
-                !ToolTipService.GetShowOnDisabled(title))
+                !double.IsFinite(tip.MaxWidth) || tip.Text != text(role == "pg" ? "pg.roleHint" : $"settings.ai.tooltip.{role}") ||
+                !ToolTipService.GetShowOnDisabled(title) || AutomationProperties.GetHelpText(title) != tip.Text)
                 throw new InvalidOperationException($"Tooltip errato per {role} ({Loc.Language}).");
+            if (role == "pg")
+            {
+                tip.Measure(new Size(tip.MaxWidth, double.PositiveInfinity));
+                if (tip.DesiredSize.Width > tip.MaxWidth || tip.DesiredSize.Height <= 0 ||
+                    tip.Text.Contains("pgCreator", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException($"Tooltip del Biografo non leggibile ({Loc.Language}).");
+                foreach (var selector in panel.RolesGrid.Children.OfType<ComboBox>().Where(c => Grid.GetRow(c) == Grid.GetRow(title)))
+                    if (AutomationProperties.GetHelpText(selector) != tip.Text ||
+                        !AutomationProperties.GetName(selector).Contains(title.Text))
+                        throw new InvalidOperationException($"Descrizione accessibile del Biografo errata ({Loc.Language}).");
+            }
         }
     }
 
@@ -158,6 +182,12 @@ internal static class Program
             panel.LanguageChoice.SelectedValue = tag;
             Click(panel.SaveLanguage);
             await UntilAsync(() => Equals(window.SettingsButton.Content, text));
+            if (!Equals(window.CreateButton.Content, Text("desktop.catalog.create")))
+                throw new InvalidOperationException($"Lingua precedente sul pulsante della campagna ({tag}).");
+            window.Custom.IsChecked = true;
+            if (!Equals(window.CreateButton.Content, Text("pg.open")))
+                throw new InvalidOperationException($"Lingua precedente sul pulsante del personaggio ({tag}).");
+            window.Preset.IsChecked = true;
             void CheckName(FrameworkElement element, string key)
             {
                 if (AutomationProperties.GetName(element) != Text(key))
@@ -168,7 +198,7 @@ internal static class Program
             CheckName(panel.CustomLanguage, "settings.campaignLanguage.customName");
             CheckName(window.GameMaster.DraftBox, "desktop.chat.gm.input");
             CheckName(window.Advisor.DraftBox, "desktop.chat.advisor.input");
-            CheckName(window.CharacterBox, "desktop.catalog.characterDescription");
+            CheckName(window.CreatorArea.Editor, "pg.editor");
             CheckAgentToolTips(panel, Text);
             CheckAdvisorDpi(window, tag);
             using var preference = JsonDocument.Parse(File.ReadAllText(Path.Combine(temp, "lingua.json")));
@@ -374,6 +404,52 @@ internal static class Program
         }
     }
 
+    private static void CheckCreatorLayout(CreatorPanel panel, string tag)
+    {
+        var size = new Size(764, 443); // Content below the main toolbar at 780 × 540.
+        panel.Message.Text = string.Join("\n", Enumerable.Repeat(Loc.T("pg.message"), 20));
+        var draft = new CreatorView(Guid.NewGuid(), "test", "Oria", "", 0, "Mira", [new("pgCreator", tag)], false,
+            null, false, [], false, null);
+        foreach (double scale in new[] { 1, 1.25, 1.5, 2 })
+        {
+            VisualTreeHelper.SetRootDpi(panel, new DpiScale(scale, scale));
+            void Show(CreatorView snapshot)
+            {
+                panel.Apply(snapshot, true);
+                panel.Measure(size);
+                panel.Arrange(new Rect(size));
+                panel.UpdateLayout();
+                if (panel.Editor.ActualHeight < 60 || panel.History.ActualHeight < 40 || panel.SaveStatus.ActualWidth < 300 ||
+                    panel.SaveStatus.TranslatePoint(new Point(0, panel.SaveStatus.ActualHeight), panel).Y >
+                    panel.CreateButton.TranslatePoint(new Point(), panel).Y)
+                    throw new InvalidOperationException($"Editor o stato troncato ({tag}, {scale:P0}), conflitti {snapshot.Conflicts.Length}, " +
+                        $"editor {panel.Editor.ActualHeight}, stato {panel.SaveStatus.ActualWidth}×{panel.SaveStatus.ActualHeight}, " +
+                        $"fine stato {panel.SaveStatus.TranslatePoint(new Point(0, panel.SaveStatus.ActualHeight), panel).Y}, " +
+                        $"inizio pulsanti {panel.CreateButton.TranslatePoint(new Point(), panel).Y}.");
+            }
+
+            Show(draft);
+            if (panel.CreatorTitle.Text != Loc.T("pg.role") || panel.History.Items[0] is not TextBlock author ||
+                author.Text != Loc.T("pg.role") + ":\n" + tag)
+                throw new InvalidOperationException($"Nome del Biografo errato ({tag}).");
+            if (panel.UndoButton.Visibility != Visibility.Collapsed || panel.TakeButton.Visibility != Visibility.Visible)
+                throw new InvalidOperationException($"Comandi di sola lettura errati ({tag}).");
+            Show(draft with { Editing = true, Error = new AppMessage("pg.unavailable") });
+            Show(draft with { Editing = true, Conflicts = [new(0, new string('A', 500), "Mira"), new(1, "B", "C")] });
+            foreach (var button in new[] { panel.KeepButton, panel.AcceptButton })
+            {
+                var edge = button.TranslatePoint(new Point(button.ActualWidth, button.ActualHeight), panel);
+                if (!button.IsEnabled || button.ActualHeight < 30 ||
+                    edge.X > panel.Editor.TranslatePoint(new Point(panel.Editor.ActualWidth, 0), panel).X ||
+                    edge.Y > panel.SaveStatus.TranslatePoint(new Point(), panel).Y)
+                    throw new InvalidOperationException($"Pulsante di risoluzione troncato ({tag}, {scale:P0}).");
+            }
+            panel.ConflictChoice.SelectedIndex = 1;
+            if (panel.Mine.Text != "B" || panel.Proposal.Text != "C")
+                throw new InvalidOperationException($"Conflitto selezionato errato ({tag}).");
+        }
+    }
+
     private static void CheckCampaignGroups(MainWindow window)
     {
         var group = ((ListCollectionView)window.SavesList.ItemsSource).GroupDescriptions.Single();
@@ -405,6 +481,146 @@ internal static class Program
         Directory.CreateDirectory(outputDirectory);
         using var output = File.Create(Path.Combine(outputDirectory, $"settings-{tag}.png"));
         encoder.Save(output);
+    }
+
+    private sealed class CreatorClock : TimeProvider
+    {
+        private long timestamp;
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => timestamp;
+        internal void Advance(int seconds) => timestamp += TimeSpan.FromSeconds(seconds).Ticks;
+    }
+
+    private static async Task CheckCreatorLeaseAsync(string settings, string temp)
+    {
+        const string setting = "high_fantasy";
+        var clock = new CreatorClock();
+        var store = new CampaignStore(settings, Path.Combine(temp, "creator-lease", "campagne"));
+        var session = new GameSessionManager(store, new DelayedRunner(), clock: clock);
+        var remote = Guid.NewGuid();
+        CreatorView Read(bool acquire = false) => session.ReadCreator(setting, remote, acquire)!;
+        try
+        {
+            session.SetLanguages("ita", new("ita"));
+            await session.RefreshCatalogAsync();
+            if ((await session.OpenCreatorAsync(setting)).Outcome != CommandOutcome.Completed)
+                throw new InvalidOperationException("Apertura della bozza per la prova dell’esclusiva fallita.");
+
+            Task? modalTick = null;
+            CreatorPanel panel = null!;
+            panel = new CreatorPanel(key =>
+            {
+                if (key != "pg.resetConfirm") throw new InvalidOperationException(key);
+                clock.Advance(45);
+                modalTick = panel.TickAsync();
+                clock.Advance(30);
+                return false;
+            });
+            panel.Open(session, setting);
+            var editor = panel.Editor;
+            TextComposition Start()
+            {
+                var composition = new TextComposition(InputManager.Current, editor, "", TextCompositionAutoComplete.Off);
+                TextCompositionManager.StartComposition(composition);
+                return composition;
+            }
+
+            var first = Start();
+            editor.Text = "Provvisorio";
+            clock.Advance(45);
+            await panel.TickAsync();
+            clock.Advance(30);
+            if (Read(true) is not { Editing: false, Revision: 0, Text: "" } || editor.Text != "Provvisorio")
+                throw new InvalidOperationException("Esclusiva persa o testo provvisorio salvato durante la composizione.");
+            TextCompositionManager.CompleteComposition(first);
+            editor.Text = "Ada";
+            await panel.TickAsync();
+            if (Read().Text != "Ada") throw new InvalidOperationException("Salvataggio fermo dopo la composizione.");
+
+            editor.Text = "Ada da Roma";
+            Click(panel.ResetButton);
+            if (modalTick is not { IsCompletedSuccessfully: true } || Read(true) is not { Editing: false, Text: "Ada" })
+                throw new InvalidOperationException("Esclusiva persa o bozza modificata durante la conferma del reset.");
+            await panel.TickAsync();
+            if (Read().Text != "Ada da Roma") throw new InvalidOperationException("Modifiche perse annullando il reset.");
+
+            var interrupted = Start();
+            editor.Text = "Mira";
+            editor.RaiseEvent(new KeyboardFocusChangedEventArgs(Keyboard.PrimaryDevice, 0, editor, panel.Message)
+                { RoutedEvent = Keyboard.LostKeyboardFocusEvent });
+            await panel.TickAsync();
+            if (Read().Text != "Mira") throw new InvalidOperationException("Salvataggio fermo dopo la perdita del focus.");
+            TextCompositionManager.CompleteComposition(interrupted);
+
+            // Without a renewal the second editor must still be able to acquire the draft.
+            clock.Advance(60);
+            if (!Read(true).Editing) throw new InvalidOperationException("Esclusiva della bozza non scaduta.");
+            await panel.CloseAsync();
+            Console.WriteLine("OK esclusiva della bozza durante composizione e conferma del reset.");
+        }
+        finally { await session.ShutdownAsync(); }
+    }
+
+    private static async Task CheckCreatorAsync(MainWindow window, IGameSession session, DelayedRunner runner)
+    {
+        await UntilAsync(() => session.Current.CanCreate);
+        window.SettingsList.SelectedItem = window.SettingsList.Items.OfType<SettingEntry>().Single(x => x.Id == "high_fantasy");
+        window.Custom.IsChecked = true;
+        Click(window.CreateButton);
+        await UntilAsync(() => window.CreatorArea.IsVisible && window.BusyBar.Visibility == Visibility.Collapsed);
+        var panel = window.CreatorArea;
+        if (panel.Editor.IsReadOnly || !panel.SendButton.IsEnabled && panel.Message.IsReadOnly)
+            throw new InvalidOperationException("Editor della bozza non disponibile.");
+        panel.Editor.Text = "Una maga nata a Nord.";
+        panel.Editor.Select(4, 4);
+        window.Width = window.MinWidth;
+        window.Height = window.MinHeight;
+        window.UpdateLayout();
+        if (panel.Editor.ActualWidth < 100 || panel.CreateButton.TranslatePoint(new Point(0, panel.CreateButton.ActualHeight), window).Y > window.ActualHeight)
+            throw new InvalidOperationException("Pagina del personaggio non adattata alla finestra minima.");
+        var output = Environment.GetEnvironmentVariable("VERBAFABULA_SCREENSHOTS");
+        if (!string.IsNullOrWhiteSpace(output)) CaptureSettings(window, output, "creator-small");
+        Click(panel.BackButton);
+        await UntilAsync(() => !panel.IsVisible && session.Current.InMenu);
+        Click(window.CreateButton);
+        await UntilAsync(() => panel.IsVisible);
+        if (panel.Editor.Text != "Una maga nata a Nord.") throw new InvalidOperationException("Bozza non ripristinata.");
+        var pause = runner.Pause(AgentRole.PgCreator);
+        panel.Message.Text = "Aggiungi il nome.";
+        Click(panel.SendButton);
+        await pause.Started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        if (panel.Editor.IsReadOnly) throw new InvalidOperationException("L’agente blocca la scrittura.");
+        panel.Editor.Text = "Una maga nata a Nord. Occhi verdi.";
+        panel.Editor.Select(panel.Editor.Text.IndexOf("verdi", StringComparison.Ordinal), 5);
+        pause.Resume.SetResult();
+        await UntilAsync(() => panel.Editor.Text == "Mira, una maga nata a Nord. Occhi verdi.");
+        if (panel.Editor.SelectedText != "verdi" || !panel.UndoButton.IsEnabled)
+            throw new InvalidOperationException("Selezione persa durante la risposta di pgCreator.");
+        Click(panel.UndoButton);
+        await UntilAsync(() => panel.Editor.Text == "Una maga nata a Nord. Occhi verdi.");
+        window.Width = 1280;
+        window.Height = 820;
+        panel.Apply(new CreatorView(Guid.NewGuid(), "high_fantasy", "Le Terre delle Sette Maree", "Una terra di porti, isole e antichi misteri.", 1,
+            "Mira è una giovane maga cresciuta tra i fari del Nord. Cerca il fratello scomparso e porta con sé una mappa incompleta.\n\nÈ curiosa e prudente, ma davanti a un mistero dimentica ogni cautela.",
+            [new ChatLine("player", "Quali luoghi potrebbe conoscere Mira?"), new ChatLine("pgCreator", "Potrebbe conoscere i porti del Nord e i racconti dei marinai. Vuoi aggiungere un ricordo legato al mare?")], true, null, false,
+            [new CreatorConflict(12, "Nord", "Sud")], false, null), false);
+        if (!panel.Conflicts.IsVisible || panel.Mine.Text != "Nord" || panel.Proposal.Text != "Sud" || panel.CreateButton.IsEnabled)
+            throw new InvalidOperationException("Conflitto non mostrato o creazione ancora abilitata.");
+        if (!string.IsNullOrWhiteSpace(output))
+        {
+            panel.Apply(new CreatorView(Guid.NewGuid(), "high_fantasy", "Le Terre delle Sette Maree", "Una terra di porti, isole e antichi misteri.", 1,
+                "Mira è una giovane maga cresciuta tra i fari del Nord. Cerca il fratello scomparso e porta con sé una mappa incompleta.\n\nÈ curiosa e prudente, ma davanti a un mistero dimentica ogni cautela.",
+                [new ChatLine("player", "Quali luoghi potrebbe conoscere Mira?"), new ChatLine("pgCreator", "Potrebbe conoscere i porti del Nord e i racconti dei marinai.")], true, null, false, [], false, null), true);
+            CaptureSettings(window, output, "creator");
+            panel.Apply(new CreatorView(Guid.NewGuid(), "high_fantasy", "Le Terre delle Sette Maree", "Una terra di porti, isole e antichi misteri.", 1, panel.Editor.Text,
+                [new ChatLine("player", "Quali luoghi potrebbe conoscere Mira?"), new ChatLine("pgCreator", "Potrebbe conoscere i porti del Nord e i racconti dei marinai.")], true, null, false,
+                [new CreatorConflict(12, "Nord", "Sud")], false, null), false);
+            CaptureSettings(window, output, "creator-conflict");
+        }
+        panel.Refresh(false);
+        Click(panel.BackButton);
+        await UntilAsync(() => !panel.IsVisible && session.Current.InMenu);
+        window.Preset.IsChecked = true;
     }
 
     private static async Task ExerciseWindowAsync(MainWindow window, IGameSession session, DelayedRunner runner, bool longCampaign)
@@ -724,6 +940,8 @@ internal static class Program
                 pause.Started.SetResult();
                 await pause.Resume.Task.WaitAsync(TimeSpan.FromSeconds(90), ct);
             }
+            if (request.Role == AgentRole.PgCreator)
+                return new("""{"message":"Fatto","description":"Mira, una maga nata a Nord."}""", new("wpf-creator"));
             return await scripted.RunAsync(request, ct);
         }
     }

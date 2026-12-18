@@ -6,6 +6,7 @@ public sealed partial class GameSessionManager : IGameSessionHost
 {
     private readonly CampaignStore store;
     private readonly GameEngine engine;
+    private readonly TimeProvider clock;
     private readonly Lock gate = new();
     private readonly Queue<GameSessionState> notifications = new();
     private GameSessionState state = new();
@@ -17,9 +18,10 @@ public sealed partial class GameSessionManager : IGameSessionHost
     private Task<CommandResult>? shutdown;
 
     public GameSessionManager(CampaignStore store, IAgentRunner runner, NarrativeInstructions? prompts = null,
-        string? settingsPath = null)
+        string? settingsPath = null, TimeProvider? clock = null)
     {
         this.store = store;
+        this.clock = clock ?? TimeProvider.System;
         engine = new GameEngine(store, runner, prompts, settingsPath);
         engine.Progress += OnProgress;
     }
@@ -183,6 +185,7 @@ public sealed partial class GameSessionManager : IGameSessionHost
                 {
                     var previous = pending is null ? null : await pending;
                     await translationCheck.ConfigureAwait(false);
+                    await CloseCreatorsAsync().ConfigureAwait(false);
                     if (previous is { Outcome: CommandOutcome.Failed or CommandOutcome.Cancelled } &&
                         pendingOperationBlocksShutdown)
                         result = previous;

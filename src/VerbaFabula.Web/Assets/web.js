@@ -1,3 +1,4 @@
+import { creatorEditor } from "./creator.js";
 import { conversation, showDocuments, clearDocuments } from "./reading.js";
 import { notesEditor } from "./notes.js";
 import { applyUpdate } from "./updates.js";
@@ -17,6 +18,13 @@ let state, events, retry, refreshing, refreshAgain, online = false, pending = fa
 let localeReady = false, localeRequest, visibleNotice, pairStatus;
 let currentView = "act", sideView = "advise";
 const notes = notesEditor(request);
+const creator = creatorEditor(request, command, visible => {
+    $("draft").hidden = !visible;
+    $("catalog").hidden = visible || Boolean(state?.campaign);
+    $("game").hidden = visible || !state?.campaign;
+    $("leave").hidden = $("game").hidden;
+    if (!visible && !state?.campaign) $("openDraft").focus();
+}, notice);
 const master = conversation("act", (message, recorded) => command("game/act", { message }, recorded));
 const advisor = conversation("advise", (message, recorded) => command("game/advise", { message }, recorded), () => {
     if (confirm(text("web.client.confirmClear"))) command("game/clear-advisor");
@@ -43,6 +51,7 @@ function updateLocale() {
                 notice(visibleNotice);
                 showPairStatus(pairStatus);
                 notes.localize();
+                creator.controls();
                 master.localize();
                 advisor.localize();
             }
@@ -63,7 +72,7 @@ async function request(path, body) {
             ...(json && {
                 method: "POST", headers: { "X-VerbaFabula": "1", "Content-Type": "application/json" },
                 body: json,
-                keepalive: document.hidden && path.startsWith("notes/") && new Blob([json]).size < 60000
+                keepalive: document.hidden && (path.startsWith("notes/") || path.startsWith("creator/")) && new Blob([json]).size < 60000
             })
         });
     } catch {
@@ -79,6 +88,7 @@ async function request(path, body) {
 
 function connection(active, key) {
     online = active;
+    creator.setOnline(active);
     $("connection").dataset.i18n = key;
     $("connection").textContent = text(key);
     $("connection").classList.toggle("online", active);
@@ -189,20 +199,22 @@ async function refresh() {
 
 document.addEventListener("visibilitychange", () => {
     if (!state) return;
-    if (document.hidden) notes.flush();
+    if (document.hidden) { notes.flush(); creator.flush(); }
     else refresh().then(() => notes.resume());
 });
 window.addEventListener("online", () => { if (state) refresh(); });
 window.addEventListener("offline", () => { if (state) lostConnection(); });
-let releasingNotes;
+let releasingNotes, releasingCreator;
 window.addEventListener("pagehide", () => {
     events?.close();
     events = null;
     releasingNotes = notes.release();
+    releasingCreator = creator.release(true);
 });
 window.addEventListener("pageshow", async e => {
     if (e.persisted) {
-        await releasingNotes;
+        await Promise.all([releasingNotes, releasingCreator]);
+        creator.resume();
         await refresh();
         if (state?.campaign && !$("notes").hidden) notes.open();
     }
@@ -214,7 +226,7 @@ async function command(path, fields = {}, recorded) {
     notice();
     controls();
     const sessionId = state.campaign?.sessionId;
-    const requestId = crypto.randomUUID();
+    const requestId = fields.commandId ?? crypto.randomUUID();
     let releasedNotes = false;
     try {
         const payload = { requestId, operationId: state.operationId, sessionId, ...fields };
@@ -242,7 +254,7 @@ async function command(path, fields = {}, recorded) {
         await refresh();
         if (result.messageRecorded && sessionId === state.campaign?.sessionId) recorded?.();
         if (result.message) notice(message(result.messageCode, result.message));
-        if (path === "campaigns/create" && result.outcome === "Completed") $("character").value = "";
+        return result;
     } catch (err) {
         notice(err.localized ?? message("web.error.requestFailed"));
         await refresh();
@@ -267,12 +279,26 @@ $("leave").onclick = () => {
 $("refresh").onclick = () => command("catalog/refresh");
 $("create").onsubmit = e => {
     e.preventDefault();
-    if (!$("start").disabled) command("campaigns/create", {
-        settingId: $("setting").value, character: $("custom").checked ? $("character").value : null
-    });
+    if (!$("start").disabled) command("campaigns/create", { settingId: $("setting").value });
 };
-$("character").oninput = controls;
-$("custom").onchange = $("preset").onchange = $("setting").onchange = setting;
+$("openDraft").onclick = async () => {
+    const settingId = $("setting").value;
+    $("openDraft").disabled = true;
+    await creator.open(settingId, async () => {
+        if (settingId !== $("setting").value) return null;
+        const result = await command("creator/open", { settingId });
+        const retry = result?.messageCode === "pg.cacheFailed";
+        $("openDraft").dataset.i18n = retry ? "pg.retryCache" : "pg.open";
+        $("openDraft").textContent = text($("openDraft").dataset.i18n);
+        return result;
+    }, () => settingId === $("setting").value && !state?.campaign);
+    controls();
+};
+$("setting").onchange = () => {
+    $("openDraft").dataset.i18n = "pg.open";
+    $("openDraft").textContent = text("pg.open");
+    setting();
+};
 
 function setting() {
     const selected = state.catalog.settings.find(item => item.id === $("setting").value);
@@ -280,7 +306,6 @@ function setting() {
     $("campaignLanguage").textContent = state.catalog.campaignLanguage;
     $("translationWarning").hidden = !selected?.translationNeeded;
     $("presetName").textContent = selected?.defaultCharacter || text("web.client.defaultCharacter");
-    $("character").hidden = !$("custom").checked;
     controls();
 }
 
@@ -336,8 +361,9 @@ function controls() {
     $("dismissAgentNotice").hidden = !state.agentsAvailable;
     $("agentNotice").querySelector("span").textContent = warning || "";
     $("progress").classList.toggle("interrupted", state.canPrepare);
-    $("start").disabled = !enabled || !state.canCreate || !$("setting").value ||
-        ($("custom").checked && !$("character").value.trim());
+    $("start").disabled = !enabled || !state.canCreate || !$("setting").value;
+    $("openDraft").disabled = !enabled || !state.inMenu || !$("setting").value;
+    creator.setAgents(state.agentsAvailable);
     $("refresh").disabled = !enabled || !state.inMenu;
     for (const button of $("saves").querySelectorAll("button")) button.disabled = !enabled || !state.canLoad;
     $("leave").disabled = !enabled || !state.canLeave;
@@ -386,8 +412,10 @@ function render(next, changes) {
     state = next;
     const campaign = next.campaign;
     const reset = old?.campaign?.sessionId !== campaign?.sessionId;
-    $("catalog").hidden = Boolean(campaign);
-    $("game").hidden = $("leave").hidden = !campaign;
+    $("catalog").hidden = Boolean(campaign) || !$("draft").hidden;
+    if (campaign && !$("draft").hidden && !creator.dirty()) creator.close();
+    if (old?.creatorVersion !== next.creatorVersion) creator.changed();
+    $("game").hidden = $("leave").hidden = !campaign || !$("draft").hidden;
     if (reset) {
         notes.reset(campaign?.sessionId);
         $("notes").hidden = true;

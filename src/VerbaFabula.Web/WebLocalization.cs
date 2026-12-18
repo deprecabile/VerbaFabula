@@ -36,8 +36,8 @@ internal sealed partial class WebLocalization(
         UiLanguage = Locale,
         Text = since == Locale ? null : text.Concat(fallback).DistinctBy(entry => entry.Key).Where(entry => setup
             ? HasPrefix(entry.Key, "web.setup.")
-            : entry.Key != "web.ui.noscript" && (HasPrefix(entry.Key, "web.ui.") ||
-                HasPrefix(entry.Key, "web.client.") || HasPrefix(entry.Key, "web.error.") ||
+            : entry.Key != "web.ui.noscript" && (entry.Key == "remote.copy" || HasPrefix(entry.Key, "web.ui.") ||
+                HasPrefix(entry.Key, "web.client.") || HasPrefix(entry.Key, "pg.") || HasPrefix(entry.Key, "web.error.") ||
                 HasPrefix(entry.Key, "web.command.") || StateUpdates.IsPublicNoteStatus(entry.Key)))
             .ToDictionary()
     };

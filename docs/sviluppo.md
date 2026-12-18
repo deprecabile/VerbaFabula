@@ -41,7 +41,7 @@ In assenza di `agenti.json`, `Discover()` seleziona la prima CLI rilevata nell�
 
 Se `agenti.json` esiste già, il rilevamento pubblica un’istantanea immutabile e lascia intatto il file. Se il provider preferito manca, il gioco usa temporaneamente il primo disponibile in ordine di registrazione. Il recupero dei file danneggiati resta invariato. I profili mancanti si ereditano dai livelli successivi senza riscrivere il file personale. I profili presenti ma malformati e le proprietà sconosciute restano errori. I profili sono indicizzati per identificativo in memoria e mantengono le proprietà JSON della versione 0.1.1. Solo `IGameSessionHost` consente di impostare la disponibilità IA. La sessione condivisa usa questa informazione per ammettere i comandi e rinviare la revisione automatica della wiki al caricamento. Il browser riceve solo lo stato pubblico e l’avviso, senza percorsi locali.
 
-Per personalizzare i valori iniziali, copia il file distribuito nel file locale. Mantieni `active`, tutti i profili registrati, un eseguibile e un timeout fra 1 e 86400 secondi per profilo, oltre a tutti e cinque i ruoli. Un oggetto vuoto per un ruolo usa le scelte della CLI. I file locali restano fuori dallo ZIP. Le configurazioni precedenti specifiche di Codex non vengono importate. Riporta a mano eventuali personalizzazioni nel nuovo profilo.
+Per personalizzare i valori iniziali, copia il file distribuito nel file locale. Mantieni `active`, tutti i profili registrati, un eseguibile e un timeout fra 1 e 86400 secondi per profilo, oltre a tutti e sei i ruoli. Un oggetto vuoto per un ruolo usa le scelte della CLI. I file locali restano fuori dallo ZIP. Le configurazioni precedenti specifiche di Codex non vengono importate. Riporta a mano eventuali personalizzazioni nel nuovo profilo.
 
 I tre profili distribuiti specificano modello e livello di ragionamento per ciascun ruolo in `agenti.settings.json`. I cataloghi vengono letti a runtime per verificare la disponibilità delle scelte, senza sovrascriverle. Le preferenze personali già salvate prevalgono sui valori distribuiti.
 
@@ -239,7 +239,7 @@ finally {
 }
 ```
 
-Lo scenario sintetico comprende quattro file di ambientazione, gli otto prompt del gioco e i termini narrativi. Il Traduttore usa Luna medium, gli altri ruoli Luna low. Per una destinazione già coperta dai materiali di sistema si traducono soltanto i file mancanti dello scenario.
+Lo scenario sintetico comprende quattro file di ambientazione, i nove prompt del gioco, incluso quello del Biografo, e i termini narrativi. Il Traduttore usa Luna medium, gli altri ruoli Luna low. Per una destinazione già coperta dai materiali di sistema si traducono soltanto i file mancanti dello scenario.
 
 **Verifica tecnica.** La prova controlla l’avviso di traduzione, l’apertura della campagna, un’azione, una consultazione, la riapertura e la preparazione di una seconda campagna con la cache. Il riconoscimento della lingua si basa su caratteri e parole frequenti.
 
@@ -284,3 +284,7 @@ Il Core, Application e Agents comunicano con le viste tramite `AppMessage`. Ogni
 WPF risolve le chiavi con `Loc` e l’estensione XAML `Tr`. Il server Web rende l’HTML nella lingua del PC e fornisce al browser solo i testi della lingua attiva necessari alla pagina. Per una nuova lingua aggiungi il codice ISO a tre lettere (con suffisso per le varianti) a `localization/languages.json` e allinea il catalogo con `eng.json`. Rigenera `names.json` con `node localization/build-names.mjs` usando Node con ICU completo. Il catalogo iniziale usa CLDR 47.0. La distribuzione include la [licenza Unicode](../localization/Unicode-LICENSE.txt). Il gioco usa i nomi incorporati senza dipendere da Node o da una connessione a Internet. Per i nomi mancanti usa l’autonimo o il nome inglese. Controlla segnaposto, accessibilità, scorciatoie e dimensioni delle finestre.
 
 ![Impostazioni della lingua in WPF](immagini/impostazioni.png)
+
+## Verifica del Biografo
+
+Le suite `CreatorChecks` e `CreatorProviderChecks` esercitano bozza, proposte, conflitti e integrazione con le CLI simulate. Le verifiche WPF e Web coprono le rispettive interfacce. La prova live `CreatorCodexAsync` usa dati sintetici, un profilo separato e `gpt-6-luna` con ragionamento `high` per entrambi i messaggi. Con `VERBAFABULA_LIVE=Codex`, esegui `dotnet test --filter "Name=CreatorCodexAsync"` e rimuovi poi la variabile. Verifica la risposta sulla wiki pubblica e la ripresa della stessa sessione dopo una modifica manuale.

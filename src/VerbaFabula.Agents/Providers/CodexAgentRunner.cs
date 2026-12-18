@@ -27,9 +27,9 @@ internal static class CodexAgentRunner
             var response = Path.Combine(work.FullName, schema is null ? "risposta.txt" : "risposta.json");
             await File.WriteAllTextAsync(instructions, request.Instructions, Utf8, ct).ConfigureAwait(false);
 
-            var conversation = schema is null ? null : request.Conversation;
+            var conversation = CliSession.Conversation(request);
             var workspace = request.WorkspacePath is { } path ? Path.GetFullPath(path) : work.FullName;
-            var resume = CliSession.Resume(CliProvider.Codex, conversation?.Previous, workspace);
+            var resume = CliSession.Resume(CliProvider.Codex, conversation?.Previous, workspace, request.Role);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(options.TimeoutSeconds));
             try
@@ -43,7 +43,7 @@ internal static class CodexAgentRunner
                             CodexPermissionProbe.Command(probe);
                     return CliProcess.RunAsync(CliProvider.Codex, start, context, timeout.Token);
                 }
-                var unchanged = resume.HasValue ? CliSession.CaptureWikiCheck(workspace) : null;
+                var unchanged = resume.HasValue ? CliSession.CaptureWikiCheck(workspace, request.Role) : null;
                 var process = await InvokeAsync(resume).ConfigureAwait(false);
                 if (resume.HasValue && process.ExitCode != 0 && IsMissingSession(process.Error, resume.Value))
                 {
@@ -59,7 +59,7 @@ internal static class CodexAgentRunner
                     throw new AppException(CliDiagnostics.Failure(CliProvider.Codex, DiagnoseExit(process.ExitCode)));
                 if (probe is not null)
                     probe.Evidence = CodexPermissionProbe.ReadEvidence(process.Output, probe);
-                var session = conversation is null ? null : ReadSession(process.Output, resume, workspace);
+                var session = conversation is null ? null : ReadSession(process.Output, resume, workspace, request.Role);
                 var result = await File.ReadAllTextAsync(response, Utf8, timeout.Token).ConfigureAwait(false);
                 if (schema is null)
                 {
@@ -90,7 +90,7 @@ internal static class CodexAgentRunner
         }
     }
 
-    private static AgentSession ReadSession(string events, Guid? expected, string workspace)
+    private static AgentSession ReadSession(string events, Guid? expected, string workspace, AgentRole role)
     {
         using var lines = new StringReader(events);
         while (lines.ReadLine() is { } line)
@@ -102,7 +102,7 @@ internal static class CodexAgentRunner
                 type.ValueKind != JsonValueKind.String || CliOutput.ReadString(type) != "thread.started") continue;
             if (root.TryGetProperty("thread_id", out var value) && value.ValueKind == JsonValueKind.String &&
                 Guid.TryParseExact(CliOutput.ReadString(value), "D", out var id) && (!expected.HasValue || expected.Value == id))
-                return CliSession.Create(CliProvider.Codex, id, workspace);
+                return CliSession.Create(CliProvider.Codex, id, workspace, role);
             break;
         }
         throw new AppException(new("agents.sessionUnknown"));
@@ -120,7 +120,7 @@ internal static class CodexAgentRunner
         }
 
         Add("--no-daemon", "exec");
-        if (schema is null || request.Conversation is null) Add("--ephemeral");
+        if (CliSession.Conversation(request) is null) Add("--ephemeral");
         Add("--ignore-user-config", "--ignore-rules",
             "--skip-git-repo-check", "--cd", workspace, "--json", "--color", "never",
             "--output-last-message", response);

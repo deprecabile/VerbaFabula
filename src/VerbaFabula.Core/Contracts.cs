@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace VerbaFabula.Core;
 
-public enum AgentRole { GameMaster, Advisor, Author, WikiCurator, Translator }
+public enum AgentRole { GameMaster, Advisor, Author, WikiCurator, Translator, PgCreator }
 
 [JsonConverter(typeof(JsonStringEnumConverter<CampaignPhase>))]
 public enum CampaignPhase { Character, AwaitingAnswer, Opening, Playing }

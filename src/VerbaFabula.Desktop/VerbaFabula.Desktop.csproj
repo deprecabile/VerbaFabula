@@ -26,6 +26,7 @@
     <ProjectReference Include="../VerbaFabula.Agents/VerbaFabula.Agents.csproj" />
     <Content Include="../../agenti.settings.json;../../LICENSE;../../localization/Unicode-LICENSE.txt" Link="%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../docs/manuale.md" Link="MANUALE.md" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../docs/immagini/pg-creator.png" Link="immagini/pg-creator.png" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <!-- The Windows loader needs this mixed-mode WPF assembly and its two imports together. -->

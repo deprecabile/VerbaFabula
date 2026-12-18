@@ -244,8 +244,11 @@ public sealed class AgentPreferencesStore(string contentRoot, string userDirecto
         {
             if (field.NameEquals("active")) continue;
             var cli = CliRegistry.All.FirstOrDefault(c => field.NameEquals(ProfileKey(c.Id)));
-            if (cli == null || field.Value.Deserialize<CliProfile>(Json) is not { IsValid: true } profile)
+            if (cli == null || field.Value.Deserialize<CliProfile>(Json) is not { } profile)
                 throw new JsonException();
+            if (profile.Roles is { } roles && !roles.ContainsKey(AgentRole.PgCreator))
+                profile = profile with { Roles = roles.Add(AgentRole.PgCreator, new()) };
+            if (!profile.IsValid) throw new JsonException();
             try { profiles.Add(cli.Id, profile.Resolve(directory)); }
             catch (ArgumentException e) { throw new JsonException(null, e); }
             order?.Add(cli.Id);

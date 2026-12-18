@@ -79,11 +79,6 @@
                                     GroupName="CharacterChoice" IsChecked="True" Checked="CharacterChoiceChanged" Margin="0,0,0,6"/>
                                 <RadioButton x:Name="Custom" Content="{local:Tr desktop.catalog.custom}" GroupName="CharacterChoice"
                                     Checked="CharacterChoiceChanged"/>
-                                <TextBlock x:Name="CharacterHint" Style="{StaticResource Hint}" Margin="0,12,0,5" Visibility="Collapsed"
-                                    Text="{local:Tr desktop.catalog.characterHint}"/>
-                                <TextBox x:Name="CharacterBox" Visibility="Collapsed" TextWrapping="Wrap" AcceptsReturn="True"
-                                    MinHeight="75" MaxHeight="150" VerticalScrollBarVisibility="Auto" TextChanged="CharacterTextChanged"
-                                    AutomationProperties.Name="{local:Tr desktop.catalog.characterDescription}"/>
                                 <TextBlock x:Name="PresetName" Style="{StaticResource Hint}" Margin="0,10,0,0"/>
                             </StackPanel>
                         </ScrollViewer>
@@ -212,6 +207,7 @@
             </Border>
         </Grid>
         <local:SettingsPanel x:Name="SettingsArea" Grid.Row="2" Visibility="Collapsed"/>
+        <local:CreatorPanel x:Name="CreatorArea" Grid.Row="2" Visibility="Collapsed"/>
         <Border x:Name="StatusArea" Grid.Row="3" Padding="20,8" Background="{StaticResource Raised}" Visibility="Collapsed">
             <DockPanel>
                 <Button x:Name="CancelButton" DockPanel.Dock="Right" Content="{local:Tr common.cancel}" Visibility="Collapsed" Click="CancelClick"/>

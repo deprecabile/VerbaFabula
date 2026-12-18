@@ -74,7 +74,7 @@ internal static class ClaudeCodeChecks
                 "Ripresa una sessione appartenente a un altro provider.");
             CheckInvocation(LastRequest(), otherProvider, Context, null, persistent: true);
 
-            foreach (var role in Enum.GetValues<AgentRole>().Where(role => role != AgentRole.GameMaster))
+            foreach (var role in Enum.GetValues<AgentRole>().Where(role => role is not (AgentRole.GameMaster or AgentRole.PgCreator)))
             {
                 var request = Request(role) with { Conversation = resumed.Conversation };
                 if (role == AgentRole.Translator)

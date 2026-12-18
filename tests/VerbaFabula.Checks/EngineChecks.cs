@@ -149,7 +149,7 @@ public sealed class EngineChecks : CheckFixture
         var closed = store.Read(path);
         Assert.IsTrue(closed.Plots.Count(p => p.Kind == "arc" && p.Status == "resolved") == 1
             && closed.Plots.Count(p => p.Kind == "arc" && p.Status == "active") == 1, "rinnovo arco");
-        Assert.IsTrue(runner.CheckedNoteRoles.SetEquals(Enum.GetValues<AgentRole>().Except([AgentRole.Translator])), "note private escluse dalle fonti di tutti i ruoli");
+        Assert.IsTrue(runner.CheckedNoteRoles.SetEquals(Enum.GetValues<AgentRole>().Except([AgentRole.Translator, AgentRole.PgCreator])), "note private escluse dalle fonti di tutti i ruoli");
         CheckPersonalProfile(closed, description);
         runner.CustomProfile = null;
         await Assert.ThrowsAsync<InvalidDataException>(() => engine.ActAsync(path, "risposta corrotta", ct));
@@ -639,6 +639,7 @@ public sealed class EngineChecks : CheckFixture
         File.WriteAllText(FileFor("creazione-personaggio"), "Solo creazione");
         File.WriteAllText(FileFor("consulente"), "Solo consulente");
         File.WriteAllText(FileFor("curatore"), "Solo curatore");
+        File.WriteAllText(FileFor("pg-creator"), "Solo Biografo");
         File.Copy(Path.Combine(Repo, "prompts", "ita", "terms.json"), Path.Combine(directory, "terms.json"));
         var settings = Path.Combine(Scratch, "gioco.settings.json");
         File.WriteAllText(settings, """{"wikiReviewIntervalTurns":1}""");
@@ -658,6 +659,9 @@ public sealed class EngineChecks : CheckFixture
         await engine.ActAsync(path, "Inizio", default);
         File.WriteAllText(FileFor("comuni"), "Modifica globale");
         directory = Path.Combine(path, "prompts");
+        Assert.AreEqual("Solo Biografo", File.ReadAllText(FileFor("pg-creator")));
+        // Existing campaigns without the pre-game prompt can still resume play.
+        File.Delete(FileFor("pg-creator"));
         Assert.AreEqual("# Regole comuni", File.ReadAllText(FileFor("comuni")));
         File.WriteAllText(FileFor("comuni"), "Regole aggiornate");
         File.WriteAllText(FileFor("game-master"), "Nuova regola del GM");

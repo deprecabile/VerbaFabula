@@ -37,6 +37,9 @@ public sealed class LocalizationChecks : CheckFixture
         foreach (var tag in languages)
         {
             var catalog = Read(tag);
+            Assert.IsFalse(catalog.Values.Any(value => value.Contains(nameof(AgentRole.PgCreator),
+                StringComparison.OrdinalIgnoreCase)), $"Identificatore tecnico visibile in {tag}");
+            if (tag == "ita") Assert.AreEqual("Biografo", catalog["pg.role"]);
             CollectionAssert.AreEquivalent(reference.Keys.ToArray(), catalog.Keys.ToArray(), tag);
             foreach (string id in official)
             {

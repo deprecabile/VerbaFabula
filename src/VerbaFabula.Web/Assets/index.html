@@ -101,16 +101,58 @@
                     <p id="description" dir="auto"></p>
                     <p><strong data-i18n="web.ui.campaignLanguage">{{web.ui.campaignLanguage}}</strong> <bdi id="campaignLanguage"></bdi></p>
                     <p id="translationWarning" data-i18n="web.ui.translationWarning" hidden>{{web.ui.translationWarning}}</p>
-                    <fieldset>
-                        <legend data-i18n="web.ui.character">{{web.ui.character}}</legend>
-                        <label><input type="radio" name="choice" checked id="preset"> <bdi id="presetName"></bdi></label>
-                        <label><input type="radio" name="choice" id="custom"><span data-i18n="web.ui.createCharacter">{{web.ui.createCharacter}}</span></label>
-                        <textarea rows="5" id="character" dir="auto" data-i18n-aria-label="web.ui.characterDescription" aria-label="{{web.ui.characterDescription}}" data-i18n-placeholder="web.ui.characterPlaceholder" placeholder="{{web.ui.characterPlaceholder}}" hidden></textarea>
-                    </fieldset>
+                    <p><bdi id="presetName"></bdi></p>
                     <p data-i18n="web.ui.modelCheck">{{web.ui.modelCheck}}</p>
                     <button class="primary" id="start" data-i18n="web.ui.create">{{web.ui.create}}</button>
+                    <button id="openDraft" type="button" data-i18n="pg.open">{{pg.open}}</button>
                 </form>
             </section>
+        </div>
+    </main>
+    <main id="draft" data-pane="description" hidden>
+        <div class="draft-heading">
+            <h1 data-i18n="pg.title">{{pg.title}}</h1>
+            <button type="button" id="draftBack" data-i18n="pg.back">{{pg.back}}</button>
+        </div>
+        <details id="draftWorld">
+            <summary id="draftSetting" dir="auto"></summary>
+            <p id="draftSettingDescription" dir="auto"></p>
+        </details>
+        <div class="draft-actions">
+            <p id="draftStatus" role="status"></p>
+            <button type="button" id="draftAcquire" data-i18n="pg.take">{{pg.take}}</button>
+            <button type="button" id="draftRetry" data-i18n="pg.retry">{{pg.retry}}</button>
+            <button type="button" id="draftCopy" data-i18n="remote.copy">{{remote.copy}}</button>
+            <button type="button" id="draftUndo" data-i18n="pg.undo">{{pg.undo}}</button>
+        </div>
+        <div class="tools draft-tabs">
+            <button type="button" id="draftDescriptionTab" aria-controls="draftDescriptionPanel" data-i18n="pg.editor">{{pg.editor}}</button>
+            <button type="button" id="draftChatTab" aria-controls="draftChatPanel" data-i18n="pg.chat">{{pg.chat}}</button>
+        </div>
+        <div class="draft-columns">
+            <section id="draftDescriptionPanel">
+                <label for="draftDescription" data-i18n="pg.editor">{{pg.editor}}</label>
+                <textarea id="draftDescription" maxlength="64000" rows="14" dir="auto" data-i18n-placeholder="pg.hint" placeholder="{{pg.hint}}"></textarea>
+                <div id="draftConflicts"></div>
+            </section>
+            <section id="draftChatPanel">
+                <h2 data-i18n="pg.role">{{pg.role}}</h2>
+                <div id="draftChat" role="log" tabindex="0"></div>
+                <form id="draftCompose">
+                    <textarea id="draftMessage" rows="3" maxlength="64000" dir="auto" data-i18n-aria-label="pg.message" aria-label="{{pg.message}}" data-i18n-placeholder="pg.message" placeholder="{{pg.message}}"></textarea>
+                    <button type="submit" id="draftSend" data-i18n="pg.send">{{pg.send}}</button>
+                    <button type="button" id="draftCancel" data-i18n="pg.cancel">{{pg.cancel}}</button>
+                </form>
+            </section>
+        </div>
+        <div class="draft-footer">
+            <button type="button" id="draftReset" data-i18n-aria-label="pg.reset" aria-label="{{pg.reset}}">
+                <span data-i18n="pg.reset">{{pg.reset}}</span>
+                <span data-i18n="pg.shortReset">{{pg.shortReset}}</span>
+            </button>
+            <button type="button" class="primary" id="draftResolve" aria-controls="draftConflicts"
+                    data-i18n="pg.resolve" hidden>{{pg.resolve}}</button>
+            <button type="button" class="primary" id="draftCreate" data-i18n="pg.create">{{pg.create}}</button>
         </div>
     </main>
     <main id="game" hidden>

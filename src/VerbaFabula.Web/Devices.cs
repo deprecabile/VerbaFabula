@@ -126,6 +126,7 @@ public sealed partial class RemoteServer
             SaveDevices(credentials.Where(d => d != device));
             credentials.Remove(device);
             _ = device.Revoked.CancelAsync();
+            ReleaseCreatorTabs(device);
         }
     }
 

@@ -23,9 +23,8 @@ internal static class ClaudeCodeAgentRunner
             var workspace = request.WorkspacePath is { } path ? Path.GetFullPath(path) :
                 work.CreateSubdirectory("vista").FullName;
             var canWrite = request.WorkspacePath != null && request.Role is (AgentRole.GameMaster or AgentRole.WikiCurator);
-            var conversation = request.Role == AgentRole.GameMaster && request.OutputSchema != null
-                ? request.Conversation : null;
-            var resume = CliSession.Resume(Provider, conversation?.Previous, workspace);
+            var conversation = CliSession.Conversation(request);
+            var resume = CliSession.Resume(Provider, conversation?.Previous, workspace, request.Role);
             var role = profile.Roles[request.Role];
             if (role.Model?.StartsWith('-') == true || role.ReasoningEffort?.StartsWith('-') == true)
                 throw new AppException(CliDiagnostics.Failure(Provider, new(CliFailure.InvalidArguments)));
@@ -63,7 +62,7 @@ internal static class ClaudeCodeAgentRunner
                 return CliProcess.RunAsync(Provider, start, context, token);
             }
 
-            var unchanged = resume.HasValue ? CliSession.CaptureWikiCheck(workspace) : null;
+            var unchanged = resume.HasValue ? CliSession.CaptureWikiCheck(workspace, request.Role) : null;
             var result = await InvokeAsync(resume).ConfigureAwait(false);
             // Verified with 2.1.352. Accept only the complete diagnostic on stderr and no other output.
             if (resume is { } id && result.ExitCode == 1 && string.IsNullOrWhiteSpace(result.Output) &&
@@ -77,7 +76,7 @@ internal static class ClaudeCodeAgentRunner
             if (probe != null)
                 ClaudeCodePermissionProbe.ReadResult(result.Output, workspace, canWrite, probe);
             return ReadResponse(terminal, request.OutputSchema != null, conversation != null, resume, workspace,
-                role.ResolvedModel);
+                role.ResolvedModel, request.Role);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
@@ -180,7 +179,7 @@ internal static class ClaudeCodeAgentRunner
     }
 
     private static AgentResult ReadResponse(JsonElement root, bool structured, bool persistent, Guid? resume, string workspace,
-        string? selectedModel)
+        string? selectedModel, AgentRole role)
     {
         if (PermissionProbe.Field(root, "type") != "result" ||
             !root.TryGetProperty("is_error", out var error) || error.ValueKind != JsonValueKind.False ||
@@ -207,7 +206,7 @@ internal static class ClaudeCodeAgentRunner
             if (!Guid.TryParseExact(PermissionProbe.Field(root, "session_id"), "D", out var id) ||
                 id == Guid.Empty || resume.HasValue && id != resume)
                 throw new AppException(new("agents.sessionUnknown"));
-            next = CliSession.Create(Provider, id, workspace);
+            next = CliSession.Create(Provider, id, workspace, role);
         }
         return new AgentResult(output.GetRawText(), next);
     }

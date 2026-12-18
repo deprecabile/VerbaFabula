@@ -7,10 +7,11 @@ public sealed class NarrativeInstructions(string directory)
     private IReadOnlySet<string> installedLanguages = new HashSet<string>(StringComparer.Ordinal);
 
     internal const string SourceLanguage = "eng";
+    internal const string CreatorFile = "pg-creator.md";
     internal static readonly string[] Files =
     [
         "comuni.md", "wiki.md", "game-master.md", "creazione-personaggio.md",
-        "ideazione.md", "autore.md", "consulente.md", "curatore.md"
+        "ideazione.md", "autore.md", "consulente.md", "curatore.md", CreatorFile
     ];
     private static readonly string[] TemplateFiles = [.. Files, CampaignTranslator.Terms];
 

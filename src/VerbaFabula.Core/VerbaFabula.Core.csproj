@@ -19,7 +19,7 @@
       <PromptRoot>prompts/%(NarrativeLanguage.Identity)</PromptRoot>
     </PropertyGroup>
     <ItemGroup>
-      <PromptFile Include="comuni.md;wiki.md;creazione-personaggio.md;game-master.md;ideazione.md;autore.md;consulente.md;curatore.md;terms.json" />
+      <PromptFile Include="comuni.md;wiki.md;creazione-personaggio.md;game-master.md;ideazione.md;autore.md;consulente.md;curatore.md;pg-creator.md;terms.json" />
       <Content Include="@(PromptFile->'../../$(PromptRoot)/%(Identity)')"
                Link="$(PromptRoot)/%(Filename)%(Extension)"
                CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

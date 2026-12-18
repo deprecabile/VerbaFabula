@@ -92,10 +92,10 @@ internal static class AntigravityAgentRunner
                     deny
                 }
             };
-            var conversation = schema is null ? null : request.Conversation;
+            var conversation = CliSession.Conversation(request);
             // A standalone availability check needs the terminal status even for a plain-text answer.
             var jsonResponse = schema != null || !hasWorkspace;
-            var resume = CliSession.Resume(CliProvider.Antigravity, conversation?.Previous, workspace);
+            var resume = CliSession.Resume(CliProvider.Antigravity, conversation?.Previous, workspace, request.Role);
             async Task<CliOutput> InvokeAsync(Guid? session)
             {
                 var start = CliProcess.StartInfo(profile.Executable, workspace);
@@ -123,7 +123,7 @@ internal static class AntigravityAgentRunner
                 return await CliProcess.RunAsync(CliProvider.Antigravity, start, prompt, token);
             }
 
-            var unchanged = resume.HasValue ? CliSession.CaptureWikiCheck(workspace) : null;
+            var unchanged = resume.HasValue ? CliSession.CaptureWikiCheck(workspace, request.Role) : null;
             var result = await InvokeAsync(resume);
             if (resume.HasValue && result.ExitCode != 0 && IsMissingSession(result, resume.Value))
             {
@@ -177,7 +177,7 @@ internal static class AntigravityAgentRunner
                 var sessionId = root.GetProperty("conversation_id");
                 if (!Guid.TryParseExact(CliOutput.ReadString(sessionId), "D", out var nextId) || resume.HasValue && nextId != resume)
                     throw new JsonException();
-                next = CliSession.Create(CliProvider.Antigravity, nextId, workspace);
+                next = CliSession.Create(CliProvider.Antigravity, nextId, workspace, request.Role);
             }
             return new(response.GetRawText(), next);
         }

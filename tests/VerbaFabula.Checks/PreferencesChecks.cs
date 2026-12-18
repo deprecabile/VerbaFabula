@@ -62,12 +62,14 @@ internal static class PreferencesChecks
 
         var partial = source.DeepClone().AsObject();
         partial.Remove("claudeCode");
+        partial["codex"]!["roles"]!.AsObject().Remove("PgCreator");
         partial["active"] = "Codex";
         partial["codex"]!["roles"]!["Advisor"]!["model"] = "personale";
         File.WriteAllText(personal, partial.ToJsonString());
         var legacy = store.Load();
         Require(legacy.Active == CliProvider.Codex && legacy.Profile(CliProvider.Codex).Roles[AgentRole.Advisor].Model == "personale" &&
             legacy.Profile(CliProvider.ClaudeCode).Roles[AgentRole.Author] == new RoleOptions("opus", "high") &&
+            legacy.Profile(CliProvider.Codex).Roles[AgentRole.PgCreator] == new RoleOptions() &&
             File.ReadAllText(personal) == partial.ToJsonString(), "Eredità del profilo Claude Code.");
         partial.Remove("antigravity");
         partial["codex"]!["timeoutSeconds"] = 123;

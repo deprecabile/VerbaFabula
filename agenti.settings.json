@@ -8,7 +8,8 @@
       "Advisor": { "model": "gemini-4-hydrogen", "reasoningEffort": "medium" },
       "Author": { "model": "gemini-4-neon", "reasoningEffort": "high" },
       "WikiCurator": { "model": "gemini-4-hydrogen", "reasoningEffort": "high" },
-      "Translator": { "model": "gemini-4-hydrogen", "reasoningEffort": "medium" }
+      "Translator": { "model": "gemini-4-hydrogen", "reasoningEffort": "medium" },
+      "PgCreator": {}
     }
   },
   "codex": {
@@ -19,7 +20,8 @@
       "Advisor": { "model": "gpt-6-luna", "reasoningEffort": "medium" },
       "Author": { "model": "gpt-6.1-terra", "reasoningEffort": "high" },
       "WikiCurator": { "model": "gpt-6.2-sol", "reasoningEffort": "high" },
-      "Translator": { "model": "gpt-6.1-terra", "reasoningEffort": "high" }
+      "Translator": { "model": "gpt-6.1-terra", "reasoningEffort": "high" },
+      "PgCreator": {}
     }
   },
   "claudeCode": {
@@ -30,7 +32,8 @@
       "Advisor": { "model": "sonnet", "reasoningEffort": "medium" },
       "Author": { "model": "opus", "reasoningEffort": "high" },
       "WikiCurator": { "model": "sonnet", "reasoningEffort": "high" },
-      "Translator": { "model": "sonnet", "reasoningEffort": "high" }
+      "Translator": { "model": "sonnet", "reasoningEffort": "high" },
+      "PgCreator": {}
     }
   }
 }

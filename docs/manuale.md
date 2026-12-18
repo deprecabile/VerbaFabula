@@ -38,13 +38,13 @@ Senza CLI puoi aprire le campagne salvate, leggere le conversazioni, la scheda e
 
 Il gioco invia le richieste alla CLI attiva. Con OpenAI Codex, installa la CLI, esegui `codex login` e controlla l'accesso con `codex login status`. Con Google Antigravity, avvia `agy` e completa l'accesso. Con Claude Code usa la versione 2.1.352 o successiva e accedi al tuo account personale con `claude`. Il gioco verifica l’abbonamento Pro, Max o Ultra e lascia le chiavi API fuori dal processo avviato.
 
-Nel gioco scegli il provider, quindi modello e livello di ragionamento per Game Master, Consulente, Autore, Curatore e Traduttore. Puoi cambiare provider anche durante una campagna. Le modifiche valgono dalle richieste successive.
+Nel gioco scegli il provider, quindi modello e livello di ragionamento per Game Master, Consulente, Autore, Curatore, Traduttore e Biografo. Puoi cambiare provider anche durante una campagna. Le modifiche valgono dalle richieste successive.
 
 Il gioco propone un modello e un livello di ragionamento per ciascun ruolo. Se preferisci lasciare la scelta al provider, seleziona **Predefinito della CLI**. Con Claude Code puoi scegliere un alias che segue gli aggiornamenti o una versione esplicita. Per esempio, se la CLI associa `fable` a Fable 5.2, puoi selezionare l’alias oppure fissare la versione 5.2. Controlla le condizioni del tuo piano. [Anthropic avverte](https://code.claude.com/docs/en/model-config#fable-and-usage-credits) che in modalità non interattiva Fable può consumare crediti aggiuntivi senza chiedere conferma.
 
 Se una scelta è **fuori catalogo**, il gioco la conserva e blocca le richieste che la usano. Premi **Aggiorna modelli** per ricontrollare. Se la voce manca ancora, scegli un’altra opzione o il predefinito della CLI e premi **Salva**. Se il catalogo è temporaneamente irraggiungibile, le scelte salvate restano visibili come configurate.
 
-Quando premi **Crea campagna**, il gioco controlla prima i modelli di Game Master, Autore, Consulente e Curatore. Aggiunge il Traduttore solo se manca una traduzione dell’ambientazione o delle istruzioni e la cache non la contiene. Per ogni modello distinto invia una volta «sei operativo e funzionante?» con il livello minimo disponibile. Queste richieste possono consumare quota o crediti.
+Il gioco controlla il modello del Traduttore quando occorre tradurre. Per un personaggio personalizzato questo avviene prima di aprire l’editor. Il modello del Biografo viene usato solo se invii un messaggio. Alla creazione della campagna il gioco controlla i modelli di Game Master, Autore, Consulente e Curatore. Per ogni modello distinto da verificare invia una volta «sei operativo e funzionante?» con il livello minimo disponibile. Queste richieste possono consumare quota o crediti.
 
 Al primo errore il gioco indica i ruoli interessati e interrompe la creazione prima di tradurre o salvare la partita. Puoi cambiare il modello in **Impostazioni → IA** e riprovare. La verifica riguarda l’accesso in quel momento. La quota può esaurirsi anche in seguito. Il caricamento e la ripresa di una campagna esistente non eseguono questi controlli aggiuntivi.
 
@@ -60,9 +60,22 @@ Se Windows impedisce di leggere il file o di salvarne una copia, il gioco segnal
 
 ## Creare una campagna
 
-Scegli **Nuova campagna**, seleziona un'ambientazione e crea un protagonista oppure scegli quello predefinito. Per un personaggio personale, descrivi chi è e cosa desideri per lui. Il Game Master prepara la scheda e può chiedere chiarimenti. Rispondi nella chat al turno zero. I chiarimenti restano nello storico e non fanno avanzare il turno. Dopo il salvataggio della scheda valida, l'Autore prepara l'arco principale e le vicende locali. Il Game Master apre la prima scena.
+In **Nuova campagna** seleziona un’ambientazione e controlla la lingua narrativa. Puoi usare il personaggio predefinito oppure scegliere **Crea il tuo personaggio**. Se mancano materiali nella lingua scelta, il gioco li traduce e li salva prima di aprire l’editor. Se il salvataggio fallisce, libera spazio o controlla i permessi e scegli **Riprova salvataggio**. Finché il gioco conserva i risultati e le fonti sono invariate, il tentativo non consuma altra quota di traduzione.
+
+![La pagina di creazione del personaggio con il Biografo](immagini/pg-creator.png)
+
+Scrivi o incolla la descrizione e premi **Crea campagna** in basso a destra. La chat è facoltativa. Puoi partire da una pagina vuota e chiedere al **Biografo** di inventare una maga, oppure chiedergli di arricchire un particolare della tua bozza. Una domanda sui luoghi o sulle usanze riceve risposta in chat. Il Biografo consulta la wiki pubblica e usa la lingua narrativa sia in chat sia nella descrizione.
+
+Continua a scrivere mentre aspetti. Il gioco applica automaticamente le modifiche compatibili. Se avete modificato lo stesso passaggio, scegli **Mantieni il mio testo** o **Usa la proposta**. Su PC puoi selezionare un conflitto alla volta dal menu numerato. Nel browser premi **Vedi conflitti** anche dalla chat per raggiungere le alternative. Dopo averli risolti puoi creare la campagna.
+
+Puoi annullare l’intervento del Biografo. Se premi **Crea campagna** mentre il Biografo sta lavorando, il gioco chiede conferma prima di interromperlo e usare il testo visibile.
+
+Testo e conversazione si salvano automaticamente sul PC. Ritrovi una bozza per ogni ambientazione e lingua narrativa anche dopo il riavvio. Tutti i dispositivi abbinati possono leggerla. Per continuare su un altro dispositivo, attendi **Salvato**, torna indietro e riapri la bozza sul dispositivo desiderato. Sul telefono puoi passare dalla descrizione alla conversazione con le due schede.
+
+**Nuovo personaggio** (o **Nuovo** sugli schermi più piccoli) chiede conferma prima di azzerare la bozza e la chat. Quando la campagna viene salvata, la bozza usata viene eliminata. Il Game Master riceve la descrizione confermata e può chiedere chiarimenti. Rispondi nella chat al turno zero. I chiarimenti restano nello storico e non fanno avanzare il turno. Dopo il salvataggio della scheda valida, l’Autore prepara l’arco principale e le vicende locali. Il Game Master apre la prima scena.
 
 Per il primo arco l’Autore propone sei idee distinte. In una seconda richiesta sviluppa quella estratta a caso insieme alle trame locali. Il gioco conserva la scelta in privato finché le trame non sono pronte. Se compare **Preparazione interrotta**, leggi il messaggio sul PC, risolvi il problema indicato e usa **Riprendi preparazione** per ripartire dallo stato salvato senza rifare la scheda. Le storie possono comunque avere elementi in comune. Gli archi seguenti tengono conto degli eventi della partita.
+
 
 La scheda di un personaggio personale parte dalla descrizione inviata e conserva spazi, paragrafi e formattazione Markdown. Le informazioni successive possono completarla. Per il personaggio predefinito, il profilo originale resta nell'ambientazione e viene copiato nella campagna solo quando lo scegli.
 

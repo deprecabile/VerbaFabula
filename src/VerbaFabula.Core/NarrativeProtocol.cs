@@ -10,6 +10,8 @@ internal static class NarrativeProtocol
     internal sealed record PremiseReply(string[] Premises);
     internal sealed record AuthorReply(Draft[] Plots);
     internal sealed record CharacterReply(bool Clarify, string Question, string CharacterName);
+    internal sealed record CreatorReply(string Message, string Description);
+    internal static string CreatorSchema => JsonSerializer.Serialize(Obj(("message", Str), ("description", Str)), Json);
     internal sealed record CuratorReply(bool Completed, string[] RemovePages);
     internal sealed record Update(string Id, string Status, string Notes, bool Discovered);
     internal sealed record TurnReply(bool Clarify, string Narration, string CharacterName, SceneState? Scene,

@@ -12,7 +12,11 @@ public static partial class CampaignWiki
         @"\A(?:CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[0-9¹²³]) *(?:\.|\z)",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    public static IReadOnlyDictionary<string, string> Read(string root)
+    public static IReadOnlyDictionary<string, string> Read(string root) => Read(root, false);
+
+    public static IReadOnlyDictionary<string, string> ReadPublic(string root) => Read(root, true);
+
+    private static IReadOnlyDictionary<string, string> Read(string root, bool publicOnly)
     {
         var pages = new Dictionary<string, string>(StringComparer.Ordinal);
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -36,7 +40,9 @@ public static partial class CampaignWiki
                     pages.Add(name, ReadPage(entry.FullName));
             }
         }
-        ValidatePages(pages, publicOnly: false);
+        ValidatePages(pages, publicOnly);
+        if (publicOnly && pages.Keys.Any(name => !name.StartsWith("pubblica/", StringComparison.Ordinal)))
+            throw AppMessage.Invalid("wiki.invalid");
         return pages;
     }
 

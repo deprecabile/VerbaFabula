@@ -15,7 +15,7 @@ internal static class StateUpdates
         var loc = WebLocalization.For(s.UiLanguage);
         bool languageChanged = update.Changed(SessionField.UiLanguage);
         bool campaignLanguageChanged = update.Changed(SessionField.CampaignLanguage);
-        Fields result = new() { ["content"] = update.Cursor, ["version"] = s.Version };
+        Fields result = new() { ["content"] = update.Cursor, ["version"] = s.Version, ["creatorVersion"] = s.CreatorVersion };
         if (update.BaseCursor is Guid cursor) result["baseContent"] = cursor;
 
         void Set(Fields target, string key, SessionField field, object? value)

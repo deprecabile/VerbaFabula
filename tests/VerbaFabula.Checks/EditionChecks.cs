@@ -13,9 +13,14 @@ public sealed class EditionChecks : CheckFixture
             File.ReadAllText(Path.Combine(Repo, "localization", "languages.json")))!;
         var project = XDocument.Load(Path.Combine(Repo, "src", "VerbaFabula.Desktop", "VerbaFabula.Desktop.csproj"));
         var prompts = Path.Combine(Repo, "prompts");
+        Assert.IsFalse(File.Exists(Path.Combine(prompts, NarrativeInstructions.CreatorFile)));
         new NarrativeInstructions(prompts).ValidateInstallation(languages);
         foreach (var language in languages)
         {
+            var labels = JsonSerializer.Deserialize<Dictionary<string, string>>(
+                File.ReadAllText(Path.Combine(Repo, "localization", language + ".json")))!;
+            var creator = File.ReadAllLines(Path.Combine(prompts, language, NarrativeInstructions.CreatorFile));
+            Assert.AreEqual("# " + labels["pg.role"], creator[0], language);
             foreach (var file in NarrativeInstructions.Files)
             {
                 // Editorial translations may reorder technical references to fit the target grammar.

@@ -15,6 +15,7 @@ internal static class ModelCheckPresentation
             nameof(AgentRole.Author) => "settings.ai.author",
             nameof(AgentRole.WikiCurator) => "settings.ai.curator",
             nameof(AgentRole.Translator) => "settings.ai.translator",
+            nameof(AgentRole.PgCreator) => "pg.role",
             _ => null
         };
         return role == null ? null : text(message.Code).Replace("{role}", text(role), StringComparison.Ordinal);

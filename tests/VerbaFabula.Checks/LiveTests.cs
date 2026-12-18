@@ -40,6 +40,9 @@ public sealed class CodexLiveTests : CheckFixture
     public Task AdvisorCodexAsync() => LiveAdvisorChecks.RunAsync(Scratch, Repo, CliProvider.Codex);
 
     [TestMethod]
+    public Task CreatorCodexAsync() => LiveCreatorChecks.RunAsync(Scratch, Repo);
+
+    [TestMethod]
     public Task CampaignCodexAsync() => LiveCampaignChecks.RunAsync(Scratch, Repo);
 
     [TestMethod]

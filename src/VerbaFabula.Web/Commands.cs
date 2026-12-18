@@ -54,13 +54,14 @@ public sealed partial class RemoteServer
             {
                 var device = Device(ctx);
                 if (cmd.RequestId == Guid.Empty || cmd.OperationId is null || cmd.Message?.Length > 64000 ||
-                    cmd.Character?.Length > 64000 || cmd.SettingId?.Length > 256)
+                    cmd.Character is not null || cmd.SettingId?.Length > 256)
                     return Error(400, "web.error.badCommand");
                 return Submit(device.Id, cmd.RequestId, () => Authorized(device), () => execute(cmd));
             });
         }
         Map("catalog/refresh", c => session.RefreshCatalogAsync(c.OperationId));
-        Map("campaigns/create", c => session.CreateCampaignAsync(c.SettingId ?? "", c.Character, c.OperationId));
+        Map("campaigns/create", c => session.CreateCampaignAsync(c.SettingId ?? "", null, c.OperationId));
+        Map("creator/open", c => session.OpenCreatorAsync(c.SettingId ?? "", c.OperationId));
         Map("campaigns/load", c => session.LoadCampaignAsync(c.Selection, c.OperationId));
         Map("campaigns/leave", c => session.LeaveCampaignAsync(c.SessionId, c.OperationId));
         Map("game/act", c => session.ActAsync(c.SessionId, c.Message ?? "", c.OperationId));
@@ -96,7 +97,8 @@ public sealed partial class RemoteServer
             {
                 CommandOutcome.Cancelled => "web.command.cancelled",
                 CommandOutcome.Rejected => "web.command.rejected",
-                CommandOutcome.Failed => "web.command.failed",
+                CommandOutcome.Failed => result.Message?.Code == "pg.cacheFailed" ? "pg.cacheFailed" : "web.command.failed",
+                _ when result.Message?.Code == "pg.cacheFailed" => "pg.cacheFailed",
                 _ when result.Message != null => "web.command.seePc",
                 _ => null
             };

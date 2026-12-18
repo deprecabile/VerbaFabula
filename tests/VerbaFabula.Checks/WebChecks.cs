@@ -24,7 +24,8 @@ internal static class WebChecks
             english.Text("web.client.busy"), "avanzamento traduzione con soli contatori pubblici");
         var store = new CampaignStore(settings, Path.Combine(root, "web-saves"));
         var runner = new ScriptedRunner();
-        var session = new GameSessionManager(store, runner);
+        var creatorRunner = new CreatorTestRunner(runner);
+        var session = new GameSessionManager(store, creatorRunner);
         await session.RefreshCatalogAsync();
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var request = new CertificateRequest("CN=localhost", key, HashAlgorithmName.SHA256);
@@ -69,9 +70,13 @@ internal static class WebChecks
                 error.GetProperty("messageCode").GetString() == "web.error.pairRequired" &&
                 error.GetProperty("message").GetString() == "Pair this device on the PC.", "stato protetto");
         }
+        Check((await tab.PostAsJsonAsync("/api/creator/read", new
+        {
+            editorId = Guid.NewGuid(), settingId = "high_fantasy", acquire = true
+        })).StatusCode == HttpStatusCode.Unauthorized, "lettura bozza autorizzata");
         var index = await tab.GetStringAsync("/");
         Check(index.Contains("VerbaFabula") && index.Contains("<html lang=\"en\">") &&
-            index.Contains("Pair your device") && !index.Contains("{{") &&
+            index.Contains("Pair your device") && index.Contains("Biographer") && !index.Contains("{{") &&
             (await tab.GetStringAsync("/palette.css")).Contains("--Ground: var(--NearBlack)"), "risorse embedded");
         var locale = await JsonAsync(await tab.GetAsync("/api/pairing/locale"));
         var chrome = locale.GetProperty("text");
@@ -87,7 +92,8 @@ internal static class WebChecks
             JsonValueKind.Null, "testi non ritrasmessi a lingua invariata");
         Check((await JsonAsync(await tab.GetAsync("/manifest.webmanifest"))).GetProperty("lang").GetString() == "en",
             "lingua del manifest");
-        foreach (var (code, tag) in new[] { ("fra", "fr"), ("deu", "de"), ("tur", "tr"), ("zho-hans", "zh-Hans"), ("jpn", "ja") })
+        foreach (var (code, tag) in new[] { ("ita", "it"), ("spa", "es"), ("fra", "fr"), ("deu", "de"),
+            ("tur", "tr"), ("zho-hans", "zh-Hans"), ("jpn", "ja") })
         {
             session.SetLanguages(code, null);
             var current = session.Current;
@@ -96,6 +102,10 @@ internal static class WebChecks
             var localizedPage = await tab.GetStringAsync("/");
             var active = await JsonAsync(await tab.GetAsync("/api/pairing/locale"));
             var heading = active.GetProperty("text").GetProperty("web.ui.pairTitle").GetString()!;
+            var role = active.GetProperty("text").GetProperty("pg.role").GetString();
+            Check(role == WebLocalization.For(code).Text("pg.role") &&
+                WebUtility.HtmlDecode(localizedPage).Contains($"data-i18n=\"pg.role\">{role}</h2>") &&
+                !localizedPage.Contains("pgCreator", StringComparison.OrdinalIgnoreCase), "nome pubblico del Biografo " + tag);
             var manifest = await JsonAsync(await tab.GetAsync("/manifest.webmanifest"));
             Check(localizedPage.Contains($"<html lang=\"{tag}\">") && !localizedPage.Contains("{{") &&
                 WebUtility.HtmlDecode(localizedPage).Contains(heading) && heading != "Pair your device" &&
@@ -272,6 +282,81 @@ internal static class WebChecks
             session.Current.Catalog.Settings.Single(a => a.Id == "high_fantasy").Language == "fra",
             "anteprima italiana e campagna francese già disponibile");
         session.SetLanguages("ita", new("ita"));
+        Check((await tab.PostAsJsonAsync("/api/campaigns/create", new
+        {
+            requestId = Guid.NewGuid(), operationId = session.Current.OperationId, settingId = "high_fantasy",
+            character = "Tentativo di saltare la bozza"
+        })).StatusCode == HttpStatusCode.BadRequest, "creazione personalizzata precedente disabilitata");
+
+        var openDraft = create with { requestId = Guid.NewGuid(), operationId = session.Current.OperationId };
+        Check((await tab.PostAsJsonAsync("/api/creator/open", openDraft)).StatusCode == HttpStatusCode.Accepted,
+            "preparazione bozza tramite Web");
+        await WaitAsync(tab, openDraft.requestId, "Completed");
+        Check(store.ListCampaigns().Count == 0, "nessuna campagna durante l'apertura della bozza");
+        var owner = new { editorId = Guid.NewGuid(), create.settingId, acquire = true };
+        var observer = owner with { editorId = Guid.NewGuid() };
+        var ownerView = (await JsonAsync(await tab.PostAsJsonAsync("/api/creator/read", owner))).GetProperty("view");
+        var observerView = (await JsonAsync(await tab.PostAsJsonAsync("/api/creator/read", observer))).GetProperty("view");
+        var otherView = (await JsonAsync(await other.PostAsJsonAsync("/api/creator/read", owner))).GetProperty("view");
+        Check(ownerView.GetProperty("editing").GetBoolean() && !observerView.GetProperty("editing").GetBoolean() &&
+            !otherView.GetProperty("editing").GetBoolean(), "editor distinto per dispositivo e per scheda");
+        var draftEdit = new
+        {
+            owner.editorId, draftId = ownerView.GetProperty("draftId").GetGuid(),
+            revision = ownerView.GetProperty("revision").GetInt64(), action = "Save",
+            text = "Una maga di nome Semira."
+        };
+        var foreignEdit = await JsonAsync(await other.PostAsJsonAsync("/api/creator/edit", draftEdit));
+        Check(foreignEdit.GetProperty("error").ValueKind == JsonValueKind.String &&
+            foreignEdit.GetProperty("errorCode").GetString() == "pg.readOnly", "errore localizzabile da altro dispositivo");
+        var firstSave = await JsonAsync(await tab.PostAsJsonAsync("/api/creator/edit", draftEdit));
+        Check(firstSave.GetProperty("view").GetProperty("text").GetString() == draftEdit.text, "salvataggio bozza dal browser");
+        var staleSave = await JsonAsync(await tab.PostAsJsonAsync("/api/creator/edit", draftEdit with { text = "Testo obsoleto" }));
+        Check(staleSave.GetProperty("error").ValueKind == JsonValueKind.String, "revisione obsoleta rifiutata");
+        var send = new
+        {
+            draftEdit.editorId, draftEdit.draftId, draftEdit.text,
+            revision = firstSave.GetProperty("view").GetProperty("revision").GetInt64(),
+            action = "Send", message = "Aggiungi al passato il suo apprendistato."
+        };
+        var running = (await JsonAsync(await tab.PostAsJsonAsync("/api/creator/edit", send))).GetProperty("view");
+        var runningId = running.GetProperty("requestId").GetGuid();
+        await creatorRunner.Started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var duplicate = await JsonAsync(await tab.PostAsJsonAsync("/api/creator/edit", send));
+        Check(duplicate.GetProperty("error").ValueKind == JsonValueKind.String, "invio duplicato escluso");
+        await tab.PostAsJsonAsync("/api/creator/release", owner);
+        var successor = (await JsonAsync(await other.PostAsJsonAsync("/api/creator/read", owner))).GetProperty("view");
+        Check(successor.GetProperty("editing").GetBoolean() && successor.GetProperty("text").GetString() == draftEdit.text &&
+            !successor.TryGetProperty("workspacePath", out _) && !successor.TryGetProperty("sessionId", out _),
+            "passaggio del controllo senza esporre dati locali");
+        Check((await tab.PostAsJsonAsync("/api/creator/edit", draftEdit)).StatusCode == HttpStatusCode.Conflict,
+            "comando tardivo della scheda precedente");
+        Check(successor.GetProperty("requestId").GetGuid() == runningId, "richiesta ancora attiva sul nuovo editor");
+        var successorEdit = draftEdit with
+        {
+            revision = successor.GetProperty("revision").GetInt64(), text = "Una maga di nome Semira. Ha un mantello rosso."
+        };
+        var updatedDraft = (await JsonAsync(await other.PostAsJsonAsync("/api/creator/edit", successorEdit))).GetProperty("view");
+        creatorRunner.Resume.TrySetResult();
+        var ready = updatedDraft;
+        using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10)))
+            while (!ready.GetProperty("ready").GetBoolean())
+            {
+                await Task.Delay(30, timeout.Token);
+                ready = (await JsonAsync(await other.PostAsJsonAsync("/api/creator/read", owner, timeout.Token))).GetProperty("view");
+            }
+        var sync = new
+        {
+            successorEdit.editorId, successorEdit.draftId, successorEdit.text,
+            revision = ready.GetProperty("revision").GetInt64(), action = "Sync", requestId = runningId
+        };
+        var merged = (await JsonAsync(await other.PostAsJsonAsync("/api/creator/edit", sync))).GetProperty("view");
+        Check(merged.GetProperty("text").GetString() == "Un'apprendista maga di nome Semira. Ha un mantello rosso." &&
+            merged.GetProperty("chat").GetArrayLength() == 2 &&
+            !merged.GetRawText().Contains("sessione-cli-privata", StringComparison.Ordinal),
+            "risposta applicata una volta dopo il passaggio, conservando il testo e oscurando la sessione CLI");
+        await other.PostAsJsonAsync("/api/creator/release", owner);
+        create = create with { operationId = session.Current.OperationId };
         await tab.PostAsJsonAsync("/api/campaigns/create", create);
         await WaitAsync(tab, create.requestId, "Completed");
         var id = session.Current.Campaign!.SessionId;
@@ -451,6 +536,35 @@ internal static class WebChecks
         Check((await JsonAsync(await recent.PostAsJsonAsync("/api/notes/open", finalOpen))).GetProperty("editing").GetBoolean()
             && (await other.GetAsync("/api/state")).StatusCode == HttpStatusCode.Unauthorized,
             "credenziale scaduta con esclusiva ancora fresca");
+        var finalLeave = leave with { sessionId = finalOpen.sessionId, requestId = Guid.NewGuid(),
+            operationId = session.Current.OperationId };
+        await recent.PostAsJsonAsync("/api/campaigns/leave", finalLeave);
+        await WaitAsync(recent, finalLeave.requestId, "Completed");
+        var finalDraft = (await JsonAsync(await recent.PostAsJsonAsync("/api/creator/read", owner))).GetProperty("view");
+        Check(finalDraft.GetProperty("editing").GetBoolean(), "la creazione predefinita conserva la bozza");
+        creatorRunner.HoldNext();
+        var finalSend = send with { revision = finalDraft.GetProperty("revision").GetInt64(),
+            text = finalDraft.GetProperty("text").GetString()! };
+        var finalRequest = (await JsonAsync(await recent.PostAsJsonAsync("/api/creator/edit", finalSend))).GetProperty("view");
+        await creatorRunner.Started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var createFromDraft = new
+        {
+            owner.editorId, draftId = finalRequest.GetProperty("draftId").GetGuid(),
+            revision = finalRequest.GetProperty("revision").GetInt64(), action = "Save",
+            operationId = session.Current.OperationId, commandId = Guid.NewGuid(), requestId = (Guid?)null,
+            text = finalSend.text + " Porta un anello di rame."
+        };
+        await recent.PostAsJsonAsync("/api/creator/create", createFromDraft);
+        await WaitAsync(recent, createFromDraft.commandId, "Rejected");
+        var confirmed = createFromDraft with { commandId = Guid.NewGuid(), operationId = session.Current.OperationId,
+            requestId = finalRequest.GetProperty("requestId").GetGuid() };
+        for (int attempt = 0; attempt < 2; attempt++)
+            Check((await recent.PostAsJsonAsync("/api/creator/create", confirmed)).StatusCode == HttpStatusCode.Accepted,
+                "conferma ripetuta deduplicata");
+        await WaitAsync(recent, confirmed.commandId, "Completed");
+        Check(store.ListCampaigns().Count == 2 &&
+            (string?)runner.LastCharacterContext!["characterInput"] == confirmed.text,
+            "una sola campagna creata con il testo confermato");
         await server.StopAsync();
         await session.ShutdownAsync();
         Console.WriteLine("OK server HTTPS, associazione, revoca, SSE, concorrenza, note e isolamento.");
@@ -539,6 +653,30 @@ internal static class WebChecks
             if (response.StatusCode == HttpStatusCode.Accepted) { await Task.Delay(30, timeout.Token); continue; }
             Check((await JsonAsync(response)).GetProperty("outcome").GetString() == expected, expected);
             return;
+        }
+    }
+
+    private sealed class CreatorTestRunner(ScriptedRunner fallback) : IAgentRunner
+    {
+        internal TaskCompletionSource Started { get; private set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource Resume { get; private set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        internal void HoldNext()
+        {
+            Started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            Resume = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+
+        public async Task<AgentResult> RunAsync(AgentRequest request, CancellationToken ct)
+        {
+            if (request.Role != AgentRole.PgCreator) return await fallback.RunAsync(request, ct);
+            Started.TrySetResult();
+            await Resume.Task.WaitAsync(ct);
+            return new(JsonSerializer.Serialize(new
+            {
+                message = "Ha studiato nella Torre.",
+                description = "Un'apprendista maga di nome Semira."
+            }), new AgentSession("sessione-cli-privata"));
         }
     }
 

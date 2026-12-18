@@ -47,6 +47,23 @@ public sealed partial class GameEngine(CampaignStore store, IAgentRunner runner,
         CampaignLanguage language, CancellationToken ct) =>
         store.CreateAsync(setting, character, language, instructions, runner, message => Progress?.Invoke(message, null), ct);
 
+    public Task<PreparedCharacterMaterials> PrepareCharacterMaterialsAsync(SettingInfo setting,
+        CampaignLanguage language, CancellationToken ct) =>
+        store.PrepareMaterialsAsync(setting, language, instructions, runner,
+            message => Progress?.Invoke(message, null), true, ct);
+
+    public async Task<(CampaignData Data, IDisposable Session)> BeginCampaignAsync(
+        PreparedCharacterMaterials materials, string character, Guid campaignId, CancellationToken ct,
+        Action<int>? beforePublish = null)
+    {
+        ArgumentNullException.ThrowIfNull(materials);
+        ArgumentException.ThrowIfNullOrWhiteSpace(character);
+        ArgumentOutOfRangeException.ThrowIfEqual(campaignId, Guid.Empty);
+        await CampaignMaterials.CheckGameplayModelsAsync(runner, message => Progress?.Invoke(message, null), ct)
+            .ConfigureAwait(false);
+        return await store.CreateAsync(materials, character, campaignId, ct, beforePublish).ConfigureAwait(false);
+    }
+
     public Task<CampaignView> PrepareAsync(string path, CancellationToken ct) =>
         PrepareScenesAsync(store.Read(path), ct, resuming: true);
 

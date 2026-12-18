@@ -1,6 +1,6 @@
 # Prompt di sistema
 
-I prompt sono file Markdown UTF-8 condivisi da tutte le ambientazioni. La cartella `prompts/<lingua>/` contiene otto istruzioni narrative e il dizionario `terms.json`. La tabella rimanda all’edizione italiana e al prompt unico del Traduttore. All'avvio dai sorgenti si trovano nella cartella `prompts` alla radice del progetto. Nel pacchetto sono distribuiti nella cartella `prompts` accanto a `VerbaFabula.exe`.
+I prompt sono file Markdown UTF-8 condivisi da tutte le ambientazioni. La cartella `prompts/<lingua>/` contiene nove istruzioni narrative e il dizionario `terms.json`. La tabella rimanda all’edizione italiana e al prompt di servizio del Traduttore. All'avvio dai sorgenti si trovano nella cartella `prompts` alla radice del progetto. Nel pacchetto sono distribuiti nella cartella `prompts` accanto a `VerbaFabula.exe`.
 
 | File | Ruolo |
 | --- | --- |
@@ -12,11 +12,14 @@ I prompt sono file Markdown UTF-8 condivisi da tutte le ambientazioni. La cartel
 | [game-master.md](../prompts/ita/game-master.md) | Narrazione, tempo, meteo, wiki e risposta del Game Master. |
 | [autore.md](../prompts/ita/autore.md) | Preparazione dell'arco principale e delle vicende locali. |
 | [consulente.md](../prompts/ita/consulente.md) | Consulenza a tempo fermo e uso delle fonti pubbliche. |
+| [pg-creator.md](../prompts/ita/pg-creator.md) | Il Biografo aiuta a descrivere il protagonista e risponde alle domande sull’ambientazione. |
 | [traduttore.md](../prompts/traduttore.md) | Traduzione controllata di materiali e istruzioni nella lingua scelta per la campagna. |
 
 Il gioco usa la raccolta nella lingua della campagna anche quando deve tradurre l’ambientazione. Se manca la raccolta, cerca una traduzione valida nella cache o la prepara dall’inglese. Le chiavi di [terms.json](../prompts/ita/terms.json) e i segnaposto numerici devono coincidere in tutte le edizioni.
 
-Il motore copia gli otto prompt narrativi in `prompts/` nella cartella della nuova campagna. A ogni richiesta legge i file locali della campagna, anche quando riprende una conversazione. Le modifiche ai prompt distribuiti con il gioco valgono per le campagne future. Il prompt di servizio `traduttore.md` rimane nell’installazione.
+Il Biografo usa il file `pg-creator.md` della raccolta preparata nella lingua narrativa, anche quando il giocatore usa i menu in un’altra lingua. Se manca l’edizione, il Traduttore traduce anche questo file dall’inglese prima dell’apertura dell’editor. Il Biografo consulta solo la wiki pubblica dell’ambientazione.
+
+Alla creazione il motore copia i nove prompt narrativi in `prompts/` nella cartella della campagna. Durante la partita legge i prompt locali a ogni richiesta, anche quando riprende una conversazione. Le campagne esistenti conservano i propri materiali. Il prompt di servizio `traduttore.md` resta nella radice di `prompts/` dell’installazione.
 
 Il Traduttore riceve la lingua di destinazione e il percorso relativo di un solo file per invocazione. Può leggere l’intera copia di lavoro, comprese le traduzioni già completate. Il Core conserva prefissi, rientri, interruzioni di riga e separatori delle tabelle. Invia la prosa per righe o celle, mantenendo nello stesso testo articoli, preposizioni e parole che circondano nomi e formattazione.
 

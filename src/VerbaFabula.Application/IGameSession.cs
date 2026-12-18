@@ -11,6 +11,12 @@ public interface IGameSessionHost : IGameSession
 
 public interface IGameSession
 {
+    Task<CommandResult> OpenCreatorAsync(string settingId, long? expectedOperationId = null);
+    CreatorView? ReadCreator(string settingId, Guid editorId, bool acquire = false);
+    void ReleaseCreator(Guid editorId);
+    Task<CreatorResult> EditCreatorAsync(CreatorEdit edit);
+    Task<CommandResult> CreateFromCreatorAsync(CreatorEdit edit, long? expectedOperationId = null);
+
     GameSessionState Current { get; }
     SessionUpdate ReadUpdate(Guid? since = null);
     SessionNotes? Notes { get; }
@@ -34,7 +40,7 @@ public enum CommandOutcome { Completed, Rejected, Cancelled, Failed }
 
 public sealed record CommandResult(CommandOutcome Outcome, AppMessage? Message = null, bool MessageRecorded = false);
 
-public enum GameOperation { Refresh, Create, Load, Delete, Act, Advise, ClearAdvisor, Prepare, Leave, Shutdown }
+public enum GameOperation { Refresh, Create, Load, Delete, Act, Advise, ClearAdvisor, Prepare, Leave, Shutdown, OpenCreator }
 
 public sealed record SettingEntry(string Id, string Title, string Description, string? DefaultCharacter, string Language,
     bool TranslationNeeded);
@@ -54,6 +60,7 @@ public sealed record PlayingCampaign(Guid SessionId, string SettingTitle, int Nu
 
 public sealed record GameSessionState
 {
+    public long CreatorVersion { get; init; }
     public long Version { get; init; }
     public GameCatalog Catalog { get; init; } = new([], []);
     public PlayingCampaign? Campaign { get; init; }
@@ -79,7 +86,7 @@ public sealed record GameSessionState
     public bool CanAdvise => AgentsAvailable && Idle && Campaign is { Phase: CampaignPhase.Playing };
     public bool CanClearAdvisor => Idle && Campaign is { AdvisorChat.Length: > 0 };
     public bool CanPrepare => AgentsAvailable && Idle && Campaign is { NeedsPreparation: true };
-    public bool Cancellable => Operation is GameOperation.Create or GameOperation.Load or GameOperation.Act
+    public bool Cancellable => Operation is GameOperation.OpenCreator or GameOperation.Create or GameOperation.Load or GameOperation.Act
         or GameOperation.Advise or GameOperation.ClearAdvisor or GameOperation.Prepare;
     public bool CanCancel => Cancellable && !Cancelling && !Stopping;
 }

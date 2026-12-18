@@ -348,3 +348,81 @@ nav button[aria-current=page] { color: var(--Accent); border-top-color: var(--Ac
 @media (max-width: 21rem) {
     #catalog .columns section:last-child { padding-inline: .75rem; }
 }
+
+#draft {
+    display: flex;
+    flex-direction: column;
+    padding: 1rem var(--space) 0;
+    scroll-padding-bottom: 5rem;
+}
+.draft-heading, .draft-actions, .draft-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem;
+}
+.draft-heading h1 { flex: 1; font-size: clamp(1.55rem, 3vw, 2.2rem); }
+#draftSetting { cursor: pointer; font-size: 1rem; font-weight: 600; padding-block: .4rem; }
+#draftSettingDescription, #draftStatus { color: var(--Muted); font-size: .95rem; }
+.draft-actions { margin-block: .25rem .75rem; }
+#draftStatus { flex: auto; min-height: 1.5em; }
+#draftStatus.conflict { color: var(--Accent); font-weight: 600; }
+#draft button:not(.primary) { border: 1px solid var(--Rule); }
+.draft-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(18rem, 1fr);
+    gap: 1rem;
+    flex: 1 0 auto;
+}
+.draft-columns section {
+    background: var(--Surface);
+    border: 1px solid var(--Rule);
+    border-radius: 6px;
+    padding: clamp(.85rem, 1.6vw, 1.4rem);
+    display: flex;
+    flex-direction: column;
+    gap: .75rem;
+    min-width: 0;
+}
+#draftDescriptionPanel label { font-size: 1.1rem; }
+#draftDescription { width: 100%; flex: 1 0 16rem; resize: none; }
+#draftConflicts:empty { display: none; }
+#draftChatPanel { background: var(--Inset); }
+#draftChat { flex: 1 0 9rem; height: 0; overflow: auto; }
+#draftChat strong { color: var(--Accent); }
+#draftChat p, #draftConflicts p { white-space: pre-wrap; overflow-wrap: anywhere; margin-bottom: 1rem; }
+#draftConflicts > div { margin-block: 1rem; }
+#draftConflicts { scroll-margin-block: .5rem; }
+#draftConflicts p { margin: .5rem 0 .25rem; }
+#draftConflicts strong { color: var(--Accent); }
+#draftCompose { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: end; }
+#draftMessage { width: 100%; max-height: 30dvh; }
+.draft-footer {
+    position: sticky;
+    bottom: 0;
+    justify-content: space-between;
+    padding-block: .85rem;
+    background: var(--Ground);
+}
+.draft-tabs, #draftReset span:last-child { display: none; }
+@media (max-width: 46rem) {
+    .draft-tabs { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); background: none; padding: 0 0 .6rem; border: 0; }
+    .draft-tabs button { font-size: .9rem; padding: .25rem; line-height: 1.25; height: 100%; }
+    .draft-tabs [aria-pressed=true] { color: var(--Accent); background: var(--Selected); }
+    .draft-columns { display: flex; }
+    .draft-columns section { flex: 1; }
+    #draft[data-pane="description"] #draftChatPanel,
+    #draft[data-pane="chat"] #draftDescriptionPanel { display: none; }
+    .draft-footer { flex-wrap: nowrap; padding-block: .5rem; }
+    .draft-footer button { padding-inline: .65rem; font-size: .95rem; line-height: 1.25; }
+}
+@media (max-width: 25rem) {
+    #draft { padding: .5rem .75rem 0; }
+    #draftReset span:first-child { display: none; }
+    #draftReset span:last-child { display: inline; }
+    .draft-heading h1 { font-size: 1.35rem; }
+    .draft-actions { gap: .25rem; margin-block: 0 .5rem; }
+    .draft-actions button { padding: .35rem .5rem; font-size: .9rem; }
+    #draftDescriptionPanel label { font-size: 1rem; }
+    .draft-columns section { padding: .65rem; gap: .5rem; }
+}

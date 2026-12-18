@@ -8,7 +8,9 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
 {
     private readonly string settings = Path.GetFullPath(settingsRoot);
     private readonly string saves = Path.GetFullPath(savesRoot);
+    internal string UserDirectory => Directory.GetParent(saves)!.FullName;
     private static readonly ICampaignFileSync Files = CampaignFileSync.Instance;
+    private readonly CampaignMaterials materials = new();
     private const string NotesFile = "note.rtf";
     private const string WriterLock = ".turno.lock";
 
@@ -37,6 +39,30 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
         catalog.Select(entry => SettingCatalog.For(entry).Summary(language)).ToList();
 
     public IReadOnlyList<CampaignInfo> ListCampaigns() => ListCampaigns(null);
+
+    internal bool WasPublished(string settingId, Guid campaignId, int? number)
+    {
+        var parent = Path.Combine(saves, settingId);
+        if (!StateDirectoryExists(parent)) return false;
+        if (number is { } reserved)
+        {
+            var folder = Path.Combine(parent, CampaignFolder(reserved));
+            try
+            {
+                return StateDirectoryExists(folder) && ReadInfo(folder).CampaignId == campaignId;
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or UnauthorizedAccessException)
+            {
+                throw new AppException(CampaignError(folder, ex), ex);
+            }
+        }
+
+        // Older interrupted creations recorded only the ID. An unreadable entry could be the target.
+        var errors = new List<AppMessage>();
+        if (Scan(parent, ReadInfo, errors.Add).Any(c => c.CampaignId == campaignId)) return true;
+        if (errors.Count != 0) throw new AppException(errors[0]);
+        return false;
+    }
 
     public IReadOnlyList<CampaignInfo> ListCampaigns(Action<AppMessage>? report)
     {
@@ -76,6 +102,15 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
         CampaignLanguage language, NarrativeInstructions prompts, IAgentRunner? runner, Action<AppMessage> progress,
         CancellationToken ct)
     {
+        var prepared = await PrepareMaterialsAsync(setting, language, prompts, runner, progress, false, ct)
+            .ConfigureAwait(false);
+        return await CreateAsync(prepared, character, Guid.NewGuid(), ct).ConfigureAwait(false);
+    }
+
+    internal Task<PreparedCharacterMaterials> PrepareMaterialsAsync(SettingInfo setting, CampaignLanguage language,
+        NarrativeInstructions prompts, IAgentRunner? runner, Action<AppMessage> progress, bool requirePublished,
+        CancellationToken ct)
+    {
         ct.ThrowIfCancellationRequested();
         if (!language.IsValid) throw AppMessage.Invalid("engine.language");
         if (!SettingPackage.IsSafeSegment(setting.Id))
@@ -89,18 +124,23 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
         if (matching.Length != 1 || Path.GetFileName(matching[0]) != setting.Id)
             throw AppMessage.Invalid("setting.path");
         var variant = SettingCatalog.Open(source).Select(language);
-        var parent = Path.Combine(saves, setting.Id);
-        SettingPackage.RejectLink(saves);
-        SettingPackage.RejectLink(parent);
-        Directory.CreateDirectory(parent);
+        if (!requirePublished) EnsureCampaignParent(setting.Id);
+        return materials.PrepareAsync(variant, language, CacheFor(language), prompts, runner, progress, requirePublished, ct);
+    }
+
+    internal async Task<(CampaignData Data, IDisposable Session)> CreateAsync(PreparedCharacterMaterials prepared,
+        string? character, Guid campaignId, CancellationToken ct, Action<int>? beforePublish = null)
+    {
+        ct.ThrowIfCancellationRequested();
+        var parent = EnsureCampaignParent(prepared.SettingId);
         var stage = Path.Combine(parent, ".creazione-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(stage);
         try
         {
             var snapshot = Path.Combine(stage, "ambientazione");
             var input = string.IsNullOrWhiteSpace(character) ? null : character;
-            var (copied, terms) = await CampaignMaterials.PrepareAsync(variant, stage, input, language, CacheFor(language),
-                prompts, runner, progress, ct).ConfigureAwait(false);
+            var copied = prepared.Write(stage, input);
+            var terms = prepared.Terms;
             var wiki = WikiSeed.Create(snapshot, terms);
             ct.ThrowIfCancellationRequested();
             using var guard = await LockNumberingAsync(parent, ct).ConfigureAwait(false);
@@ -108,16 +148,19 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
             var path = Path.Combine(parent, CampaignFolder(number));
             var data = new CampaignData
             {
-                Path = path, Number = number, Setting = copied.Info(setting.Id, Path.Combine(path, "ambientazione")),
-                CharacterInput = input, Language = language, Terms = terms,
+                Path = path, Number = number, Setting = copied.Info(prepared.SettingId, Path.Combine(path, "ambientazione")),
+                CharacterInput = input, Language = prepared.Language, Terms = terms,
                 CharacterName = copied.DefaultCharacter ?? terms.PersonalCharacter,
-                CampaignId = Guid.NewGuid(), Wiki = wiki
+                CampaignId = campaignId, Wiki = wiki
             };
             data = Files.SaveState(stage, data, ct);
             var session = SessionLock(path);
             try
             {
                 CampaignWorkspaceLink.Ensure(path, data.CampaignId, stage);
+                ct.ThrowIfCancellationRequested();
+                // Persist the reservation while numbering is exclusive and the new save is still private.
+                beforePublish?.Invoke(number);
                 ct.ThrowIfCancellationRequested();
                 Directory.Move(stage, path);
                 return (data, session);
@@ -129,6 +172,15 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
             }
         }
         finally { TryRemoveTree(stage); }
+    }
+
+    private string EnsureCampaignParent(string settingId)
+    {
+        var parent = Path.Combine(saves, settingId);
+        SettingPackage.RejectLink(saves);
+        SettingPackage.RejectLink(parent);
+        Directory.CreateDirectory(parent);
+        return parent;
     }
 
     // The lock lives beside the save so it can stay open across the directory rename.
@@ -461,6 +513,9 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
         }
     }
 
+    private static AppMessage CampaignError(string path, Exception ex) =>
+        AppMessage.Join(new("failure.catalogItem", ("name", Path.GetFileName(path))), AppMessage.FromException(ex))!;
+
     private static List<T> Scan<T>(string root, Func<string, T> read, Action<AppMessage>? report = null)
     {
         List<T> result = [];
@@ -471,7 +526,7 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
             catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or UnauthorizedAccessException)
             {
                 if (report != null && CampaignNumber(path) > 0)
-                    report(AppMessage.Join(new("failure.catalogItem", ("name", Path.GetFileName(path))), AppMessage.FromException(ex))!);
+                    report(CampaignError(path, ex));
             }
         }
         return result;

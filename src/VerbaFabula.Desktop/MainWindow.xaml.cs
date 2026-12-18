@@ -21,6 +21,7 @@ public partial class MainWindow : Window
     private readonly string userDirectory;
     private RemoteAccess? remote;
     private bool editingSettings;
+    private bool editingCreator;
     private AppMessage? dismissedAgentNotice;
     private AppMessage? displayedStatus;
     private GameSessionState rendered = new();
@@ -43,6 +44,7 @@ public partial class MainWindow : Window
         SettingsArea.CloseRequested += CloseSettings;
         SettingsArea.LanguageSaved += SaveLanguage;
         SettingsArea.AiSaved += () => session.SetAgentAvailability(true);
+        CreatorArea.Closed += () => { editingCreator = false; ShowCentralArea(); UpdateControls(); };
         Loc.Changed += LanguageChanged;
         Language = XmlLanguage.GetLanguage(Loc.Culture.IetfLanguageTag);
         session.SetLanguages(Loc.Language, Loc.PreferredCampaignLanguage);
@@ -93,6 +95,7 @@ public partial class MainWindow : Window
         var previous = rendered;
         cursor = update.Cursor;
         rendered = next;
+        if (editingCreator && next.Campaign is not null) CreatorArea.CampaignOpened();
         if (update.SettingsChanged) ShowSettings(next.Catalog);
         else if (update.Changed(SessionField.CampaignLanguage)) ShowNewCampaignLanguage();
         if (update.CampaignsChanged)
@@ -224,11 +227,12 @@ public partial class MainWindow : Window
     private void ShowCentralArea()
     {
         var settings = editingSettings ? Visibility.Visible : Visibility.Collapsed;
-        var menu = !editingSettings && rendered.Campaign is null ? Visibility.Visible : Visibility.Collapsed;
-        var campaign = !editingSettings && rendered.Campaign is not null ? Visibility.Visible : Visibility.Collapsed;
+        var menu = !editingSettings && !editingCreator && rendered.Campaign is null ? Visibility.Visible : Visibility.Collapsed;
+        var campaign = !editingSettings && !editingCreator && rendered.Campaign is not null ? Visibility.Visible : Visibility.Collapsed;
         SettingsArea.Visibility = settings;
         MenuArea.Visibility = menu;
         SessionArea.Visibility = campaign;
+        CreatorArea.Visibility = !editingSettings && editingCreator ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void DiscoverSettingsAgents()
@@ -336,6 +340,7 @@ public partial class MainWindow : Window
 
     private void UpdateSetting()
     {
+        CreateButton.Content = Loc.T(Custom.IsChecked == true ? "pg.open" : "desktop.catalog.create");
         var setting = SettingsList.SelectedItem as SettingEntry;
         SettingDescription.Text = setting?.Description ?? Loc.T("desktop.catalog.noSettings", ("path", settingsRoot));
         SettingDescription.FlowDirection = NarrativeText.Direction(SettingDescription.Text);
@@ -357,28 +362,37 @@ public partial class MainWindow : Window
     {
         UpdateControls();
     }
-    private void CharacterTextChanged(object sender, TextChangedEventArgs e)
-    {
-        var input = (TextBox)sender;
-        input.FlowDirection = NarrativeText.Direction(input.Text);
-        UpdateControls();
-    }
-
     private void CharacterChoiceChanged(object sender, RoutedEventArgs e)
     {
         if (!initialized) return;
         bool custom = Custom.IsChecked == true;
-        CharacterBox.Visibility = CharacterHint.Visibility = custom ? Visibility.Visible : Visibility.Collapsed;
         PresetName.Visibility = custom ? Visibility.Collapsed : Visibility.Visible;
-        if (custom) CharacterBox.Focus();
+        CreateButton.Content = Loc.T(custom ? "pg.open" : "desktop.catalog.create");
         UpdateControls();
     }
 
     private async void CreateClick(object sender, RoutedEventArgs e)
     {
         if (SettingsList.SelectedItem is not SettingEntry setting) return;
-        string? character = Custom.IsChecked == true ? CharacterBox.Text : null;
-        await session.CreateCampaignAsync(setting.Id, character, rendered.OperationId);
+        if (Custom.IsChecked == true)
+        {
+            var language = session.Current.CampaignLanguage;
+            var result = await session.OpenCreatorAsync(setting.Id, rendered.OperationId);
+            Render();
+            if (result.Outcome == CommandOutcome.Completed && Equals(language, session.Current.CampaignLanguage) &&
+                (SettingsList.SelectedItem as SettingEntry)?.Id == setting.Id)
+            {
+                editingCreator = true;
+                CreatorArea.Open(session, setting.Id);
+                ShowCentralArea();
+            }
+            else if (result.Message?.Code == "pg.cacheFailed")
+            {
+                CreateButton.Content = Loc.T("pg.retryCache");
+                SetStatus(result.Message);
+            }
+        }
+        else await session.CreateCampaignAsync(setting.Id, null, rendered.OperationId);
     }
 
     private async void LoadClick(object sender, RoutedEventArgs e) => await LoadSelectionAsync();
@@ -554,14 +568,13 @@ public partial class MainWindow : Window
         MenuArea.IsEnabled = rendered.InMenu && !IsDeleteDialogOpen;
         RemoteAccessButton.IsEnabled = !closing && !rendered.Stopping && !IsDeleteDialogOpen;
         if (remote is not null) remote.Server.Paused = closing || editingSettings || IsDeleteDialogOpen;
-        SettingsButton.IsEnabled = !closing && !rendered.Stopping && !IsDeleteDialogOpen;
+        SettingsButton.IsEnabled = !closing && !rendered.Stopping && !IsDeleteDialogOpen && !editingCreator;
         BannerSettings.IsEnabled = SettingsButton.IsEnabled && rendered.Idle;
         SettingsArea.AiSection.IsEnabled = SettingsArea.AiPane.IsEnabled = rendered.Idle;
         SessionArea.IsEnabled = GameNav.IsEnabled = !rendered.Stopping && rendered.Operation != GameOperation.Leave;
         MenuNav.IsEnabled = rendered.CanLeave;
         ModelCheckHint.Visibility = rendered.AgentsAvailable ? Visibility.Visible : Visibility.Collapsed;
-        CreateButton.IsEnabled = rendered.CanCreate && SettingsList.SelectedItem is SettingEntry
-            && (Custom.IsChecked != true || !string.IsNullOrWhiteSpace(CharacterBox.Text));
+        CreateButton.IsEnabled = (Custom.IsChecked == true ? rendered.InMenu : rendered.CanCreate) && SettingsList.SelectedItem is SettingEntry;
         LoadButton.IsEnabled = rendered.CanLoad && SavesList.SelectedItem is CampaignEntry;
         GameMaster.AllowSending(rendered.CanAct);
         Advisor.AllowSending(rendered.CanAdvise);
@@ -583,6 +596,7 @@ public partial class MainWindow : Window
             return;
         }
         if (closing) return;
+        if (editingCreator && !await CreatorArea.CloseAsync()) return;
         closing = true;
         UpdateControls();
         // Close must run after WPF has returned from the initial Closing event.

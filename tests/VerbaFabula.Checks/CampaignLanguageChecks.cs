@@ -56,6 +56,59 @@ public sealed class CampaignLanguageChecks : CheckFixture
     }
 
     [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task CharacterMaterialsRetryOnlyMissingCacheGroupAsync(bool blockScenario)
+    {
+        var saves = Path.Combine(Scratch, "campaigns");
+        var store = new CampaignStore(Settings, saves);
+        var setting = store.ListSettings().Single(item => item.Id == "high_fantasy");
+        var runner = new TranslationWorkspaceRunner();
+        var engine = new GameEngine(store, runner);
+        var language = new CampaignLanguage("vie");
+        var cache = Path.Combine(Scratch, "multilang", "vie");
+        var scenario = Path.Combine(cache, "scenario", setting.Id);
+        var templates = Path.Combine(cache, "sys_prompts");
+        var blocked = blockScenario ? scenario : templates;
+        var available = blockScenario ? templates : scenario;
+        Directory.CreateDirectory(Path.GetDirectoryName(blocked)!);
+        File.WriteAllText(blocked, "block directory publication");
+
+        var error = await Assert.ThrowsExactlyAsync<AppException>(() =>
+            engine.PrepareCharacterMaterialsAsync(setting, language, default));
+        Assert.AreEqual("pg.cacheFailed", error.Error.Code);
+        Assert.IsNotEmpty(runner.Calls);
+        int translations = runner.Calls.Count;
+        Assert.IsFalse(Directory.Exists(saves));
+        var availableManifest = Path.Combine(available, ".translation-cache.json");
+        var published = File.ReadAllText(availableManifest);
+
+        File.Delete(blocked);
+        var materials = await engine.PrepareCharacterMaterialsAsync(setting, language, default);
+
+        Assert.HasCount(translations, runner.Calls);
+        Assert.AreEqual(published, File.ReadAllText(availableManifest));
+        Assert.IsTrue(File.Exists(Path.Combine(blocked, ".translation-cache.json")));
+        Assert.IsFalse(Directory.Exists(saves));
+        Assert.IsNotEmpty(materials.PublicWiki);
+        Assert.IsTrue(materials.PublicWiki.Keys.All(path => path.StartsWith("pubblica/", StringComparison.Ordinal)));
+        Assert.AreEqual("Vi The Lands of the Seven Tides", materials.Title);
+
+        var id = Guid.NewGuid();
+        var (data, lease) = await engine.BeginCampaignAsync(materials, Player, id, default);
+        using (lease)
+        {
+            Assert.AreEqual(id, data.CampaignId);
+            Assert.AreEqual(1, data.Number);
+            Assert.AreEqual(language, data.Language);
+            Assert.AreEqual(Player, data.CharacterInput);
+            foreach (var (name, value) in materials.PublicWiki)
+                Assert.AreEqual(value, File.ReadAllText(Path.Combine(data.Setting.Path, "wiki", name)));
+            Assert.HasCount(translations, runner.Calls);
+        }
+    }
+
+    [TestMethod]
     public async Task ReuseFantasyWithoutInvokingAgentsAsync()
     {
         var store = new CampaignStore(Settings, Path.Combine(Scratch, "campaigns"));

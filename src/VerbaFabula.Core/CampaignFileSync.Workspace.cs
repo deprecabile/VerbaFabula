@@ -13,8 +13,12 @@ internal sealed partial class CampaignFileSync
 
     public void SyncWorkspace(CampaignData data, AgentRole role, string path)
     {
+        SyncFiles(path, WorkspaceFiles(data, role));
+    }
+
+    internal static void SyncFiles(string path, Dictionary<string, FileContent> files)
+    {
         SettingPackage.RejectLink(path);
-        var files = WorkspaceFiles(data, role);
         var directories = new HashSet<string>(StringComparer.Ordinal);
         foreach (var name in files.Keys)
         {

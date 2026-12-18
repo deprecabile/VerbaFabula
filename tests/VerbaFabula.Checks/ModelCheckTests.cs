@@ -51,7 +51,7 @@ public sealed class ModelCheckTests : CheckFixture
             var store = CreateStore();
             var runner = Runner(provider, role => role switch
             {
-                AgentRole.Translator => new("non-installato"),
+                AgentRole.Translator or AgentRole.PgCreator => new("non-installato"),
                 AgentRole.Advisor => new(model),
                 _ => new(model, effort)
             });

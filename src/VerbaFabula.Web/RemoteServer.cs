@@ -160,6 +160,7 @@ public sealed partial class RemoteServer : IAsyncDisposable
                 web.MapGet("/api/events", (HttpContext ctx) => StreamAsync(ctx, stop.Token));
                 web.MapGet("/api/results/{id:guid}", (HttpContext ctx, Guid id) => Result(Device(ctx).Id, id));
                 MapCommands(web);
+                MapCreator(web);
                 web.MapPost("/api/notes/{action}", HandleNotesAsync);
                 await web.StartAsync();
                 endpoint = new(address, port, host, allow);
@@ -252,6 +253,7 @@ public sealed partial class RemoteServer : IAsyncDisposable
                 finally
                 {
                     stop.Dispose();
+                    ReleaseCreatorTabs(all: true);
                     await ReleaseAllNotesAsync();
                 }
             }

@@ -5,7 +5,7 @@ using static VerbaFabula.Core.CampaignTranslator;
 namespace VerbaFabula.Core;
 
 // Snapshot the installed sources, never a campaign that a player or an agent may have edited.
-internal static class CampaignMaterials
+internal sealed class CampaignMaterials
 {
     private static Dictionary<string, string> ScenarioFiles(string manifest, string character,
         IReadOnlyDictionary<string, string> pages)
@@ -49,9 +49,28 @@ internal static class CampaignMaterials
         return required;
     }
 
-    internal static async Task<(SettingPackage Package, NarrativeTerms Terms)> PrepareAsync(SettingInfo variant,
-        string stage, string? input, CampaignLanguage language, TranslationCache cache, NarrativeInstructions prompts,
-        IAgentRunner? runner, Action<AppMessage> progress, CancellationToken ct)
+    private readonly SemaphoreSlim preparation = new(1);
+    private readonly Dictionary<(CampaignLanguage Language, string? SettingId), PendingTranslation> pending = [];
+
+    private sealed record PendingTranslation(string SourceHash, IReadOnlyDictionary<string, string> Files);
+
+    internal async Task<PreparedCharacterMaterials> PrepareAsync(SettingInfo variant,
+        CampaignLanguage language, TranslationCache cache, NarrativeInstructions prompts,
+        IAgentRunner? runner, Action<AppMessage> progress, bool requirePublished, CancellationToken ct)
+    {
+        if (!requirePublished)
+            return await ResolveAsync(variant, language, cache, prompts, runner, progress, false, ct).ConfigureAwait(false);
+        await preparation.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            return await ResolveAsync(variant, language, cache, prompts, runner, progress, true, ct).ConfigureAwait(false);
+        }
+        finally { preparation.Release(); }
+    }
+
+    private async Task<PreparedCharacterMaterials> ResolveAsync(SettingInfo variant,
+        CampaignLanguage language, TranslationCache cache, NarrativeInstructions prompts,
+        IAgentRunner? runner, Action<AppMessage> progress, bool requirePublished, CancellationToken ct)
     {
         var (pack, manifest, character, pages) = SettingPackage.Snapshot(variant.Path, null, variant.Language);
         var originalScenario = ScenarioFiles(manifest, character, pages);
@@ -70,18 +89,27 @@ internal static class CampaignMaterials
 
         bool needScenario = scenario is null;
         bool needTemplates = templates is null;
-        if (runner is ICampaignModelPlanner planner)
-            await CheckModelsAsync(planner, needScenario || needTemplates, progress, ct).ConfigureAwait(false);
-        if (needScenario || needTemplates)
+        scenario ??= Recover(variant.Id, originalScenario);
+        if (templates is null) templates = Recover(null, originalTemplates!);
+        bool translateScenario = scenario is null;
+        bool translateTemplates = templates is null;
+        if (runner is ICampaignModelPlanner planner &&
+            (!requirePublished || translateScenario || translateTemplates))
+        {
+            IEnumerable<AgentRole> roles = requirePublished ? [] : GameplayRoles;
+            if (translateScenario || translateTemplates) roles = roles.Append(AgentRole.Translator);
+            await CheckModelsAsync(planner, roles.ToArray(), progress, ct).ConfigureAwait(false);
+        }
+        if (translateScenario || translateTemplates)
         {
             if (runner is null) throw AppMessage.Invalid("engine.language");
             var workspace = new Dictionary<string, string>(StringComparer.Ordinal);
             var targets = new List<string>();
             var names = ProperNames(pack);
-            Add(SystemPrompts, templates ?? originalTemplates!, needTemplates);
-            Add(Scenario, scenario ?? originalScenario, needScenario);
+            Add(SystemPrompts, templates ?? originalTemplates!, translateTemplates);
+            Add(Scenario, scenario ?? originalScenario, translateScenario);
             await TranslateAsync(runner, prompts.Read(AgentRole.Translator), workspace, targets,
-                needScenario ? pack.Language : language.Code, needTemplates ? NarrativeInstructions.SourceLanguage : language.Code,
+                translateScenario ? pack.Language : language.Code, translateTemplates ? NarrativeInstructions.SourceLanguage : language.Code,
                 language, names, ValidateFile, progress, ct).ConfigureAwait(false);
             scenario ??= Select(Scenario, originalScenario);
             templates ??= Select(SystemPrompts, originalTemplates!);
@@ -114,43 +142,47 @@ internal static class CampaignMaterials
 
         var resolvedScenario = scenario!;
         var resolvedTemplates = templates!;
-        // Both groups must be usable before staging the campaign or publishing either cache entry.
-        if (needScenario) CheckScenario(originalScenario, resolvedScenario);
-        if (needTemplates) CheckTemplates(originalTemplates!, resolvedTemplates);
-        var terms = NarrativeTerms.Parse(resolvedTemplates[Terms]);
-        if (pack.Language != language.Code)
+        // Validate both groups before publishing either cache entry.
+        if (needScenario)
         {
-            pack = JsonSerializer.Deserialize<SettingPackage>(resolvedScenario[SettingPackage.Manifest], Json)!;
+            CheckScenario(originalScenario, resolvedScenario);
             var localized = JsonNode.Parse(resolvedScenario[SettingPackage.Manifest])!.AsObject();
             localized["language"] = language.Code;
+            resolvedScenario = new Dictionary<string, string>(resolvedScenario, StringComparer.Ordinal)
+            {
+                [SettingPackage.Manifest] = localized.ToJsonString(Json)
+            };
+        }
+        if (needTemplates) CheckTemplates(originalTemplates!, resolvedTemplates);
+        ct.ThrowIfCancellationRequested();
+
+        if (requirePublished)
+        {
+            if (needScenario) Retain(variant.Id, originalScenario, resolvedScenario);
+            else pending.Remove((language, variant.Id));
+            if (needTemplates) Retain(null, originalTemplates!, resolvedTemplates);
+            else pending.Remove((language, null));
+        }
+
+        var errors = new List<Exception>();
+        if (needScenario) resolvedScenario = SaveCache(variant.Id, originalScenario, resolvedScenario, CheckScenario);
+        if (needTemplates) resolvedTemplates = SaveCache(null, originalTemplates!, resolvedTemplates, CheckTemplates);
+        if (errors.Count != 0) throw new AppException(new("pg.cacheFailed"), new AggregateException(errors));
+
+        if (pack.Language != language.Code)
+        {
+            manifest = resolvedScenario[SettingPackage.Manifest];
+            pack = JsonSerializer.Deserialize<SettingPackage>(manifest, Json)! with { Language = language.Code };
+            var localized = JsonNode.Parse(manifest)!.AsObject();
+            localized["language"] = language.Code;
             manifest = localized.ToJsonString(Json);
-            pack = pack with { Language = language.Code };
             character = resolvedScenario[SettingPackage.CharacterFile];
             pages = ScenarioPages(resolvedScenario);
         }
 
         ct.ThrowIfCancellationRequested();
-        var reusableManifest = manifest;
-        // Install the player's character only after the reusable preset is completely isolated.
-        if (input is not null)
-        {
-            pack = pack with { DefaultCharacter = null };
-            var personal = JsonNode.Parse(manifest)!.AsObject();
-            personal.Remove("defaultCharacter");
-            manifest = personal.ToJsonString(Json);
-        }
-        SettingPackage.Write(Path.Combine(stage, "ambientazione"), manifest, input ?? character, pages);
-        foreach (var name in NarrativeInstructions.Files)
-            FileContent.Text(resolvedTemplates[name]).WriteNew(Path.Combine(stage, "prompts", name));
-
-        if (needScenario)
-        {
-            var reusable = new Dictionary<string, string>(resolvedScenario, StringComparer.Ordinal);
-            reusable[SettingPackage.Manifest] = reusableManifest;
-            SaveCache(variant.Id, originalScenario, reusable, CheckScenario);
-        }
-        if (needTemplates) SaveCache(null, originalTemplates!, resolvedTemplates, CheckTemplates);
-        return (pack, terms);
+        return new(variant.Id, language, pack, manifest, character, pages, resolvedTemplates,
+            NarrativeTerms.Parse(resolvedTemplates[Terms]));
 
         void CheckScenario(IReadOnlyDictionary<string, string> source, IReadOnlyDictionary<string, string> translated) =>
             ValidateScenario(source, translated, language);
@@ -158,24 +190,52 @@ internal static class CampaignMaterials
         void CheckTemplates(IReadOnlyDictionary<string, string> source, IReadOnlyDictionary<string, string> translated) =>
             ValidateTemplates(source, translated, language);
 
-        void SaveCache(string? settingId, IReadOnlyDictionary<string, string> originals,
+        IReadOnlyDictionary<string, string>? Recover(string? settingId, IReadOnlyDictionary<string, string> originals)
+        {
+            if (!requirePublished || !pending.TryGetValue((language, settingId), out var entry)) return null;
+            if (entry.SourceHash == TranslationCache.SourceHash(originals)) return entry.Files;
+            pending.Remove((language, settingId));
+            return null;
+        }
+
+        void Retain(string? settingId, IReadOnlyDictionary<string, string> originals,
+            IReadOnlyDictionary<string, string> translated) =>
+            pending[(language, settingId)] = new(TranslationCache.SourceHash(originals), translated);
+
+        IReadOnlyDictionary<string, string> SaveCache(string? settingId, IReadOnlyDictionary<string, string> originals,
             IReadOnlyDictionary<string, string> translated,
             Action<IReadOnlyDictionary<string, string>, IReadOnlyDictionary<string, string>> validate)
         {
-            try { cache.Publish(settingId, originals, translated, ct, validate); }
+            try
+            {
+                cache.Publish(settingId, originals, translated, ct, validate);
+                if (requirePublished)
+                {
+                    var verified = cache.Read(settingId, originals, validate) ?? throw new IOException();
+                    pending.Remove((language, settingId));
+                    return verified;
+                }
+            }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
             {
-                // The staged campaign is already complete and independent of this optional copy.
+                if (requirePublished) errors.Add(ex);
             }
+            return translated;
         }
     }
 
+    private static AgentRole[] GameplayRoles =>
+        [AgentRole.GameMaster, AgentRole.Advisor, AgentRole.Author, AgentRole.WikiCurator];
+
+    internal static Task CheckGameplayModelsAsync(IAgentRunner runner, Action<AppMessage> progress,
+        CancellationToken ct) => runner is ICampaignModelPlanner planner
+            ? CheckModelsAsync(planner, GameplayRoles, progress, ct) : Task.CompletedTask;
+
     // At this point both installed editions and caches have been checked. No translation or save has started.
-    private static async Task CheckModelsAsync(ICampaignModelPlanner planner, bool translate,
+    private static async Task CheckModelsAsync(ICampaignModelPlanner planner, AgentRole[] roles,
         Action<AppMessage> progress, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        var roles = Enum.GetValues<AgentRole>().Where(role => translate || role != AgentRole.Translator).ToArray();
         var checks = await planner.PlanModelChecksAsync(roles, ct).ConfigureAwait(false);
         for (int i = 0; i < checks.Count; i++)
         {

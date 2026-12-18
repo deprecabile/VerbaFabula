@@ -22,7 +22,7 @@ public sealed partial class RemoteServer
 
     public static void VerifyAssets()
     {
-        string[] paths = ["/", "/app.css", "/web.js", "/updates.js", "/reading.js", "/notes.js",
+        string[] paths = ["/", "/app.css", "/web.js", "/updates.js", "/reading.js", "/notes.js", "/creator.js",
             "/palette.css", "/manifest.webmanifest", "/app-192.png", "/app-512.png",
             "/setup.html", "/setup.css", "/setup.js", "/locale.js"];
         foreach (var path in paths)

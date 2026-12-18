@@ -70,7 +70,7 @@ function Get-OfficialMaterials {
     foreach ($language in $languages) {
         Assert-PlainPath (Join-Path $projectRoot "prompts\$language")
         foreach ($file in 'comuni.md', 'wiki.md', 'game-master.md', 'creazione-personaggio.md',
-            'ideazione.md', 'autore.md', 'consulente.md', 'curatore.md', 'terms.json') {
+            'ideazione.md', 'autore.md', 'consulente.md', 'curatore.md', 'pg-creator.md', 'terms.json') {
             Assert-PlainPath (Join-Path $projectRoot "prompts\$language\$file")
             "prompts\$language\$file"
         }
@@ -96,11 +96,11 @@ function Get-OfficialMaterials {
 function Assert-GameContent([string]$Folder) {
     $rootFiles = @('VerbaFabula.exe', 'DirectWriteForwarder.dll', 'ijwhost.dll', 'vcruntime140_cor3.dll',
         'gioco.settings.json', 'agenti.settings.json', 'MANUALE.md', 'LICENSE', 'Unicode-LICENSE.txt')
-    $allowed = $rootFiles + @('ambientazioni', 'prompts')
+    $allowed = $rootFiles + @('ambientazioni', 'prompts', 'immagini')
     foreach ($entry in Get-ChildItem -LiteralPath $Folder -Force) {
         if ($entry.Name -notin $allowed) { throw "Elemento inatteso nella radice del pacchetto: $($entry.Name)" }
     }
-    $required = $rootFiles + $officialMaterials
+    $required = $rootFiles + $officialMaterials + @('immagini\pg-creator.png')
     foreach ($name in $required) {
         $file = Join-Path $Folder $name
         if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "File mancante nel pacchetto: $name" }

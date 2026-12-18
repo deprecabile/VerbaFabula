@@ -180,7 +180,7 @@ internal sealed class TranslationCache(string root, CampaignLanguage language)
         return directories;
     }
 
-    private static string SourceHash(IReadOnlyDictionary<string, string> originals)
+    internal static string SourceHash(IReadOnlyDictionary<string, string> originals)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         foreach (var (name, text) in originals.OrderBy(pair => pair.Key, StringComparer.Ordinal))
