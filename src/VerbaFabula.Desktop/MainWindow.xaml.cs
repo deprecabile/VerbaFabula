@@ -558,6 +558,7 @@ public partial class MainWindow : Window
         SettingsArea.AiSection.IsEnabled = SettingsArea.AiPane.IsEnabled = rendered.Idle;
         SessionArea.IsEnabled = GameNav.IsEnabled = !rendered.Stopping && rendered.Operation != GameOperation.Leave;
         MenuNav.IsEnabled = rendered.CanLeave;
+        ModelCheckHint.Visibility = rendered.AgentsAvailable ? Visibility.Visible : Visibility.Collapsed;
         CreateButton.IsEnabled = rendered.CanCreate && SettingsList.SelectedItem is SettingEntry
             && (Custom.IsChecked != true || !string.IsNullOrWhiteSpace(CharacterBox.Text));
         LoadButton.IsEnabled = rendered.CanLoad && SavesList.SelectedItem is CampaignEntry;

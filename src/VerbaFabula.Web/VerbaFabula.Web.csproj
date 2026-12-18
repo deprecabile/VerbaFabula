@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../localization/NarrativePresentation.cs" Link="Localization/NarrativePresentation.cs" />
+    <Compile Include="../../localization/ModelCheckPresentation.cs" Link="Localization/ModelCheckPresentation.cs" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../VerbaFabula.Application/VerbaFabula.Application.csproj" />
     <EmbeddedResource Include="Assets/*" LogicalName="web/%(Filename)%(Extension)" />

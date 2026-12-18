@@ -1,4 +1,6 @@
-if (CatalogCli.TryRunFake(args)) return;
+if (await CatalogCli.TryRunFakeAsync(args)) return;
+if (await ModelCheckCli.TryRunFakeAsync(args)) return;
+if (await ClaudeCodeCli.TryRunFakeAsync(args)) return;
 if (await SwitchingCli.TryRunFakeAsync(args)) return;
 if (await ProviderCli.TryRunFakeAsync(args)) return;
 

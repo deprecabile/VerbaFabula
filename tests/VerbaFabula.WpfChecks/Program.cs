@@ -296,6 +296,37 @@ internal static class Program
         OpenSettings(true);
         if (preferences.Load().Active != CliProvider.Codex || session.Current.AgentNotice != null)
             throw new InvalidOperationException("Preferenza esplicita non salvata.");
+        var claude = Path.Combine(AppContext.BaseDirectory, "FakeCli", "VerbaFabula.FakeCli.exe");
+        var configured = preferences.Load();
+        var previousClaude = configured.Profile(CliProvider.ClaudeCode);
+        var stale = previousClaude.Roles.SetItem(AgentRole.GameMaster, new RoleOptions("retired-model", "high"));
+        preferences.Save(configured.WithProfile(CliProvider.ClaudeCode, previousClaude with { Executable = claude, Roles = stale }));
+        var agy = Path.Combine(temp, "agy.exe");
+        File.WriteAllText(agy, "");
+        Click(window.SettingsButton);
+        panel.Sections.SelectedIndex = 1;
+        panel.Provider.SelectedValue = CliProvider.ClaudeCode;
+        await UntilAsync(() => panel.CatalogSource.IsVisible && panel.RolesGrid.IsEnabled);
+        var gm = panel.RolesGrid.Children.OfType<ComboBox>().Single(c => Grid.GetRow(c) == 1 && Grid.GetColumn(c) == 1);
+        if (panel.Provider.Items.Count != 3 || !panel.CatalogSource.Text.Contains("Claude Code") ||
+            !gm.Text.Contains("retired-model", StringComparison.Ordinal))
+            throw new InvalidOperationException("Modello ritirato non segnalato.");
+        var models = await preferences.ReadModelsAsync(CliProvider.ClaudeCode, default);
+        gm.SelectedIndex = models.ToList().FindIndex(m => m.Id == "fable") + 1;
+        if (!gm.Text.Contains("Fable", StringComparison.Ordinal) || panel.CatalogSource.Text != Loc.T("settings.ai.catalogCli"))
+            throw new InvalidOperationException("Selezione del nuovo alias dal catalogo della CLI.");
+        if (!string.IsNullOrWhiteSpace(screenshots))
+            CaptureSettings(window, screenshots, "ita-claude");
+        var version = models.Single(m => m.Id == "claude-fable-5-2");
+        gm.SelectedIndex = models.ToList().IndexOf(version) + 1;
+        Click(panel.SaveAi);
+        Click(panel.Back);
+        var saved = preferences.Load();
+        if (saved.Active != CliProvider.ClaudeCode || saved.Profile(saved.Active).Roles[AgentRole.GameMaster].Model != version.Id ||
+            saved.Profile(saved.Active).Roles[AgentRole.Advisor] != new RoleOptions("sonnet", "medium"))
+            throw new InvalidOperationException("Versione esplicita o selezioni degli altri ruoli alterate.");
+        File.Delete(agy);
+        preferences.Save(configured);
         File.Delete(executable);
         window.Width = 1180;
         window.Height = 790;

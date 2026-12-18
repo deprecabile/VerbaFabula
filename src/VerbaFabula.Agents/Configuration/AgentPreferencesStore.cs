@@ -44,6 +44,9 @@ public sealed class AgentPreferencesStore(string contentRoot, string userDirecto
 
     private sealed record Discovery(ImmutableDictionary<CliProvider, string> Paths, CliProvider? First);
     private Discovery? discovery;
+    private sealed record Catalog(CliProvider Provider, string Executable, IReadOnlyList<CliModel> Models, long LoadedAt);
+    private readonly SemaphoreSlim catalogLock = new(1, 1);
+    private Catalog? catalog;
 
     public CliSelection Discover() => Discover(
         target => Environment.GetEnvironmentVariable("PATH", target), Environment.GetFolderPath);
@@ -93,7 +96,26 @@ public sealed class AgentPreferencesStore(string contentRoot, string userDirecto
     }
 
     public Task<IReadOnlyList<CliModel>> ReadModelsAsync(CliProvider provider, CancellationToken ct) =>
-        CliRegistry.Get(provider).ReadModelsAsync(ResolvedProfile(Load(), provider).Executable, ct);
+        ReadModelsAsync(CliRegistry.Get(provider), ResolvedProfile(Load(), provider).Executable, true, ct);
+
+    // Share one successful lookup across roles and translations. A manual refresh always reaches the CLI.
+    internal async Task<IReadOnlyList<CliModel>> ReadModelsAsync(CliDefinition cli, string executable,
+        bool refresh, CancellationToken ct)
+    {
+        await catalogLock.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (!refresh && catalog is { } last && last.Provider == cli.Id && last.Executable == executable &&
+                Environment.TickCount64 - last.LoadedAt < TimeSpan.FromMinutes(5).TotalMilliseconds)
+                return last.Models;
+            catalog = null;
+            var models = await cli.ReadModelsAsync(executable, ct).ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
+            catalog = new(cli.Id, executable, models, Environment.TickCount64);
+            return models;
+        }
+        finally { catalogLock.Release(); }
+    }
 
     // Discovery always starts from the saved preference. Only execution applies the in-memory fallback.
     public AgentPreferences Load() => Load(null);

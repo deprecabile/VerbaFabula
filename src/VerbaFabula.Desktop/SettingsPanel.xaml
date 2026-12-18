@@ -78,6 +78,8 @@
                                 <ComboBox x:Name="Provider" DisplayMemberPath="Name" SelectedValuePath="Id"
                                           HorizontalAlignment="Left" MinWidth="140" Margin="6,0" SelectionChanged="ProviderChanged"/>
                             </DockPanel>
+                            <TextBlock x:Name="CatalogSource" Visibility="Collapsed" TextWrapping="Wrap" Margin="0,8,0,0"
+                                       AutomationProperties.LiveSetting="Polite"/>
                             <Grid x:Name="RolesGrid" Margin="0,16,0,6">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="112"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>

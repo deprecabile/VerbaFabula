@@ -19,6 +19,14 @@ public interface IAgentRunner
     Task<AgentResult> RunAsync(AgentRequest request, CancellationToken ct);
 }
 
+// Configured providers can group roles that share a model. Core never needs a provider or a model ID.
+public interface ICampaignModelPlanner
+{
+    Task<IReadOnlyList<CampaignModelCheck>> PlanModelChecksAsync(IReadOnlyList<AgentRole> roles, CancellationToken ct);
+}
+
+public sealed record CampaignModelCheck(IReadOnlyList<AgentRole> Roles, IAgentRunner Runner);
+
 public sealed record CampaignLanguage(string Code, string? Name = null)
 {
     public string Code { get; } = LanguageCode.Normalize(Code);

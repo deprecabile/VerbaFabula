@@ -142,7 +142,7 @@ internal static class StateUpdates
 
     internal static string Progress(WebLocalization loc, AppMessage? message)
     {
-        if (message?.Code == "engine.translating" &&
+        if (message?.Code is "engine.translating" or "engine.checkingModels" &&
             message.Arguments.GetValueOrDefault("current") is int current &&
             message.Arguments.GetValueOrDefault("total") is int total && current > 0 && current <= total)
         {
@@ -180,6 +180,6 @@ internal static class StateUpdates
     }
 
     private static string? ProviderName(AppMessage notice, string key) =>
-        notice.Arguments.GetValueOrDefault(key) is string name && name is "Google Antigravity" or "OpenAI Codex"
+        notice.Arguments.GetValueOrDefault(key) is string name && name is "Google Antigravity" or "OpenAI Codex" or "Claude Code"
             ? name : null;
 }

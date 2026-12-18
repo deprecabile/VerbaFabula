@@ -15,6 +15,8 @@ internal static class WebChecks
     {
         SessionUpdateChecks.Run();
         var english = WebLocalization.For("eng");
+        Check(StateUpdates.Progress(english, new AppMessage("engine.checkingModels", ("current", 1), ("total", 3))) ==
+            "Checking models… 1/3", "avanzamento pubblico della verifica modelli");
         Check(WebLocalization.For("vie") == english, "lingua del browser predefinita per cataloghi mancanti");
         Check(StateUpdates.Progress(english, new AppMessage("engine.translating", ("current", 2), ("total", 8))) ==
             "Translating the campaign… 2/8" &&
@@ -214,8 +216,15 @@ internal static class WebChecks
         server.Paused = true;
         Check((await tab.PostAsJsonAsync("/api/campaigns/create", create)).StatusCode == HttpStatusCode.Conflict, "dialogo WPF");
         server.Paused = false;
+        session.SetAgentAvailability(true, new AppMessage("agents.providerFallback",
+            ("preferred", "OpenAI Codex"), ("selected", "Claude Code")));
+        var fallback = await JsonAsync(await tab.GetAsync("/api/state"));
+        Check(fallback.GetProperty("agentNoticeCode").GetString() == "agents.providerFallback:Claude Code" &&
+            fallback.GetProperty("agentNotice").GetString() ==
+            "OpenAI Codex non è disponibile. VerbaFabula usa Claude Code. Per mantenere la scelta, premi Salva in Impostazioni → IA.",
+            "avviso Web per il passaggio a Claude Code");
         session.SetAgentAvailability(false, new AppMessage("agents.providerFallback",
-            ("preferred", "OpenAI Codex"), ("selected", @"C:\Utenti\Riservato\bin\codex.exe")));
+            ("preferred", "Claude Code"), ("selected", @"C:\Utenti\Riservato\bin\codex.exe")));
         var privateNotice = await JsonAsync(await tab.GetAsync("/api/state"));
         Check(privateNotice.GetProperty("agentNotice").GetString() == "Controlla le impostazioni IA sul PC." &&
             !privateNotice.GetRawText().Contains("Riservato"), "nessun percorso locale nell’avviso IA");
@@ -458,6 +467,14 @@ internal static class WebChecks
     private static async Task CheckCommandHistoryAsync(IGameSession session, string data)
     {
         await using var history = new RemoteServer(session, data, new Editors());
+        var checkId = Guid.NewGuid();
+        var failure = AppMessage.Join(new("agents.checkPlan", ("role", "Author")),
+            new("agents.checkPlan", ("role", "PRIVATO")), new("agents.requestFailed", ("provider", "PRIVATO")));
+        history.Submit("check", checkId, () => true, () => Task.FromResult(new CommandResult(CommandOutcome.Failed, failure)));
+        var checkResult = (IValueHttpResult)history.Result("check", checkId);
+        var safe = JsonSerializer.SerializeToElement(checkResult.Value).GetProperty("message").GetString()!;
+        Check(safe.Contains(WebLocalization.For(session.Current.UiLanguage).Text("settings.ai.author")) &&
+            !safe.Contains("PRIVATO") && !safe.Contains("{role}"), "ruolo pubblico senza dettagli del provider");
         var ids = Enumerable.Range(0, 514).Select(_ => Guid.NewGuid()).ToArray();
         static int Status(IResult result) => ((IStatusCodeHttpResult)result).StatusCode ?? 200;
         int Read(int index) => Status(history.Result("A", ids[index]));

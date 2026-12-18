@@ -13,4 +13,5 @@
     <Compile Include="../Shared/ScriptedRunner.cs" Link="Shared/ScriptedRunner.cs" />
     <Compile Include="../Shared/RepositoryPaths.cs" Link="Shared/RepositoryPaths.cs" />
   </ItemGroup>
+  <Import Project="../Shared/FakeCli.targets" />
 </Project>

@@ -40,9 +40,11 @@ internal static class SwitchingChecks
             role => new RoleOptions(Model: $"fixture-antigravity-{role}", ReasoningEffort: Effort(role)));
         store.Save(new(CliProvider.Codex, ImmutableDictionary<CliProvider, CliProfile>.Empty
             .Add(CliProvider.Codex, new(executable, 17, codex.ToImmutableDictionary()))
-            .Add(CliProvider.Antigravity, new(executable, 15, agy.ToImmutableDictionary()))));
+            .Add(CliProvider.Antigravity, new(executable, 15, agy.ToImmutableDictionary()))
+            .Add(CliProvider.ClaudeCode, new(executable, 15, Enum.GetValues<AgentRole>().ToImmutableDictionary(
+                role => role, role => new RoleOptions($"fixture-claudecode-{role}", Effort(role)))))));
         var configured = store.Load();
-        foreach (var provider in new[] { CliProvider.Antigravity, CliProvider.Codex })
+        foreach (var provider in new[] { CliProvider.Antigravity, CliProvider.ClaudeCode, CliProvider.Codex })
         {
             store.Save(configured with { Active = provider });
             var translator = new ConfiguredAgentRunner(store);
@@ -68,7 +70,7 @@ internal static class SwitchingChecks
             "Il profilo esplicito del Curatore non è stato conservato.");
         using (var json = JsonDocument.Parse(File.ReadAllText(Path.Combine(user, "agenti.json"))))
         {
-            foreach (var provider in new[] { "codex", "antigravity" })
+            foreach (var provider in new[] { "codex", "antigravity", "claudeCode" })
             {
                 var profile = json.RootElement.GetProperty(provider);
                 Require(profile.GetProperty("executable").GetString() == executable &&
@@ -80,7 +82,8 @@ internal static class SwitchingChecks
         Require(models.Single(m => m.Id == "gemini-4-neon") is { Name: "Gemini 4 Neon" } neon && neon.Efforts.SequenceEqual(["low", "high"]) &&
             models.Any(m => m.Id == "claude-opus-5-5" && m.Efforts.SequenceEqual(["high"])),
             "Catalogo Neon o effort errati.");
-        Require((await store.ReadModelsAsync(CliProvider.Codex, default)).Single().Efforts.Single() == "medium", "Catalogo Codex errato.");
+        Require((await store.ReadModelsAsync(CliProvider.Codex, default)).Single(m => m.Id == "demo").Efforts.Single() == "medium",
+            "Catalogo Codex errato.");
 
         CampaignStore Open() => new(Path.Combine(repo, "ambientazioni"), Path.Combine(root, "partite"));
         void CheckUnchanged(CampaignData before, CampaignData after)
@@ -106,6 +109,7 @@ internal static class SwitchingChecks
         Require(previous is null && campaigns.Read(path).PreparationSession is null,
             "La sessione di preparazione viene rimossa dopo l’apertura.");
         foreach (var (provider, reopen) in new[] { (CliProvider.Antigravity, true), (CliProvider.Antigravity, false),
+                     (CliProvider.ClaudeCode, true), (CliProvider.ClaudeCode, false),
                      (CliProvider.Codex, true), (CliProvider.Antigravity, false), (CliProvider.Codex, false) })
         {
             var loaded = store.Load();

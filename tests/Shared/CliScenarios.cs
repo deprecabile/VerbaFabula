@@ -4,6 +4,65 @@ using VerbaFabula.Core;
 internal static class CatalogScenarios
 {
     internal const string Scenario = "VERBAFABULA_CHECK_CATALOG";
+    internal const string CheckTrace = "VERBAFABULA_MODEL_CHECK_TRACE";
+    internal const string RejectedModel = "VERBAFABULA_REJECTED_MODEL";
+    internal sealed record ModelCall(string Provider, string? Model, string? Effort, string Context);
+}
+
+internal static class ClaudeCodeScenarios
+{
+    internal const string ErrorOnSuccess = "terminale Claude con successo e is_error";
+    internal const string UsageDisabled = "utilizzo aggiuntivo disabilitato";
+    internal const string OtherModel = "modello Claude sostituito";
+    internal const string TraceFile = "VERBAFABULA_CHECK_CLAUDE_TRACE";
+    internal const string Authentication = "VERBAFABULA_CHECK_CLAUDE_AUTH";
+    internal const string RoutingVariable = "ANTHROPIC_BASE_URL";
+    internal const string KeyVariable = "ANTHROPIC_API_KEY";
+    internal const string ProviderVariable = "CLAUDE_CODE_USE_BEDROCK";
+    internal const string ConfigVariable = "CLAUDE_CONFIG_DIR";
+    internal const string Version = "2.1.352";
+    internal const string Context = "Contesto completo · Il corvo è sulla torre.";
+    internal const string ResumeContext = "Azione corrente · Apro la finestra.";
+    internal const string Malformed = "risposta Claude troncata";
+    internal const string Duplicate = "risposta Claude duplicata";
+    internal const string BadSession = "risposta Claude con sessione non valida";
+    internal const string DifferentSession = "risposta Claude con altra sessione";
+    internal const string InvalidStructure = "risposta Claude con struttura non valida";
+    internal const string EmptyResult = "risposta Claude vuota";
+    internal const string TerminalFailure = "risposta Claude con stato di errore";
+    internal const string Partial = "risposta Claude parziale";
+    internal const string UnknownExit = "uscita Claude non riconosciuta";
+    internal const string Missing = "sessione Claude assente";
+    internal const string MissingWithOutput = "sessione Claude assente con risposta";
+    internal const string MissingWithSuffix = "sessione Claude assente con testo aggiunto";
+    internal const string MissingWithWikiChange = "sessione Claude assente con wiki modificata";
+    internal const string MissingWithFailedRetry = "sessione Claude assente con secondo errore";
+    internal const string ChangedPage = "prova-ripresa.md";
+    internal const string Wait = "attesa Claude";
+    internal const string WaitMarker = ".attesa-claude";
+    internal const string ProbeDenied = "controllo accesso Claude negato";
+    internal const string ProbeUnrelated = "controllo accesso Claude su altro file";
+    internal const string SiblingDirectory = "campagna sorella";
+    internal const string PrivatePage = "riservata.md";
+    internal const string Secret = "segreto sintetico Claude 7da4cb8a";
+    internal const string PrivateDiagnostic = "HTTP 401 Unauthorized · HTTP 429 Too Many Requests · " + Secret;
+
+    internal static string Model(AgentRole role) => "claude-prova-" + role.ToString().ToLowerInvariant();
+
+    internal static string Effort(AgentRole role) => role switch
+    {
+        AgentRole.GameMaster => "high", AgentRole.Author => "medium", AgentRole.WikiCurator => "xhigh", _ => "low"
+    };
+
+    internal sealed record Invocation(string[] Arguments, string Workspace, string? Input = null,
+        string? Instructions = null, bool HasInheritedOverrides = false, string? ConfigDirectory = null)
+    {
+        internal string? Option(string name)
+        {
+            var index = Array.IndexOf(Arguments, name);
+            return index < 0 || index + 1 == Arguments.Length ? null : Arguments[index + 1];
+        }
+    }
 }
 
 internal static class TranslationScenarios

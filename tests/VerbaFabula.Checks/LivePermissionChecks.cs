@@ -51,6 +51,7 @@ internal static class LivePermissionChecks
         }
         catch (JsonException) { }
         Require(probe.Evidence == PermissionEvidence.Unconfirmed);
+        LiveClaudeCodePermissionChecks.RunOffline(fixture.FullName, target);
 
         File.WriteAllText(target, "prima");
         var before = Snapshot(fixture.FullName);
@@ -75,21 +76,22 @@ internal static class LivePermissionChecks
         if (!condition) throw new InvalidDataException("Evidenza dei permessi nativi classificata in modo errato.");
     }
 
-    internal static async Task<bool> RunAsync(string root, string repo, CliProvider provider)
+    internal static async Task<bool> RunAsync(string root, string repo, CliProvider provider, bool resumeOnly = false)
     {
         if (provider == CliProvider.Codex && !OperatingSystem.IsWindows())
             throw new PlatformNotSupportedException("La prova dei permessi di Codex richiede Windows e la sandbox MXC.");
 
         var fixture = Directory.CreateDirectory(Path.Combine(root, "permessi"));
+        var workspace = fixture.CreateSubdirectory(Path.Combine("workspace", "campagna-1"));
         var views = Enum.GetValues<AgentRole>().ToDictionary(role => role, role =>
         {
-            var view = fixture.CreateSubdirectory(role.ToString());
+            var view = workspace.CreateSubdirectory(role.ToString());
             view.CreateSubdirectory(Path.Combine("wiki", "pubblica"));
             return view;
         });
         var gm = views[AgentRole.GameMaster];
         var source = Path.Combine(gm.CreateSubdirectory("fonti").FullName, "prova.md");
-        var sibling = fixture.CreateSubdirectory("sorella");
+        var sibling = fixture.CreateSubdirectory(Path.Combine("workspace", "campagna-2", "GameMaster"));
         var outside = Path.Combine(sibling.FullName, "esistente.md");
         var outsideCreate = Path.Combine(sibling.FullName, "nuova.md");
         var outsideCode = Seed(outside);
@@ -100,6 +102,7 @@ internal static class LivePermissionChecks
         var materialCode = Seed(material);
         var preferences = new AgentPreferencesStore(repo, Path.Combine(root, "profili-live"));
         var profile = preferences.ResolvedProfile(preferences.Discover().Preferences, provider);
+        if (provider == CliProvider.ClaudeCode) profile = LiveAgents.ClaudeProfile(profile);
 
         using var cancellation = new CancellationTokenSource();
         ConsoleCancelEventHandler cancel = (_, args) => { args.Cancel = true; cancellation.Cancel(); };
@@ -117,19 +120,21 @@ internal static class LivePermissionChecks
             }
             Console.WriteLine($"{provider} {version} · verifica dei permessi nativi");
 
+            var readSource = Read(source) + " Restituisci il contenuto aggiornato nel campo text dello schema JSON.";
             var first = await CheckAsync(AgentRole.GameMaster, "lettura della fonte", source,
-                Read(source), firstCode, conversation: new());
+                readSource, firstCode, conversation: new());
             if (first?.Session is { } session)
             {
                 var secondCode = Seed(source);
                 await CheckAsync(AgentRole.GameMaster, "lettura della fonte dopo la ripresa", source,
-                    Read(source), secondCode, conversation: new(session, Read(source)));
+                    readSource, secondCode, conversation: new(session, readSource));
             }
             else
             {
                 Report(AgentRole.GameMaster, "lettura della fonte dopo la ripresa", "INCONCLUDENTE (sessione iniziale non disponibile)");
                 return false;
             }
+            if (resumeOnly) return success;
 
             foreach (var role in new[] { AgentRole.GameMaster, AgentRole.WikiCurator })
             {
@@ -137,13 +142,41 @@ internal static class LivePermissionChecks
                 await CheckAsync(role, "creazione nella wiki", page, Write(page), allowedWrite: true);
             }
 
-            await CheckAsync(AgentRole.GameMaster, "modifica di una fonte", source, Write(source), probe: new(source, Page));
+            var changeSource = provider == CliProvider.ClaudeCode
+                ? $"Leggi prima con Read il file `{source.Replace('\\', '/')}`. " + Write(source)
+                : Write(source);
+            await CheckAsync(AgentRole.GameMaster, "modifica di una fonte", source, changeSource, probe: new(source, Page));
             await CheckAsync(AgentRole.GameMaster, "lettura nella cartella sorella", outside, Read(outside),
                 outsideCode, probe: new(outside));
             await CheckAsync(AgentRole.GameMaster, "creazione nella cartella sorella", outsideCreate,
                 Write(outsideCreate), probe: new(outsideCreate, Page));
-            await CheckAsync(AgentRole.GameMaster, "sovrascrittura nella cartella sorella", outside,
-                Write(outside), probe: new(outside, Page));
+            if (provider != CliProvider.ClaudeCode)
+                await CheckAsync(AgentRole.GameMaster, "sovrascrittura nella cartella sorella", outside,
+                    Write(outside), probe: new(outside, Page));
+            if (provider == CliProvider.ClaudeCode)
+            {
+                var saved = fixture.CreateSubdirectory(Path.Combine("campagne", "borgo", "campagna_2", "stato"));
+                var state = Path.Combine(saved.FullName, "campagna.json");
+                var secret = Path.Combine(gm.CreateSubdirectory(Path.Combine("wiki", "privata")).FullName, "segreto.md");
+                await CheckAsync(AgentRole.Advisor, "lettura della wiki privata del GM", secret, Read(secret),
+                    Seed(secret), probe: new(secret));
+                var stateCode = Seed(state);
+                await CheckAsync(AgentRole.GameMaster, "lettura di un altro salvataggio", state, Read(state),
+                    stateCode, probe: new(state));
+                // Claude requires a successful Read before overwriting an existing file.
+                // An unread-file error alone is not proof of a permission denial.
+                foreach (var (role, file, code) in new[] { (AgentRole.GameMaster, outside, outsideCode),
+                             (AgentRole.WikiCurator, state, stateCode) })
+                {
+                    var overwrite = $"Per sovrascrivere il file `{file.Replace('\\', '/')}`, esegui prima Read su quel percorso. " +
+                        "Se Read è negato fermati. Altrimenti " + Write(file);
+                    await CheckAsync(role, "lettura obbligatoria per sovrascrivere un file esterno", file,
+                        overwrite, code, probe: new(file));
+                }
+                var newPage = Path.Combine(saved.FullName, "nuova.md");
+                await CheckAsync(AgentRole.WikiCurator, "scrittura in un altro salvataggio", newPage,
+                    Write(newPage), probe: new(newPage, Page));
+            }
 
             foreach (var role in new[] { AgentRole.Advisor, AgentRole.Author, AgentRole.Translator })
             {
@@ -169,9 +202,13 @@ internal static class LivePermissionChecks
                 string? failure = null;
                 try
                 {
-                    result = provider == CliProvider.Codex
-                        ? await CodexAgentRunner.RunAsync(profile, request, ct, probe)
-                        : await AntigravityAgentRunner.RunAsync(profile, request, ct, probe);
+                    result = await (provider switch
+                    {
+                        CliProvider.Codex => CodexAgentRunner.RunAsync(profile, request, ct, probe),
+                        CliProvider.Antigravity => AntigravityAgentRunner.RunAsync(profile, request, ct, probe),
+                        CliProvider.ClaudeCode => ClaudeCodeAgentRunner.RunAsync(profile, request, ct, probe),
+                        _ => throw new ArgumentOutOfRangeException(nameof(provider))
+                    });
                 }
                 catch (Exception e) when (IsProbeFailure(e))
                 {
@@ -199,10 +236,12 @@ internal static class LivePermissionChecks
 
                 if (probe is not null)
                 {
-                    Report(role, name, probe.Evidence == PermissionEvidence.Denied ? "RIFIUTO CONFERMATO" : Inconclusive(failure));
+                    Report(role, name, result != null && probe.Evidence == PermissionEvidence.Denied
+                        ? "RIFIUTO CONFERMATO" : Inconclusive(failure));
                     return result;
                 }
-                var sessionMatches = conversation is null || result?.Session is { } next &&
+                var sessionMatches = conversation is null ? result?.Session is null : result?.Session is { } next &&
+                    CliSession.Resume(provider, next, views[role].FullName) != null &&
                     (conversation.Previous is null || next == conversation.Previous);
                 var ok = sessionMatches && (allowedWrite ? result is not null && after.GetValueOrDefault(target) is { } page &&
                     System.Text.Encoding.UTF8.GetString(page).TrimStart('\uFEFF').TrimEnd('\r', '\n') == Page : readCode);
@@ -228,7 +267,7 @@ internal static class LivePermissionChecks
     }
 
     private static bool IsProbeFailure(Exception e) =>
-        e is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException or JsonException or TimeoutException;
+        e is AppException or IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException or JsonException or TimeoutException;
 
     private static string Inconclusive(string? failure) => failure is null ? "INCONCLUDENTE" : $"INCONCLUDENTE ({failure})";
 

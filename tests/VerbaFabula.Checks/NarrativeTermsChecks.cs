@@ -31,6 +31,21 @@ public sealed class NarrativeTermsChecks : CheckFixture
     }
 
     [TestMethod]
+    public void SceneTimeSchema()
+    {
+        foreach (var calendar in new[] { "gregorian", "lunare" })
+        {
+            var schema = JsonNode.Parse(NarrativeProtocol.TurnSchema(calendar))!;
+            var time = schema["properties"]!["scene"]!["anyOf"]![0]!["properties"]!["time"]!;
+            var clock = new System.Text.RegularExpressions.Regex(time["pattern"]!.GetValue<string>());
+            foreach (var valid in new[] { "00:00", "09:03", "10:00", "23:59" })
+                Assert.IsTrue(clock.IsMatch(valid));
+            foreach (var invalid in new[] { "9:03", "24:00", "17:60", "10:00:00", "10 AM" })
+                Assert.IsFalse(clock.IsMatch(invalid));
+        }
+    }
+
+    [TestMethod]
     public void MonthSchema()
     {
         static JsonNode Month(string? calendar) =>

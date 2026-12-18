@@ -11,6 +11,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../localization/NarrativePresentation.cs" Link="Localization/NarrativePresentation.cs" />
+    <Compile Include="../../localization/ModelCheckPresentation.cs" Link="Localization/ModelCheckPresentation.cs" />
     <EmbeddedResource Include="../../localization/names.json" LogicalName="languages/names.json" />
     <EmbeddedResource Include="../../localization/*.json" Exclude="../../localization/*.*.json;../../localization/names.json;../../localization/iso.json"
                       LogicalName="Localization.%(Filename)%(Extension)" />

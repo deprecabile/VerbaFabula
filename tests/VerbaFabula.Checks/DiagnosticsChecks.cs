@@ -13,6 +13,7 @@ internal static class DiagnosticsChecks
 
     internal static Task RunAsync()
     {
+        CheckClaudeLimits();
         Require("Codex senza riferimento", new("agents.requestFailed", ("provider", "Codex")),
             CliDiagnostics.Failure(CliProvider.Codex, new(CliFailure.Unknown)));
         Require("Antigravity senza riferimento", NoExitCode,
@@ -35,6 +36,39 @@ internal static class DiagnosticsChecks
         var missing = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "assente.exe");
         return ExpectFailureAsync("avvio senza percorsi privati", new("agents.startFailed", ("provider", "Codex")),
             () => CliProcess.RunAsync(CliProvider.Codex, CliProcess.StartInfo(missing, Path.GetTempPath()), "", default));
+    }
+
+    private static void CheckClaudeLimits()
+    {
+        const string limit = """{"type":"rate_limit_event","session_id":"9914699b-0e22-455b-a5c9-f17b34b10387","rate_limit_info":{"status":"rejected","overageDisabledReason":"org_level_disabled"}}""";
+        const string result = """{"type":"result","subtype":"success","session_id":"9914699b-0e22-455b-a5c9-f17b34b10387","is_error":true,"api_error_status":429}""";
+        const string stream = limit + "\n" + result;
+        var fallback = new AppMessage("agents.requestExit", ("provider", "ClaudeCode"), ("exitCode", 1));
+        void Check(string events, AppMessage expected, int exit = 1)
+        {
+            var failure = Assert.ThrowsExactly<AppException>(() =>
+                ClaudeCodeEvents.ReadResult(new CliOutput(exit, events, ""), null));
+            Require("eventi dei limiti Claude Code", expected, failure.Error);
+        }
+
+        Check(stream, new("agents.extraUsageDisabled", ("provider", "Claude Code")));
+        Check(stream, new("agents.extraUsageDisabled", ("provider", "Claude Code")), 0);
+        Check(stream.Replace(",\"overageDisabledReason\":\"org_level_disabled\"", ""),
+            new("agents.requestLimit", ("provider", "ClaudeCode")));
+        Check(stream, new("agents.requestExit", ("provider", "ClaudeCode"), ("exitCode", 17)), 17);
+        Check(result, fallback);
+        Check(limit, fallback);
+        Check(stream + "\n{", fallback);
+        Check(stream + "\n" + result, fallback);
+        Check(limit + "\n" + result.Replace("9914699b", "8914699b"), fallback);
+        Check(stream.Replace("429", "401"), fallback);
+        Check(stream.Replace("429", "\"429\""), fallback);
+        Check(stream.Replace("rejected", "allowed_warning"), fallback);
+        Check(stream.Replace("true", "false"), fallback);
+        Check(stream.Replace("\"rejected\"", "\"rejected\",\"overageEnabled\":true"), fallback);
+        Check("""{"type":"assistant","error":"authentication_failed"}""" + "\n" + stream, fallback);
+        Check("""{"type":"assistant","message":{"content":"rate_limit_event org_level_disabled 429"}}""" +
+            "\n" + result, fallback);
     }
 
     private static void CheckAntigravityErrorRecords()

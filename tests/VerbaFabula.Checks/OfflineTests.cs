@@ -52,6 +52,9 @@ public sealed class OfflineTests : CheckFixture
     [TestMethod, TestCategory("Provider")]
     public Task ProviderAsync() => ProviderChecks.RunAsync(Scratch);
 
+    [TestMethod, TestCategory("Provider")]
+    public Task ClaudeCodeAsync() => ClaudeCodeChecks.RunAsync(Scratch);
+
     [TestMethod, TestCategory("Switching")]
     public Task SwitchingAsync() => SwitchingChecks.RunAsync(Scratch, Repo);
 }

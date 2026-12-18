@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using VerbaFabula.Application;
+using VerbaFabula.Localization;
 
 namespace VerbaFabula.Web;
 
@@ -82,6 +83,15 @@ public sealed partial class RemoteServer
             if (!requests.TryGetValue((device, id), out var result))
                 return Error(404, "web.error.resultUnavailable");
             if (result is null) return Accepted();
+            if (result.Outcome == CommandOutcome.Failed && result.Message is { } failure)
+            {
+                var loc = Localization;
+                var checks = failure.Details.Prepend(failure).Select(m => ModelCheckPresentation.Format(m, loc.Text))
+                    .OfType<string>().Distinct().ToArray();
+                if (checks.Length != 0)
+                    return Results.Json(new { Outcome = result.Outcome.ToString(), message = string.Join(" ", checks),
+                        messageCode = (string?)null, result.MessageRecorded });
+            }
             string? messageCode = result.Outcome switch
             {
                 CommandOutcome.Cancelled => "web.command.cancelled",

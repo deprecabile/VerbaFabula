@@ -6,11 +6,11 @@ La soluzione `VerbaFabula.slnx` separa il motore narrativo, la sessione applicat
 | --- | --- |
 | `src/VerbaFabula.Core/` | Risoluzione dei turni, campagne e salvataggi, wiki, ambientazioni e dati di gioco. |
 | `src/VerbaFabula.Application/` | Sessione condivisa, cataloghi, comandi di gioco, avanzamento e coordinamento delle note. Dipende solo da Core. |
-| `src/VerbaFabula.Agents/` | Avvio delle CLI Codex e Antigravity e caricamento dei profili per ruolo. |
+| `src/VerbaFabula.Agents/` | Avvio delle CLI Codex, Antigravity e Claude Code e caricamento dei profili per ruolo. |
 | `src/VerbaFabula.Desktop/` | Applicazione WPF, finestre, impostazioni, rete Windows, certificati e conversione RTF. Stili e palette in `Theme/`. |
 | `src/VerbaFabula.Web/` | Server HTTPS, associazione dei dispositivi, API della sessione e interfaccia per il browser. Dipende da Application e dal framework ASP.NET Core. |
 | `tests/VerbaFabula.Checks/` | Test MSTest su Microsoft.Testing.Platform con fixture isolate e prove live facoltative. |
-| `tests/VerbaFabula.FakeCli/` | Processo simulato avviato dai runner Codex e Antigravity nei test offline. |
+| `tests/VerbaFabula.FakeCli/` | Processo simulato avviato dai runner Codex, Antigravity e Claude Code nei test offline. |
 | `tests/VerbaFabula.SyncBenchmark/` | Console per la misura manuale della sincronizzazione. |
 | `tests/VerbaFabula.WpfChecks/` | Prove di reattività della finestra Windows con agenti simulati. |
 
@@ -88,7 +88,7 @@ Per la verifica end-to-end vedi il [collaudo dell'accesso remoto](sviluppo.md#ac
 
 ## Integrare una nuova CLI
 
-Queste regole valgono anche per un futuro adattatore, ad esempio per Claude Code.
+Queste regole valgono per tutti gli adattatori presenti e futuri.
 
 1. Verifica sulla versione supportata le opzioni non interattive, i canali di risposta, i codici di uscita e i limiti dei permessi. Documenta quali segnali sono affidabili e quali dipendono dalla versione.
 2. Implementa il runner in `VerbaFabula.Agents` e registralo nella configurazione e nella selezione del provider. Incapsula anche il catalogo dei modelli e la traduzione degli errori. Mantieni invariato il contratto di invocazione. Il Core, i prompt e la schermata di gioco devono funzionare senza conoscere le opzioni della nuova CLI.
@@ -110,9 +110,35 @@ La CLI parte in `%LOCALAPPDATA%\VerbaFabula\workspace\<id-campagna>-<hash-percor
 
 `fonti/elenco-file.md` elenca soltanto i documenti presenti nella vista. Permette di orientarsi anche quando la CLI supporta la lettura di un file ma non elenca le cartelle. La persistenza delle cartelle evita di ricreare la vista a ogni richiesta, ma il contenuto è derivato dallo stato confermato e dal ruolo. Non copiare note personali o segreti non assegnati. Quando si azzera la cronologia delle consulenze, il file `fonti/consulenze.json` viene rimosso anche dalle viste persistenti del Consulente. Le autorizzazioni effettive di lettura esterna dipendono dalla CLI.
 
-Codex usa la sandbox MXC di Windows con accesso ai componenti di sistema necessari e alla sola vista del ruolo. Antigravity usa un agente locale con strumenti nativi abilitati per ruolo, una sola cartella di lavoro e una directory temporanea privata. I profili richiedono che le scritture degli strumenti restino nella vista autorizzata. Il rispetto di questi limiti dipende dalla versione e dalle regole amministrative della CLI. Il motore importa soltanto la wiki prevista per la fase. Le rimozioni passano per `removePages`, un elenco di percorsi della wiki che il motore applica in memoria. Le eliminazioni dirette e le modifiche ai registri sono rifiutate.
+Codex usa la sandbox MXC di Windows con accesso ai componenti di sistema necessari e alla sola vista del ruolo. Antigravity usa un agente locale con strumenti nativi abilitati per ruolo, una sola cartella di lavoro e una directory temporanea privata. I profili richiedono che le scritture degli strumenti restino nella vista autorizzata. Il rispetto di questi limiti dipende dalla versione e dalle regole amministrative della CLI.
+
+Claude Code richiede almeno la versione 2.1.352 e verifica tramite `auth status --json` un accesso personale diretto ad Anthropic con abbonamento Pro, Max o Ultra. Il runner avvia `claude -p` con `--restricted`, `--safe-mode`, `--strict-mcp-config`, `--permission-mode dontAsk` e `--permission-prompts none`. Espone Read ai ruoli di sola lettura e Read, Edit, Write a GM e Curatore, con regola di modifica limitata a `wiki/**`. Restano applicabili i criteri e alcuni hook imposti dall’amministratore. Questi controlli dipendono dagli strumenti della CLI e non garantiscono una sandbox del sistema operativo. Il motore importa soltanto la wiki prevista per la fase. Le rimozioni passano per `removePages`, un elenco di percorsi della wiki che il motore applica in memoria. Le eliminazioni dirette e le modifiche ai registri sono rifiutate.
+
+## Catalogo modelli
+
+Ogni adattatore legge la propria CLI in una cartella temporanea. Codex usa `debug models` e i livelli dichiarati per ogni modello. Antigravity legge le opzioni di `--effort` da `agy --help` e separa da `agy models` solo i suffissi confermati dal nome visualizzato e dall’elenco dei livelli. Se la guida cambia formato, conserva gli identificativi completi.
+
+Claude Code usa `stream-json` con strumenti disabilitati, senza persistenza e senza messaggi utente. `ClaudeCodeCatalog` accetta soltanto la risposta di controllo che corrisponde alla richiesta `initialize`. Legge `value`, `displayName`, `resolvedModel` e `supportedEffortLevels`. Se la CLI distingue alias e destinazione, offre entrambi evitando doppioni. Solo il valore scelto viene salvato. Il runner confronta la versione risolta con i modelli dichiarati in `modelUsage` quando presenti. Una sessione ripresa può riportare anche modelli di turni precedenti. Il runner verifica stato e identificatore della sessione GM e riprende solo la sessione associata alla vista.
+
+Le impostazioni interrogano direttamente il provider quando vengono aperte o aggiornate. Per le invocazioni con un modello configurato, `AgentPreferencesStore` riutilizza per cinque minuti l’ultimo catalogo riuscito a parità di provider e percorso. Prima di inviare la richiesta, `ConfiguredAgentRunner` verifica il modello e il livello del ruolo. Una scelta mancante richiede una decisione del giocatore. La scelta predefinita senza modello esplicito funziona anche se la CLI non risponde al comando di catalogo.
+
+## Verifica dei modelli prima della creazione
+
+`CampaignMaterials` determina se servono traduzioni dopo il controllo delle edizioni e delle cache. Prima di avviare il Traduttore o scrivere i materiali, chiede a `ICampaignModelPlanner` di preparare i controlli per i quattro ruoli di gioco e, quando necessario, per il Traduttore. Anche la creazione da Web percorre lo stesso flusso della sessione Desktop.
+
+`ConfiguredAgentRunner` acquisisce il profilo attivo, aggiorna il catalogo e valida tutte le scelte interessate prima di consumare quota. Raggruppa i ruoli per identificativo risolto se la CLI lo dichiara, altrimenti per identificativo configurato. Una scelta predefinita non risolvibile costituisce un unico gruppo separato. Il profilo di prova usa il primo livello dichiarato in ordine crescente dalla CLI. Se il modello non espone livelli, omette l’opzione. Le preferenze di gioco restano invariate.
+
+Il Core esegue le prove in sequenza tramite `IAgentRunner.RunAsync`, senza conversazione, dati del personaggio o accesso alle viste di gioco. Un errore interrompe il ciclo e la cartella temporanea viene rimossa. Il browser riceve solo i ruoli riconosciuti e il messaggio pubblico. Il Desktop presenta anche la diagnostica sintetica. In assenza di prove esplicite, il gioco segnala una verifica non riuscita senza attribuirla all’abbonamento.
 
 ## Diagnostica delle CLI
+
+Per le richieste di gioco Claude Code restituisce eventi `stream-json`. Il runner legge la risposta solo dall’evento finale `result`. Un processo terminato con errore non fornisce mai dati al motore. Con Claude Code 2.1.352 un limite può presentarsi con `subtype=success`, `is_error=true` e `api_error_status=429`. Il gioco cerca conferma nell’evento `rate_limit_event` con stato `rejected` per la stessa sessione. Se `overageDisabledReason` vale `org_level_disabled`, segnala che l’organizzazione ha disabilitato l’uso extra. Il solo codice di uscita 1 non permette questa diagnosi. Il gioco non cambia modello e non ripete la richiesta.
+
+Per Claude Code il controllo della versione riconosce il suffisso `(Claude Code)`. Il processo di gioco e quello di verifica dell’accesso usano lo stesso ambiente filtrato. Le variabili per chiavi API, gateway e sostituzioni di modello non vengono ereditate. Si conserva il percorso assoluto di `CLAUDE_CONFIG_DIR` per usare il profilo scelto dal giocatore. La verifica dell’accesso precede l’invio dei contenuti della partita.
+
+Con `claude auth status --json` il codice 1 indica la mancanza di accesso. Lo stesso numero durante una richiesta di gioco resta generico. Nella versione 2.1.352 il recupero di una sessione mancante richiede codice 1, uscita standard vuota e la sola riga diagnostica `No conversation found with session ID: <id>` con l’identificativo richiesto. Un diniego di permesso, una risposta parziale o una modifica alla wiki impediscono il nuovo tentativo.
+
+Per le risposte strutturate il runner estrae `structured_output` dal risultato finale. Per gli schemi lunghi del Traduttore raggruppa i vincoli ripetuti delle stringhe per rispettare il limite della riga di comando di Windows. Le chiavi obbligatorie, il numero di campi e i vincoli dei segnaposto restano invariati. Il Core verifica ancora tutti i segmenti.
 
 Ogni adattatore traduce i codici nativi in categorie di errore. Il livello comune presenta la categoria e l’eventuale riferimento diagnostico senza interpretarne il numero. Un nuovo provider parte senza associazioni predefinite. Verifica separatamente i comandi di generazione e di catalogo, anche se altre CLI restituiscono lo stesso codice.
 

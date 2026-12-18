@@ -38,6 +38,15 @@ internal static class CliDiscoveryChecks
         var empty = Discover();
         Check(empty.Available.Count == 0 && !File.Exists(personal), "nessuna CLI");
 
+        var claude = Path.Combine(user, @".local\bin\claude.exe");
+        Touch(claude);
+        var onlyClaude = Discover();
+        Check(onlyClaude.Available.Single().Id == CliProvider.ClaudeCode &&
+            onlyClaude.Notice == new AppMessage("agents.providerFallback", ("preferred", "Google Antigravity"),
+                ("selected", "Claude Code")) && store.ResolveActive().Profile.Executable == claude &&
+            !File.Exists(personal), "solo Claude Code nella cartella utente");
+        File.Delete(claude);
+
         Touch(codex);
         var only = Discover();
         var fallback = new AppMessage("agents.providerFallback", ("preferred", "Google Antigravity"), ("selected", "OpenAI Codex"));
@@ -93,8 +102,11 @@ internal static class CliDiscoveryChecks
         Touch(explicitPath);
         Check(Discover().Preferences.Active == CliProvider.Antigravity && store.ResolveActive().Profile.Executable == explicitPath,
             "percorso esplicito senza estensione");
-        var third = both.Available[0] with { Id = (CliProvider)99, Name = "Simulato" };
-        CliDefinition[] list = [.. both.Available, third];
+        Touch(claude);
+        var list = Discover().Available.ToArray();
+        Check(list.Select(c => c.Id).SequenceEqual([CliProvider.Antigravity, CliProvider.Codex, CliProvider.ClaudeCode]),
+            "ordine con tutte le CLI disponibili");
+        var third = list[2];
         Check(CliRegistry.Select(list, third.Id) == third && CliRegistry.Select(list[1..], list[0].Id) == list[1],
             "scelta da un registro con tre provider");
     }

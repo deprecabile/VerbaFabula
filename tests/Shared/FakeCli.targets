@@ -1,0 +1,11 @@
+<Project>
+  <ItemGroup>
+    <ProjectReference Include="../VerbaFabula.FakeCli/VerbaFabula.FakeCli.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <Target Name="CopyFakeCli" AfterTargets="Build">
+    <ItemGroup>
+      <FakeCliFiles Include="../VerbaFabula.FakeCli/bin/$(Configuration)/net11.0/**/*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(FakeCliFiles)" DestinationFolder="$(TargetDir)FakeCli/%(RecursiveDir)" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

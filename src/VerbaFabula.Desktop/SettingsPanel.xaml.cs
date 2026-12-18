@@ -13,7 +13,8 @@ public partial class SettingsPanel : UserControl
 {
     private sealed record LanguageOption(string Tag, string Name);
     private sealed record CampaignLanguageOption(string Tag, string Name, string NativeName, string Label);
-    private sealed record Choice(string? Id, string Name, IReadOnlyList<string> Efforts);
+    private sealed record ModelOption(CliModelChoice Choice, string Name);
+    private sealed record EffortOption(string? Id, string Name);
     private sealed record Row(AgentRole Role, string Label, TextBlock Title, ComboBox Model, ComboBox Effort);
     private readonly List<Row> rows = [];
     private AgentPreferencesStore? store;
@@ -96,6 +97,7 @@ public partial class SettingsPanel : UserControl
         draft = selection?.Preferences;
         notice = selection?.Notice;
         catalog = [];
+        CatalogSource.Visibility = Visibility.Collapsed;
         modelStatus = selection is null ? new("settings.ai.unreadable") : null;
         bool available = selection is { Available.Count: > 0 };
         ProviderControls.Visibility = RolesGrid.Visibility = SaveAi.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
@@ -237,7 +239,7 @@ public partial class SettingsPanel : UserControl
 
     private static ComboBox Selector() => new()
     {
-        Margin = new Thickness(0, 5, 6, 5), DisplayMemberPath = "Name", SelectedValuePath = "Id"
+        Margin = new Thickness(0, 5, 6, 5), DisplayMemberPath = "Name"
     };
 
     private async void ProviderChanged(object sender, SelectionChangedEventArgs e)
@@ -286,53 +288,74 @@ public partial class SettingsPanel : UserControl
         Status.Text = Loc.Text(message);
     }
 
+    private void UpdateCatalogNotice(CliProvider provider, CliProfile profile)
+    {
+        CatalogSource.Visibility = catalog.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        CatalogSource.Text = profile.Roles.Values.Any(o => ModelSelection.IsUnavailable(o, catalog))
+            ? Loc.T("agents.modelUnavailable", ("provider", CliRegistry.Get(provider).Name))
+            : Loc.T("settings.ai.catalogCli");
+    }
+
     private void PopulateAll(CliProvider provider)
     {
         if (draft is null) return;
         var profile = draft.Profile(provider);
+        UpdateCatalogNotice(provider, profile);
         populating = true;
         try
         {
             foreach (var row in rows)
             {
                 var saved = profile.Roles[row.Role];
-                var choices = catalog.Select(m => new Choice(m.Id, m.Name, m.Efforts)).ToList();
-                if (saved.Model != null && choices.All(m => m.Id != saved.Model))
-                    choices.Add(new(saved.Model, Loc.T("settings.ai.configured", ("value", saved.Model)), []));
-                choices.Insert(0, new(null, Loc.T("settings.ai.default"), []));
+                var choices = ModelSelection.Models(catalog, saved.Model)
+                    .Select(choice => new ModelOption(choice, ModelLabel(choice))).ToArray();
                 row.Model.ItemsSource = choices;
-                row.Model.SelectedItem = choices.First(m => m.Id == saved.Model);
+                row.Model.SelectedItem = choices.First(m => m.Choice.Id == saved.Model);
                 SetEfforts(row, saved.ReasoningEffort);
             }
         }
         finally { populating = false; }
     }
 
+    private string ModelLabel(CliModelChoice choice) => choice.Model switch
+    {
+        { Kind: CliModelKind.Alias } model => Loc.T("settings.ai.modelAlias", ("value", model.Name)),
+        { Kind: CliModelKind.Version } model => Loc.T("settings.ai.modelVersion", ("value", model.Name)),
+        { } model => model.Name,
+        _ when choice.Id is { } id => ConfiguredLabel(id, catalog.Count > 0),
+        _ => Loc.T("settings.ai.default")
+    };
+
+    private static string ConfiguredLabel(string value, bool unavailable) =>
+        Loc.T(unavailable ? "settings.ai.missing" : "settings.ai.configured", ("value", value));
+
     private static void SetEfforts(Row row, string? selected)
     {
-        var model = (Choice)row.Model.SelectedItem;
-        var choices = model.Efforts.Select(value => new Choice(value, EffortLabel(value), [])).ToList();
-        if (selected != null && choices.All(x => x.Id != selected))
-            choices.Add(new(selected, Loc.T("settings.ai.configured", ("value", EffortLabel(selected))), []));
-        choices.Insert(0, new(null, Loc.T("settings.ai.default"), []));
+        var model = ((ModelOption)row.Model.SelectedItem).Choice;
+        var choices = ModelSelection.Efforts(model, selected).Select(effort => new EffortOption(effort.Id, effort switch
+        {
+            { Id: null } => Loc.T("settings.ai.default"),
+            { Id: { } id, Configured: true } => ConfiguredLabel(EffortLabel(id), model.Model != null),
+            { Id: { } id } => EffortLabel(id)
+        })).ToArray();
         row.Effort.ItemsSource = choices;
         row.Effort.SelectedItem = choices.First(x => x.Id == selected);
-        row.Effort.IsEnabled = choices.Count > 1;
+        row.Effort.IsEnabled = choices.Length > 1;
     }
 
-    private static string EffortLabel(string value) => value switch
+    private static string EffortLabel(string value)
     {
-        "none" or "minimal" or "low" or "medium" or "high" or "xhigh" or "max" or "ultra" or "dynamic"
-            => Loc.T("settings.ai.effort." + value),
-        _ => value
-    };
+        var key = "settings.ai.effort." + value;
+        var label = Loc.T(key);
+        return label == key ? value : label;
+    }
 
     private void ModelChanged(Row row)
     {
-        if (populating || row.Model.SelectedItem is not Choice model) return;
-        var effort = (row.Effort.SelectedItem as Choice)?.Id;
+        if (populating || row.Model.SelectedItem is not ModelOption model) return;
+        var effort = (row.Effort.SelectedItem as EffortOption)?.Id;
         populating = true;
-        try { SetEfforts(row, effort != null && model.Efforts.Contains(effort) ? effort : null); }
+        try { SetEfforts(row, effort != null && model.Choice.Model?.Efforts.Contains(effort) == true ? effort : null); }
         finally { populating = false; }
         StoreRow(row);
     }
@@ -340,10 +363,11 @@ public partial class SettingsPanel : UserControl
     private void StoreRow(Row row)
     {
         if (populating || draft is null || Provider.SelectedValue is not CliProvider active ||
-            row.Model.SelectedItem is not Choice model || row.Effort.SelectedItem is not Choice effort) return;
+            row.Model.SelectedItem is not ModelOption model || row.Effort.SelectedItem is not EffortOption effort) return;
         var profile = draft.Profile(active);
-        var options = new RoleOptions(model.Id, effort.Id);
+        var options = new RoleOptions(model.Choice.Id, effort.Id);
         draft = draft.WithProfile(active, profile with { Roles = profile.Roles.SetItem(row.Role, options) });
+        UpdateCatalogNotice(active, draft.Profile(active));
     }
 
     private void SaveAiClick(object sender, RoutedEventArgs e)

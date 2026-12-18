@@ -55,7 +55,8 @@ internal static class NarrativeProtocol
     private static string BuildTurnSchema(object month) => JsonSerializer.Serialize(Obj(
         ("clarify", Bool), ("narration", Str), ("characterName", Str),
         ("scene", Nullable(Obj(("locationId", Str), ("locationName", Str), ("day", Int), ("month", month),
-            ("year", Int), ("time", Str), ("temperatureC", Int), ("weather", Str)))),
+            ("year", Int), ("time", new { type = "string", pattern = "^([01][0-9]|2[0-3]):[0-5][0-9]$" }),
+            ("temperatureC", Int), ("weather", Str)))),
         ("importantLocation", Bool),
         ("journalEntry", Str), ("removePages", Arr(Str)),
         ("plotUpdates", Arr(Obj(("id", Str), ("status", Enum("active", "resolved", "abandoned")),

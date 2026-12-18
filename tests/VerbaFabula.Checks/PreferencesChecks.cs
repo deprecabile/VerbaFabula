@@ -18,6 +18,7 @@ internal static class PreferencesChecks
             $"Provider predefinito errato. Atteso Antigravity, trovato {shipped.Active}.");
         Require(shipped.Profile(CliProvider.Codex).Executable == "codex.exe" &&
             shipped.Profile(CliProvider.Antigravity).Executable == "agy.exe" &&
+            shipped.Profile(CliProvider.ClaudeCode) is { Executable: "claude.exe", TimeoutSeconds: 300 } &&
             shipped.Profile(CliProvider.Codex).TimeoutSeconds == 300 && shipped.Profile(CliProvider.Antigravity).TimeoutSeconds == 300 &&
             !File.Exists(personal), "Profili distribuiti incompleti.");
         var expected = new (CliProvider Provider, AgentRole Role, string Model, string Effort)[]
@@ -31,7 +32,12 @@ internal static class PreferencesChecks
             (CliProvider.Antigravity, AgentRole.Advisor, "gemini-4-hydrogen", "medium"),
             (CliProvider.Antigravity, AgentRole.Author, "gemini-4-neon", "high"),
             (CliProvider.Antigravity, AgentRole.WikiCurator, "gemini-4-hydrogen", "high"),
-            (CliProvider.Antigravity, AgentRole.Translator, "gemini-4-hydrogen", "medium")
+            (CliProvider.Antigravity, AgentRole.Translator, "gemini-4-hydrogen", "medium"),
+            (CliProvider.ClaudeCode, AgentRole.GameMaster, "opus", "high"),
+            (CliProvider.ClaudeCode, AgentRole.Advisor, "sonnet", "medium"),
+            (CliProvider.ClaudeCode, AgentRole.Author, "opus", "high"),
+            (CliProvider.ClaudeCode, AgentRole.WikiCurator, "sonnet", "high"),
+            (CliProvider.ClaudeCode, AgentRole.Translator, "sonnet", "high")
         };
         foreach (var (provider, role, model, effort) in expected)
             Require(shipped.Profile(provider).Roles[role] == new RoleOptions(model, effort),
@@ -55,6 +61,14 @@ internal static class PreferencesChecks
             "Percorso relativo delle preferenze personali errato.");
 
         var partial = source.DeepClone().AsObject();
+        partial.Remove("claudeCode");
+        partial["active"] = "Codex";
+        partial["codex"]!["roles"]!["Advisor"]!["model"] = "personale";
+        File.WriteAllText(personal, partial.ToJsonString());
+        var legacy = store.Load();
+        Require(legacy.Active == CliProvider.Codex && legacy.Profile(CliProvider.Codex).Roles[AgentRole.Advisor].Model == "personale" &&
+            legacy.Profile(CliProvider.ClaudeCode).Roles[AgentRole.Author] == new RoleOptions("opus", "high") &&
+            File.ReadAllText(personal) == partial.ToJsonString(), "Eredità del profilo Claude Code.");
         partial.Remove("antigravity");
         partial["codex"]!["timeoutSeconds"] = 123;
         File.WriteAllText(personal, partial.ToJsonString());
@@ -99,7 +113,7 @@ internal static class PreferencesChecks
         duplicateRole["codex"]!["roles"]!.AsObject().Remove("Author");
         duplicateRole["codex"]!["roles"]!["GameMaster, Author"] = new JsonObject();
         Restore(duplicateRole.ToJsonString());
-        foreach (var provider in new[] { "codex", "antigravity" })
+        foreach (var provider in new[] { "codex", "antigravity", "claudeCode" })
         {
             var invalid = source.DeepClone();
             invalid[provider]!["roles"]!.AsObject().Remove("WikiCurator");

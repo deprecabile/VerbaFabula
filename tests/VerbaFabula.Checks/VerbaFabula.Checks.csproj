@@ -7,16 +7,10 @@
   <ItemGroup>
     <Using Include="Microsoft.VisualStudio.TestTools.UnitTesting" />
     <Compile Include="../Shared/*.cs" Link="Shared/%(Filename)%(Extension)" />
-    <ProjectReference Include="../VerbaFabula.FakeCli/VerbaFabula.FakeCli.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../../src/VerbaFabula.Core/VerbaFabula.Core.csproj" />
     <ProjectReference Include="../../src/VerbaFabula.Application/VerbaFabula.Application.csproj" />
     <ProjectReference Include="../../src/VerbaFabula.Web/VerbaFabula.Web.csproj" />
     <ProjectReference Include="../../src/VerbaFabula.Agents/VerbaFabula.Agents.csproj" />
   </ItemGroup>
-  <Target Name="CopyFakeCli" AfterTargets="Build">
-    <ItemGroup>
-      <FakeCliFiles Include="../VerbaFabula.FakeCli/bin/$(Configuration)/$(TargetFramework)/**/*" />
-    </ItemGroup>
-    <Copy SourceFiles="@(FakeCliFiles)" DestinationFolder="$(TargetDir)FakeCli/%(RecursiveDir)" SkipUnchangedFiles="true" />
-  </Target>
+  <Import Project="../Shared/FakeCli.targets" />
 </Project>

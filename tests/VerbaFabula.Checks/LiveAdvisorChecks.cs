@@ -17,7 +17,6 @@ internal static class LiveAdvisorChecks
             "con grassetto, righe vuote ed elenco originali, senza aggiungere commenti o delimitatori.";
         var advice = await engine.AdviseAsync(game.Path, question, default);
         var text = advice.AdvisorChat[^1].Text;
-        Console.WriteLine($"{provider} — risposta del Consulente:\n{text}");
         if (text.ReplaceLineEndings("\n").TrimEnd('\n') != notice || advice.Turn != game.Turn ||
             !store.LoadView(game.Path).AdvisorChat.SequenceEqual(advice.AdvisorChat))
             throw new InvalidDataException($"Consulenza {provider} diversa dall'avviso originale o dallo storico.");

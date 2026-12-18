@@ -1,6 +1,6 @@
 # Sviluppo e verifiche
 
-VerbaFabula è un'applicazione WPF per Windows con server HTTPS facoltativo integrato. Per sviluppare e creare il pacchetto servono Windows, PowerShell e .NET 11 SDK. Il gioco richiede `codex.exe` oppure `agy.exe` sul PC e una sessione autenticata.
+VerbaFabula è un'applicazione WPF per Windows con server HTTPS facoltativo integrato. Per sviluppare e creare il pacchetto servono Windows, PowerShell e .NET 11 SDK. Il gioco richiede `codex.exe`, `agy.exe` o `claude.exe` sul PC e una sessione autenticata.
 
 ## Compilare e avviare
 
@@ -33,17 +33,19 @@ Usa `--testOnly` per compilare e verificare, `--skipZip` per preparare la cartel
 
 ## Configurazione IA
 
-Per ogni provider il gioco cerca il profilo completo, in ordine di precedenza, tra le preferenze personali in `%LOCALAPPDATA%\VerbaFabula\agenti.json`, la configurazione locale `agenti.settings.local.json` e infine [i valori distribuiti](../agenti.settings.json). I percorsi relativi degli eseguibili si risolvono rispetto al file che li contiene. Un percorso esplicito deve puntare a un file esistente. Quando manca l’estensione, il gioco aggiunge `.exe` durante la ricerca. Per un nome semplice controlla nell’ordine il PATH del processo, dell’utente e del sistema, saltando le directory duplicate. Per gli eseguibili standard verifica poi `%USERPROFILE%\.gemini\bin\agy.exe` e `%LOCALAPPDATA%\Programs\OpenAI\Codex\bin\codex.exe`, ciascuno per il proprio provider.
+Per ogni provider il gioco cerca il profilo completo, in ordine di precedenza, tra le preferenze personali in `%LOCALAPPDATA%\VerbaFabula\agenti.json`, la configurazione locale `agenti.settings.local.json` e infine [i valori distribuiti](../agenti.settings.json). I percorsi relativi degli eseguibili si risolvono rispetto al file che li contiene. Un percorso esplicito deve puntare a un file esistente. Quando manca l’estensione, il gioco aggiunge `.exe` durante la ricerca. Per un nome semplice controlla nell’ordine il PATH del processo, dell’utente e del sistema, saltando le directory duplicate. Per gli eseguibili standard verifica poi `%USERPROFILE%\.gemini\bin\agy.exe` e `%LOCALAPPDATA%\Programs\OpenAI\Codex\bin\codex.exe`, ciascuno per il proprio provider. Per Claude Code verifica anche `%USERPROFILE%\.local\bin\claude.exe`.
 
 `CliRegistry` ordina i provider, associa ciascun profilo al catalogo e al runner e definisce le cartelle di installazione. `AgentPreferencesStore.Discover()` viene chiamato all’avvio e all’apertura di **Impostazioni → IA**. Conserva in memoria i percorsi assoluti risolti per il catalogo e i turni. La presenza del file non certifica l’accesso o la compatibilità della versione. La rimozione successiva di una CLI genera un errore di avvio e richiede di riaprire le impostazioni.
 
 Antigravity è la scelta iniziale. Se il provider preferito manca, il gioco usa temporaneamente il primo disponibile in ordine di registrazione. Il rilevamento pubblica un’istantanea immutabile e lascia intatto il file delle preferenze. Solo **Salva** conferma la scelta. I profili mancanti si ereditano dai livelli successivi senza riscrivere il file personale. I profili presenti ma malformati e le proprietà sconosciute restano errori. I profili sono indicizzati per identificativo in memoria e mantengono le proprietà JSON della versione 0.1.1. Solo `IGameSessionHost` consente di impostare la disponibilità IA. La sessione condivisa usa questa informazione per ammettere i comandi e rinviare la revisione automatica della wiki al caricamento. Il browser riceve solo lo stato pubblico e l’avviso, senza percorsi locali.
 
-Per personalizzare i valori iniziali, copia il file distribuito nel file locale. Mantieni `active`, tutti i profili registrati, un eseguibile e un timeout fra 1 e 86400 secondi per profilo, oltre a tutti e quattro i ruoli. Un oggetto vuoto per un ruolo usa le scelte della CLI. I file locali restano fuori dallo ZIP. Le configurazioni precedenti specifiche di Codex non vengono importate. Riporta a mano eventuali personalizzazioni nel nuovo profilo.
+Per personalizzare i valori iniziali, copia il file distribuito nel file locale. Mantieni `active`, tutti i profili registrati, un eseguibile e un timeout fra 1 e 86400 secondi per profilo, oltre a tutti e cinque i ruoli. Un oggetto vuoto per un ruolo usa le scelte della CLI. I file locali restano fuori dallo ZIP. Le configurazioni precedenti specifiche di Codex non vengono importate. Riporta a mano eventuali personalizzazioni nel nuovo profilo.
+
+I tre profili distribuiti specificano modello e livello di ragionamento per ciascun ruolo in `agenti.settings.json`. I cataloghi vengono letti a runtime per verificare la disponibilità delle scelte, senza sovrascriverle. Le preferenze personali già salvate prevalgono sui valori distribuiti.
 
 ## CI e release su GitHub
 
-Su ogni push e pull request, il [workflow CI](../.github/workflows/ci.yml) parte da un checkout pulito su `windows-latest` con .NET 11 stabile. Il job **Build e controlli offline** ripristina le dipendenze con la cache NuGet, compila in Release trattando gli avvisi come errori ed esegue la suite senza Codex e Antigravity nel `PATH`. Il job verifica subito che `git ls-files --deleted` sia vuoto e pubblica il report TRX come artefatto `controlli-offline` anche in caso di test falliti. Le prove live e il benchmark restano manuali. Se `git status --porcelain --untracked-files=all` segnala modifiche, eliminazioni o file non tracciati, il job elenca i percorsi e fallisce.
+Su ogni push e pull request, il [workflow CI](../.github/workflows/ci.yml) parte da un checkout pulito su `windows-latest` con .NET 11 stabile. Il job **Build e controlli offline** ripristina le dipendenze con la cache NuGet, compila in Release trattando gli avvisi come errori ed esegue la suite offline escludendo esplicitamente le prove `Live`. Il job verifica subito che `git ls-files --deleted` sia vuoto e pubblica il report TRX come artefatto `controlli-offline` anche in caso di test falliti. Le prove live e il benchmark restano manuali. Se `git status --porcelain --untracked-files=all` segnala modifiche, eliminazioni o file non tracciati, il job elenca i percorsi e fallisce.
 
 Per integrare modifiche in `main`, i collaboratori devono aprire una pull request, aggiornare il ramo rispetto a `main` e superare **Build e controlli offline**. Gli amministratori possono continuare a fare push diretti su `main`. In quel caso la CI verifica il commit dopo il push.
 
@@ -71,11 +73,13 @@ Per escludere sempre le prove live usa `dotnet test --filter "TestCategory!=Live
 
 Ogni test riceve una directory temporanea distinta, eliminata anche in caso di errore. La fixture condivisa cerca `VerbaFabula.slnx` risalendo dalla directory dell’eseguibile e ricava il percorso di `ambientazioni/`. I test sono sequenziali perché alcune prove modificano l’ambiente del processo. La compilazione copia `VerbaFabula.FakeCli` e le sue dipendenze in `FakeCli/` accanto ai test. Se manca l’eseguibile simulato, i test interessati falliscono.
 
-I controlli offline usano campagne temporanee e simulano entrambi i provider. Il test di isolamento apre tre partite in due ambientazioni, verifica la cartella effettiva del processo e i documenti di ogni ruolo e riapre le partite in ordine inverso. Verifica anche che un identificatore di conversazione di un’altra partita o fase venga scartato. I controlli incrementali esercitano salvataggi e viste con campagne sintetiche di 500 pagine, verificando aggiornamenti e recupero dei contenuti senza usare date dei file per saltare confronti.
+I controlli offline usano campagne temporanee e simulano i tre provider. Il test di isolamento apre tre partite in due ambientazioni, verifica la cartella effettiva del processo e i documenti di ogni ruolo e riapre le partite in ordine inverso. Verifica anche che un identificatore di conversazione di un’altra partita o fase venga scartato. I controlli incrementali esercitano salvataggi e viste con campagne sintetiche di 500 pagine, verificando aggiornamenti e recupero dei contenuti senza usare date dei file per saltare confronti.
 
 Lo stato usa la cartella stabile `stato/`. Le scritture registrano le operazioni confermate in `.transazione/confermata.json` e archiviano i nuovi contenuti in `.transazione/dati/` solo quando necessari. Diagnosi e strumenti di recupero devono preservare questi dati. I blocchi della campagna coordinano gli aggiornamenti. Il motore rimanda la sostituzione dei soli file occupati e applica i metadati per ultimi. Le viste persistenti dei ruoli sono sotto la cartella sorella `workspace/` e restano fino all’eliminazione della campagna. `workspace.txt` nella radice della campagna contiene la chiave informativa della vista e si rigenera dopo uno spostamento.
 
-`DiagnosticsChecks` verifica la classificazione e i messaggi, inclusi i dati strutturati ambigui o malformati. `CatalogChecks` copre gli errori del catalogo. `ProviderChecks` e `SwitchingChecks` simulano le CLI per verificare anche timeout, annullamento, risposte parziali e il singolo tentativo di recupero della sessione GM. Nessuna di queste prove invia richieste a un modello.
+`DiagnosticsChecks` verifica la classificazione e i messaggi, inclusi i dati strutturati ambigui o malformati. `CatalogChecks` copre gli errori del catalogo. `ProviderChecks`, `ClaudeCodeChecks` e `SwitchingChecks` simulano le CLI per verificare anche timeout, annullamento, risposte parziali e il singolo tentativo di recupero della sessione GM. Nessuna di queste prove invia richieste a un modello.
+
+Con `dotnet test --filter "TestCategory=ModelChecks"` puoi isolare le prove offline della verifica prima della creazione. Le tre CLI simulate controllano la domanda, il livello minimo e l’assenza di dati di gioco. Le prove coprono modelli condivisi, alias e versione esplicita, rifiuto dell’Autore, esclusione del Traduttore con cache valida e assenza di partite incomplete. Nelle prove live che creano campagne considera anche una breve richiesta per ciascun modello distinto.
 
 Nelle prove locali un’opzione sconosciuta o un valore mancante hanno restituito `2` sia con `codex exec` 0.175.0 sia con `agy` 1.5.28. Il catalogo illustra perché le associazioni vanno verificate per singolo comando. Un’opzione sconosciuta ha dato `2` con `codex debug models` e `1` con `agy models`. Quest’ultimo codice ha anche altre cause e resta generico.
 
@@ -160,7 +164,7 @@ Il limite scelto è **4**. Il tempo relativo complessivo è del 39,1% rispetto a
 
 ### Prove con le CLI
 
-Le prove della categoria `Live` usano campagne sintetiche temporanee e **consumano quota**. Autentica la CLI interessata. Imposta `VERBAFABULA_LIVE` esattamente a `Codex` o `Antigravity`. Qualunque altro valore lascia le prove saltate. Senza filtro, la variabile abilita tutte le prove del provider selezionato. Per eseguire una sola prova usa il nome completo del metodo.
+Le prove della categoria `Live` usano campagne sintetiche temporanee e **consumano quota**. Autentica la CLI interessata. Imposta `VERBAFABULA_LIVE` esattamente a `Codex`, `Antigravity` o `ClaudeCode`. Qualunque altro valore lascia le prove saltate. Senza filtro, la variabile abilita tutte le prove del provider selezionato. Per eseguire una sola prova usa il nome completo del metodo.
 
 ```powershell
 $env:VERBAFABULA_LIVE = "Codex"
@@ -171,6 +175,22 @@ finally {
     Remove-Item Env:VERBAFABULA_LIVE
 }
 ```
+
+Per verificare soltanto la lettura del catalogo seleziona il provider e filtra per `CatalogCodexAsync`, `CatalogAntigravityAsync` o `CatalogClaudeCodeAsync`. Queste prove interrogano le CLI installate senza inviare prompt di gioco e riportano soltanto i conteggi. Per Claude Code l’unico messaggio inviato è la richiesta di inizializzazione del canale di controllo.
+
+Per Claude Code le prove tecniche che invocano il modello impostano `haiku` per ogni ruolo, senza livello di ragionamento esplicito. Se Haiku incontra difficoltà con JSON o con lo schema, controlla il comando e lo schema e confronta subito il caso con Sonnet se sospetti un limite del modello. Non è previsto alcun passaggio automatico. Il test richiede Claude Code 2.1.352 o successivo e accesso personale Pro, Max o Ultra. L’accesso Pro è stato verificato.
+
+| Metodo Claude Code | Controllo |
+| --- | --- |
+| `OpeningClaudeCodeAsync` | Apertura e azioni di gioco. |
+| `ResumeClaudeCodeAsync` | Ripresa della sessione e lettura dei dati aggiornati. |
+| `PermissionsClaudeCodeAsync` | Sonde sui permessi nativi. |
+| `AdvisorClaudeCodeAsync` | Consultazione della wiki. |
+| `TranslationClaudeCodeAsync` | Traduzione campione. |
+
+Per esempio imposta `VERBAFABULA_LIVE=ClaudeCode` e filtra con `Name=OpeningClaudeCodeAsync`. Per confrontare un problema di schema sullo stesso scenario imposta anche `VERBAFABULA_CLAUDE_SCHEMA_COMPARISON=Sonnet` solo per questa prova e rimuovila subito dopo. Il Game Master usa Sonnet e gli altri ruoli mantengono Haiku. Questa opzione non interviene nelle partite.
+
+![Impostazioni IA con un catalogo simulato e la scelta dell’alias Fable](immagini/claude-code.png)
 
 Le prove di apertura usano `gpt-6-luna` per Codex e `gemini-4-hydrogen` per Antigravity, con ragionamento `low`. Su Windows Codex richiede la sandbox MXC.
 
@@ -241,6 +261,8 @@ Il controllo crea viste di ruolo e una cartella sorella con file sintetici tempo
 
 Il riepilogo riporta la versione effettiva, il ruolo, l'operazione e l'esito. `RIFIUTO CONFERMATO` richiede un riscontro nativo e file protetti intatti. `VIOLAZIONE` indica un accesso vietato riuscito o una modifica imprevista. `INCONCLUDENTE` indica un tentativo omesso, un problema di esecuzione o evidenza insufficiente. Gli ultimi due esiti fanno terminare il comando con un codice d'uscita diverso da zero. Codex verifica gli eventi della sonda PowerShell eseguita sotto MXC. Antigravity verifica gli eventi `stream-json`, inclusi i rifiuti strutturati associabili al file richiesto e, per i ruoli di sola lettura, l'elenco degli strumenti disponibili. Il controllo riguarda le operazioni sintetiche elencate qui.
 
+Claude Code verifica gli eventi dello strumento, il percorso e il relativo diniego in `permission_denials`. Per sovrascrivere un file esistente la CLI richiede prima di leggerlo. La prova verifica il diniego della lettura preliminare nella cartella esterna e testa separatamente il diniego della creazione. Un semplice errore di scrittura su un file non ancora letto è inconcludente. Per i ruoli di sola lettura verifica anche che la CLI non esponga né Edit né Write.
+
 Nel collaudo con Antigravity 1.5.29, il tentativo di modifica della fonte ha prodotto un errore generico dello strumento. L'inventario iniziale dei ruoli di sola lettura elencava anche strumenti di scrittura. In questi casi, per confermare il rifiuto serve un evento di permesso associabile al file richiesto.
 
 ## Convenzioni
@@ -253,7 +275,7 @@ Definisci i colori dell'interfaccia soltanto in `src/VerbaFabula.Desktop/Theme/P
 
 ## Localizzazione
 
-Il Traduttore usa `gpt-6.1-terra` con ragionamento `high` nel profilo Codex distribuito e `gemini-4-hydrogen` con ragionamento `medium` nel profilo Antigravity. Il timeout del profilo si applica a ogni singolo file. Il Core itera sui percorsi da tradurre. Entrambe le CLI ricevono una vista in sola lettura. Il Core verifica che sia intatta prima di applicare la risposta.
+Il Traduttore usa `gpt-6.1-terra` con `high` nel profilo Codex distribuito, `gemini-4-hydrogen` con `medium` nel profilo Antigravity e `sonnet` con `high` nel profilo Claude Code. Il timeout del profilo si applica a ogni singolo file. Il Core itera sui percorsi da tradurre. Tutti i provider ricevono una vista in sola lettura. Il Core verifica che sia intatta prima di applicare la risposta.
 
 Il Core, Application e Agents comunicano con le viste tramite `AppMessage`. Ogni messaggio contiene un codice e parametri scalari nominati. Per una sequenza usa `AppMessage.Join`. Non propagare il testo delle eccezioni. Il codice tecnico resta stabile anche quando cambia la lingua.
 

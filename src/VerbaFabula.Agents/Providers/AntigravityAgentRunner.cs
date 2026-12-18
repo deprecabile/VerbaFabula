@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using VerbaFabula.Core;
 
 namespace VerbaFabula.Agents;
@@ -92,6 +93,8 @@ internal static class AntigravityAgentRunner
                 }
             };
             var conversation = schema is null ? null : request.Conversation;
+            // A standalone availability check needs the terminal status even for a plain-text answer.
+            var jsonResponse = schema != null || !hasWorkspace;
             var resume = CliSession.Resume(CliProvider.Antigravity, conversation?.Previous, workspace);
             async Task<CliOutput> InvokeAsync(Guid? session)
             {
@@ -101,7 +104,7 @@ internal static class AntigravityAgentRunner
                 start.Environment["TEMP"] = work.FullName;
                 start.Environment["TMP"] = work.FullName;
                 foreach (var arg in new[] { "--agent", roleName, "--settings", JsonSerializer.Serialize(settings),
-                    "--disable-slash-commands", "--output-format", probe is not null ? "stream-json" : schema is null ? "text" : "json" })
+                    "--disable-slash-commands", "--output-format", probe is not null ? "stream-json" : jsonResponse ? "json" : "text" })
                     start.ArgumentList.Add(arg);
                 void Option(string flag, string? value)
                 {
@@ -131,7 +134,7 @@ internal static class AntigravityAgentRunner
                 result = await InvokeAsync(null);
             }
             if (result.ExitCode != 0)
-                throw new AppException(DescribeFailure(result, schema is not null));
+                throw new AppException(DescribeFailure(result, jsonResponse));
             if (probe is not null)
             {
                 var terminal = AntigravityPermissionProbe.ReadResult(result.Output, workspace, canWrite, probe);
@@ -143,7 +146,7 @@ internal static class AntigravityAgentRunner
                     return new AgentResult(PermissionProbe.Field(terminal, "response") ?? "");
                 }
             }
-            if (schema is null)
+            if (!jsonResponse)
             {
                 var text = result.Output;
                 if (string.IsNullOrWhiteSpace(text))
@@ -159,6 +162,13 @@ internal static class AntigravityAgentRunner
                 throw new JsonException();
             if (CliOutput.ReadString(root.GetProperty("status")) != "SUCCESS")
                 throw new AppException(DescribeFailure(result, structuredOutput: true));
+            if (schema is null)
+            {
+                var text = CliOutput.ReadString(root.GetProperty("response"));
+                if (string.IsNullOrWhiteSpace(text))
+                    throw new AppException(new("agents.responseMissing", ("provider", "Antigravity")));
+                return new AgentResult(text);
+            }
             var response = root.GetProperty("structured_output");
             if (response.ValueKind != JsonValueKind.Object) throw new JsonException();
             AgentSession? next = null;
@@ -286,12 +296,25 @@ internal static class AntigravityAgentRunner
         _ => previous is null || previous == current ? current : CliFailure.Unknown
     };
 
-    internal static Task<IReadOnlyList<CliModel>> ReadModelsAsync(string executable, CancellationToken ct) =>
-        ModelCatalog.ReadAsync(CliProvider.Antigravity, executable, ["models"], ParseModels, ct);
-
-    private static List<CliModel> ParseModels(string output)
+    internal static Task<IReadOnlyList<CliModel>> ReadModelsAsync(string executable, CancellationToken ct)
     {
-        string[] levels = ["none", "low", "medium", "high", "xhigh", "max"];
+        string[] levels = [];
+        return ModelCatalog.ReadAsync(CliProvider.Antigravity, executable, ["models"],
+            output => ParseModels(output, levels), ct, prepare: async (folder, token) =>
+            {
+                var start = CliProcess.StartInfo(executable, folder);
+                start.ArgumentList.Add("--help");
+                var help = await CliProcess.RunAsync(CliProvider.Antigravity, start, "", token).ConfigureAwait(false);
+                // agy 1.6 writes help to stderr. If the option format changes, keep the full model IDs.
+                if (help.ExitCode != 0) return;
+                var match = Regex.Match(help.Output + "\n" + help.Error,
+                    @"(?m)^[ \t]*--effort[ \t]+[^\r\n]*\(([a-zA-Z0-9_-]+(?:\|[a-zA-Z0-9_-]+)+)\)[ \t]*\r?$");
+                if (match.Success) levels = match.Groups[1].Value.Split('|').Distinct().ToArray();
+            });
+    }
+
+    private static List<CliModel> ParseModels(string output, string[] levels)
+    {
         var models = new Dictionary<string, CliModel>();
         foreach (var line in output.Split('\n', StringSplitOptions.RemoveEmptyEntries))
         {
@@ -299,12 +322,12 @@ internal static class AntigravityAgentRunner
             if (fields.Length != 2 || fields.Any(string.IsNullOrWhiteSpace)) continue;
             var id = fields[0];
             var name = fields[1];
-            var effort = levels.FirstOrDefault(level => id.EndsWith("-" + level, StringComparison.OrdinalIgnoreCase));
+            var effort = levels.FirstOrDefault(level => id.EndsWith("-" + level, StringComparison.OrdinalIgnoreCase) &&
+                name.EndsWith("(" + level + ")", StringComparison.OrdinalIgnoreCase));
             if (effort != null)
             {
                 id = id[..^(effort.Length + 1)];
-                if (name.EndsWith("(" + effort + ")", StringComparison.OrdinalIgnoreCase))
-                    name = name[..^(effort.Length + 2)].TrimEnd();
+                name = name[..^(effort.Length + 2)].TrimEnd();
             }
             var supported = models.TryGetValue(id, out var existing) ? existing.Efforts : [];
             if (effort != null) supported = levels.Where(level => level == effort || supported.Contains(level)).ToArray();

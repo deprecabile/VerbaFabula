@@ -57,6 +57,6 @@ internal static class CampaignIsolationChecks
                 throw new InvalidDataException("Sessione di un'altra vista accettata.");
         }
         preferences.Save(initial);
-        Console.WriteLine("OK directory e sessioni isolate per entrambe le CLI, tre campagne e due ambientazioni.");
+        Console.WriteLine("OK directory e sessioni isolate per tutte le CLI, tre campagne e due ambientazioni.");
     }
 }

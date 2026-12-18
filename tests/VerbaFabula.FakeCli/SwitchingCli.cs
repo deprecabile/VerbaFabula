@@ -9,16 +9,6 @@ internal static class SwitchingCli
 
     internal static async Task<bool> TryRunFakeAsync(string[] args)
     {
-        if (args is ["models"])
-        {
-            Console.WriteLine("gemini-4-neon-high\tGemini 4 Neon (High)\ngemini-4-neon-low\tGemini 4 Neon (Low)\nclaude-opus-5-5-high\tClaude Opus 5.5 (High)");
-            return true;
-        }
-        if (args is ["debug", "models"])
-        {
-            Console.WriteLine("""{"models":[{"slug":"demo","display_name":"Demo","visibility":"list","supported_reasoning_levels":[{"effort":"medium"}]}]}""");
-            return true;
-        }
         string? Option(string name)
         {
             int index = Array.IndexOf(args, name);
@@ -29,17 +19,24 @@ internal static class SwitchingCli
         Console.InputEncoding = new UTF8Encoding(false);
         Console.OutputEncoding = new UTF8Encoding(false);
         var agy = args.Contains("--agent");
-        var provider = agy ? "antigravity" : "codex";
+        var claude = args.Contains("-p") && args.Contains("--restricted");
+        var provider = agy ? "antigravity" : claude ? "claudecode" : "codex";
         var role = Enum.Parse<AgentRole>(model.Split('-').Last());
         Require(model == $"fixture-{provider}-{role}", "Instradamento errato.");
-        var resume = Option(agy ? "--conversation" : "resume");
+        var resume = Option(agy ? "--conversation" : claude ? "--resume" : "resume");
         var text = await Console.In.ReadToEndAsync();
         var view = Directory.GetCurrentDirectory();
         var translator = role == AgentRole.Translator;
         var writer = role is AgentRole.GameMaster or AgentRole.WikiCurator;
-        var schemaPath = Option(agy ? "--json-schema" : "--output-schema");
-        Require(role == AgentRole.Advisor ? schemaPath == null :
-            File.Exists(schemaPath) && Path.GetDirectoryName(schemaPath) != view, "Schema non isolato dai dati.");
+        var schemaOption = Option(agy || claude ? "--json-schema" : "--output-schema");
+        Require(role == AgentRole.Advisor ? schemaOption == null : claude ? schemaOption is not null :
+            File.Exists(schemaOption) && Path.GetDirectoryName(schemaOption) != view, "Schema non isolato dai dati.");
+        var schemaText = schemaOption is null || claude ? schemaOption : File.ReadAllText(schemaOption);
+        void ClaudeResponse(string? result, object? structured = null) => Console.WriteLine(JsonSerializer.Serialize(new
+        {
+            type = "result", subtype = "success", is_error = false, result, structured_output = structured,
+            session_id = resume ?? Guid.NewGuid().ToString("D")
+        }));
         if (agy)
         {
             Require(Option("--effort") == Effort(role) &&
@@ -68,6 +65,15 @@ internal static class SwitchingCli
             Require(text.Contains(separator), "Istruzioni del ruolo assenti.");
             text = text.Split(separator, 2)[1];
         }
+        else if (claude)
+        {
+            var promptPath = Option("--system-prompt-file");
+            Require(Option("--effort") == Effort(role) && Option("--output-format") == "stream-json" && args.Contains("--verbose") &&
+                Option("--tools") == (writer ? "Read,Edit,Write" : "Read") &&
+                Option("--permission-mode") == "dontAsk" && args.Contains("--safe-mode") &&
+                args.Contains("--strict-mcp-config") && File.Exists(promptPath) && Path.GetDirectoryName(promptPath) != view,
+                "Opzioni di Claude Code errate.");
+        }
         else
         {
             var filesystem = args.Single(arg => arg.StartsWith("permissions.verbafabula.filesystem=", StringComparison.Ordinal));
@@ -85,9 +91,10 @@ internal static class SwitchingCli
         {
             Require(resume is null && !args.Contains("--add-dir") && !Directory.Exists(Path.Combine(view, "wiki")) &&
                 !File.Exists(Path.Combine(view, "note.rtf")), "Traduttore fuori dalla vista isolata.");
-            Require(File.ReadAllText(schemaPath!) == TranslationScenarios.Schema, "Schema dei documenti del Traduttore.");
+            Require(schemaText == TranslationScenarios.Schema, "Schema dei documenti del Traduttore.");
             TranslationScenarios.CheckRequest(view, text);
-            if (agy) Console.WriteLine("{\"status\":\"SUCCESS\",\"structured_output\":" + TranslationScenarios.Response + "}");
+            if (claude) ClaudeResponse(null, JsonSerializer.Deserialize<JsonElement>(TranslationScenarios.Response));
+            else if (agy) Console.WriteLine("{\"status\":\"SUCCESS\",\"structured_output\":" + TranslationScenarios.Response + "}");
             else File.WriteAllText(Option("--output-last-message")!, TranslationScenarios.Response);
             return true;
         }
@@ -112,7 +119,7 @@ internal static class SwitchingCli
             "Trame correnti esposte al ruolo o alla fase sbagliata.");
         var opening = context.TryGetProperty("opening", out var openingValue) && openingValue.GetBoolean();
         var persistent = role == AgentRole.GameMaster;
-        Require((persistent || resume == null) && (agy || args.Contains("--ephemeral") == !persistent),
+        Require((persistent || resume == null) && (agy || args.Contains(claude ? "--no-session-persistence" : "--ephemeral") == !persistent),
             "Solo il GM usa una sessione.");
         if (opening)
             Require(resume != null, "La scena iniziale riprende la sessione di creazione.");
@@ -130,12 +137,17 @@ internal static class SwitchingCli
             Console.Error.WriteLine("Diagnostica riservata del provider.");
             if (context.GetProperty("question").GetString() == "Errore di consulenza")
             {
-                if (!agy) File.WriteAllText(Option("--output-last-message")!, "Risposta parziale da scartare.");
-                Console.WriteLine("""{"status":"CANCELED","response":"Risposta parziale da scartare."}""");
+                if (claude) ClaudeResponse("Risposta parziale da scartare.");
+                else
+                {
+                    if (!agy) File.WriteAllText(Option("--output-last-message")!, "Risposta parziale da scartare.");
+                    Console.WriteLine("""{"status":"CANCELED","response":"Risposta parziale da scartare."}""");
+                }
                 Environment.ExitCode = 7;
                 return true;
             }
-            if (agy) Console.WriteLine(Advice);
+            if (claude) ClaudeResponse(Advice);
+            else if (agy) Console.WriteLine(Advice);
             else File.WriteAllText(Option("--output-last-message")!, Advice);
             return true;
         }
@@ -151,7 +163,7 @@ internal static class SwitchingCli
                 ((context.TryGetProperty("characterInput", out var input) && input.GetString() == "Ada") ||
                  (context.TryGetProperty("defaultProfile", out var profile) && profile.ValueKind != JsonValueKind.Null)),
                 "Contesto della preparazione del personaggio mancante.");
-            using var schema = JsonDocument.Parse(File.ReadAllText(Option(agy ? "--json-schema" : "--output-schema")!));
+            using var schema = JsonDocument.Parse(schemaText!);
             Require(schema.RootElement.GetProperty("properties").EnumerateObject().Select(property => property.Name)
                 .ToHashSet().SetEquals(["clarify", "question", "characterName"]), "Schema di creazione del protagonista.");
             CharacterFixture.Write(view, "Ada");
@@ -160,7 +172,7 @@ internal static class SwitchingCli
         else
         {
             Require(phase == "scene", "Fase del Game Master sconosciuta.");
-            using var schema = JsonDocument.Parse(File.ReadAllText(Option(agy ? "--json-schema" : "--output-schema")!));
+            using var schema = JsonDocument.Parse(schemaText!);
             var properties = schema.RootElement.GetProperty("properties");
             var sceneTypes = properties.GetProperty("scene").GetProperty("anyOf").EnumerateArray().ToArray();
             var sceneFields = sceneTypes.Single(s => s.GetProperty("type").GetString() == "object")
@@ -268,7 +280,8 @@ internal static class SwitchingCli
                 journalEntry = "", removePages = Array.Empty<string>(), plotUpdates = Array.Empty<object>() };
         }
         var session = resume ?? Guid.NewGuid().ToString("D");
-        if (agy) Console.WriteLine(JsonSerializer.Serialize(new { status = "SUCCESS", conversation_id = session, structured_output = response }));
+        if (claude) ClaudeResponse(null, response);
+        else if (agy) Console.WriteLine(JsonSerializer.Serialize(new { status = "SUCCESS", conversation_id = session, structured_output = response }));
         else
         {
             if (persistent)

@@ -3,7 +3,11 @@ using VerbaFabula.Core;
 
 namespace VerbaFabula.Agents;
 
-public sealed record RoleOptions(string? Model = null, string? ReasoningEffort = null);
+public sealed record RoleOptions(string? Model = null, string? ReasoningEffort = null)
+{
+    // Resolved at invocation time. Never persist an alias's current target in the player's profile.
+    internal string? ResolvedModel { get; init; }
+}
 
 public sealed record CliProfile(string Executable, int TimeoutSeconds, ImmutableDictionary<AgentRole, RoleOptions> Roles)
 {

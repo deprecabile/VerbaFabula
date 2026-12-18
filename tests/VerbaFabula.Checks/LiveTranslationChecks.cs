@@ -34,6 +34,8 @@ internal static class LiveTranslationChecks
             });
             Console.WriteLine($"Traduttore gpt-6-luna {effort}, {sourceLanguage} → {target}");
         }
+        else if (provider == CliProvider.ClaudeCode)
+            configuration = configuration.WithProfile(provider, LiveAgents.ClaudeProfile(configuration.Profile(provider)));
         preferences.Save(configuration);
         bool ExpectedLanguage(string text) => Regex.IsMatch(text.Normalize(NormalizationForm.FormC), pattern,
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -129,8 +131,11 @@ internal static class LiveTranslationChecks
             ["privata/indice.md"] = "# Il mistero della campana\n\nIl custode ha trovato una barca vuota e chiede aiuto con tre rintocchi."
         });
 
-    private sealed class Probe(IAgentRunner runner) : IAgentRunner
+    private sealed class Probe(ConfiguredAgentRunner runner) : IAgentRunner, ICampaignModelPlanner
     {
+        public Task<IReadOnlyList<CampaignModelCheck>> PlanModelChecksAsync(IReadOnlyList<AgentRole> roles, CancellationToken ct) =>
+            runner.PlanModelChecksAsync(roles, ct);
+
         public int Translations { get; private set; }
         public TimeSpan TranslationTime { get; private set; }
 

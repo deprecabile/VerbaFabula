@@ -2,7 +2,7 @@ using System.Collections.Immutable;
 
 namespace VerbaFabula.Agents;
 
-public enum CliProvider { Codex, Antigravity }
+public enum CliProvider { Codex, Antigravity, ClaudeCode }
 
 public sealed record AgentPreferences(CliProvider Active, ImmutableDictionary<CliProvider, CliProfile> Profiles)
 {

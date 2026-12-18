@@ -20,20 +20,35 @@ La versione distribuita è per Windows x64. Estrai l'intera cartella del pacchet
 
 Su Windows, la CLI Codex deve supportare la sandbox MXC usata dal gioco. Antigravity usa le autorizzazioni native configurate per la vista del ruolo.
 
-Al primo avvio VerbaFabula preferisce **Google Antigravity**. Se la CLI scelta manca, il gioco seleziona la prima disponibile nell’ordine Antigravity, Codex. Il menu segnala il cambio temporaneo. **Chiudi** nasconde l’avviso e **Annulla** lascia intatte le preferenze. Al prossimo rilevamento il gioco torna alla CLI preferita se disponibile. Per rendere permanente il cambio, premi **Salva** in **Impostazioni → IA**.
+Al primo avvio VerbaFabula preferisce **Google Antigravity**. Se la CLI scelta manca, il gioco seleziona la prima disponibile nell’ordine Antigravity, Codex, Claude Code. Il menu segnala il cambio temporaneo. **Chiudi** nasconde l’avviso e **Annulla** lascia intatte le preferenze. Al prossimo rilevamento il gioco torna alla CLI preferita se disponibile. Per rendere permanente il cambio, premi **Salva** in **Impostazioni → IA**.
 
 All’avvio e quando apri **Impostazioni → IA**, il gioco cerca gli eseguibili nel PATH di Windows e nelle rispettive cartelle predefinite.
 
 - Google Antigravity usa `agy.exe` in `%USERPROFILE%\.gemini\bin`.
 - OpenAI Codex usa `codex.exe` in `%LOCALAPPDATA%\Programs\OpenAI\Codex\bin`.
+- Claude Code usa `claude.exe` in `%USERPROFILE%\.local\bin`.
 
-L’elenco mostra solo le CLI trovate. Se installi una CLI o modifichi il PATH di Windows mentre giochi, riapri **Impostazioni → IA**. **Aggiorna modelli** richiede il catalogo alla CLI selezionata. Se la lettura fallisce, verifica l’accesso e riprova.
+L’elenco mostra solo le CLI trovate. Se installi una CLI o modifichi il PATH di Windows mentre giochi, riapri **Impostazioni → IA**. **Aggiorna modelli** chiede alla CLI selezionata i modelli e i livelli di ragionamento disponibili. L’elenco può cambiare in base alla versione della CLI e all’account. Se la lettura fallisce, verifica l’accesso e riprova.
 
 Senza CLI puoi aprire le campagne salvate, leggere le conversazioni, la scheda e il diario, modificare le note o eliminare un salvataggio. Creazione, azioni, consulenze e ripresa della preparazione restano disabilitate anche dal browser. Le revisioni della wiki in sospeso restano da completare. Sul dispositivo remoto segui l’avviso e configura la CLI sul PC che ospita la partita.
 
-Il gioco invia le richieste alla CLI attiva. Con OpenAI Codex, installa la CLI, esegui `codex login` e controlla l'accesso con `codex login status`. Con Google Antigravity, avvia `agy` e completa l'accesso. Nel gioco scegli il provider, quindi modello e livello di ragionamento per Game Master, Consulente, Autore, Curatore e Traduttore. Le modifiche valgono dalle richieste successive e puoi cambiare provider durante una campagna.
+Il gioco invia le richieste alla CLI attiva. Con OpenAI Codex, installa la CLI, esegui `codex login` e controlla l'accesso con `codex login status`. Con Google Antigravity, avvia `agy` e completa l'accesso. Con Claude Code usa la versione 2.1.352 o successiva e accedi al tuo account personale con `claude`. Il gioco verifica l’abbonamento Pro, Max o Ultra e lascia le chiavi API fuori dal processo avviato.
+
+Nel gioco scegli il provider, quindi modello e livello di ragionamento per Game Master, Consulente, Autore, Curatore e Traduttore. Puoi cambiare provider anche durante una campagna. Le modifiche valgono dalle richieste successive.
+
+Il gioco propone un modello e un livello di ragionamento per ciascun ruolo. Se preferisci lasciare la scelta al provider, seleziona **Predefinito della CLI**. Con Claude Code puoi scegliere un alias che segue gli aggiornamenti o una versione esplicita. Per esempio, se la CLI associa `fable` a Fable 5.2, puoi selezionare l’alias oppure fissare la versione 5.2. Controlla le condizioni del tuo piano. [Anthropic avverte](https://code.claude.com/docs/en/model-config#fable-and-usage-credits) che in modalità non interattiva Fable può consumare crediti aggiuntivi senza chiedere conferma.
+
+Se una scelta è **fuori catalogo**, il gioco la conserva e blocca le richieste che la usano. Premi **Aggiorna modelli** per ricontrollare. Se la voce manca ancora, scegli un’altra opzione o il predefinito della CLI e premi **Salva**. Se il catalogo è temporaneamente irraggiungibile, le scelte salvate restano visibili come configurate.
+
+Quando premi **Crea campagna**, il gioco controlla prima i modelli di Game Master, Autore, Consulente e Curatore. Aggiunge il Traduttore solo se manca una traduzione dell’ambientazione o delle istruzioni e la cache non la contiene. Per ogni modello distinto invia una volta «sei operativo e funzionante?» con il livello minimo disponibile. Queste richieste possono consumare quota o crediti.
+
+Al primo errore il gioco indica i ruoli interessati e interrompe la creazione prima di tradurre o salvare la partita. Puoi cambiare il modello in **Impostazioni → IA** e riprovare. La verifica riguarda l’accesso in quel momento. La quota può esaurirsi anche in seguito. Il caricamento e la ripresa di una campagna esistente non eseguono questi controlli aggiuntivi.
 
 Se una CLI termina con un errore, il gioco mostra una diagnosi sintetica senza esporre log grezzi. Se la sessione del Game Master richiesta per la ripresa non esiste più, il gioco tenta automaticamente una volta dal contesto salvato.
+
+Se Claude Code segnala che l’uso extra è disabilitato, verifica i [modelli inclusi nel tuo piano](https://support.claude.com/en/articles/15424964-claude-fable-models-on-your-plan). La presenza di un modello nell’elenco non garantisce che l’abbonamento ne copra l’uso. Se la preparazione si è interrotta, puoi scegliere un modello incluso in **Impostazioni → IA** e salvare, oppure mantenere il modello e verificare i crediti con Anthropic. Poi premi **Riprendi preparazione** nella partita già salvata.
+
+Con Claude Code i ruoli di sola lettura ricevono lo strumento Read. Game Master e Curatore ricevono anche Edit e Write con una regola per la wiki. Questi permessi dipendono dalla CLI e non garantiscono l’isolamento del sistema operativo.
 
 Il gioco salva le tue scelte in `%LOCALAPPDATA%\VerbaFabula\agenti.json`. Finché non salvi le preferenze, il gioco segue i valori predefiniti delle nuove versioni. Se un aggiornamento aggiunge un provider, il gioco completa il profilo mancante dai predefiniti e conserva le personalizzazioni esistenti. Se contiene dati danneggiati o incompatibili, lo archivia nella stessa cartella con data e suffisso `.bak`, ripristina le impostazioni e mostra il percorso della copia e la CLI attiva. Se avevi già avviato un’azione puoi scegliere se inviarla alla CLI ripristinata.
 

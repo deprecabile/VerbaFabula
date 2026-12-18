@@ -70,6 +70,8 @@ internal static class CampaignMaterials
 
         bool needScenario = scenario is null;
         bool needTemplates = templates is null;
+        if (runner is ICampaignModelPlanner planner)
+            await CheckModelsAsync(planner, needScenario || needTemplates, progress, ct).ConfigureAwait(false);
         if (needScenario || needTemplates)
         {
             if (runner is null) throw AppMessage.Invalid("engine.language");
@@ -166,6 +168,25 @@ internal static class CampaignMaterials
                 // The staged campaign is already complete and independent of this optional copy.
             }
         }
+    }
+
+    // At this point both installed editions and caches have been checked. No translation or save has started.
+    private static async Task CheckModelsAsync(ICampaignModelPlanner planner, bool translate,
+        Action<AppMessage> progress, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var roles = Enum.GetValues<AgentRole>().Where(role => translate || role != AgentRole.Translator).ToArray();
+        var checks = await planner.PlanModelChecksAsync(roles, ct).ConfigureAwait(false);
+        for (int i = 0; i < checks.Count; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            var check = checks[i];
+            progress(new("engine.checkingModels", ("current", i + 1), ("total", checks.Count)));
+            var request = new AgentRequest(check.Roles[0],
+                "Rispondi solo con sì, senza usare strumenti.", "sei operativo e funzionante?");
+            await check.Runner.RunAsync(request, ct).ConfigureAwait(false);
+        }
+        ct.ThrowIfCancellationRequested();
     }
 
     private static void ValidateScenario(IReadOnlyDictionary<string, string> source,

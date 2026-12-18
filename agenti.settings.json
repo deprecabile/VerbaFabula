@@ -21,5 +21,16 @@
       "WikiCurator": { "model": "gemini-4-hydrogen", "reasoningEffort": "high" },
       "Translator": { "model": "gemini-4-hydrogen", "reasoningEffort": "medium" }
     }
+  },
+  "claudeCode": {
+    "executable": "claude.exe",
+    "timeoutSeconds": 300,
+    "roles": {
+      "GameMaster": { "model": "opus", "reasoningEffort": "high" },
+      "Advisor": { "model": "sonnet", "reasoningEffort": "medium" },
+      "Author": { "model": "opus", "reasoningEffort": "high" },
+      "WikiCurator": { "model": "sonnet", "reasoningEffort": "high" },
+      "Translator": { "model": "sonnet", "reasoningEffort": "high" }
+    }
   }
 }

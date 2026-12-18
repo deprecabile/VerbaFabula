@@ -17,7 +17,10 @@ public static class CliRegistry
             (profile, request, ct) => AntigravityAgentRunner.RunAsync(profile, request, ct)),
         new(CliProvider.Codex, "OpenAI Codex", "codex.exe", Environment.SpecialFolder.LocalApplicationData,
             @"Programs\OpenAI\Codex\bin", CodexAgentRunner.ReadModelsAsync,
-            (profile, request, ct) => CodexAgentRunner.RunAsync(profile, request, ct))
+            (profile, request, ct) => CodexAgentRunner.RunAsync(profile, request, ct)),
+        new(CliProvider.ClaudeCode, "Claude Code", "claude.exe", Environment.SpecialFolder.UserProfile,
+            @".local\bin", ClaudeCodeCatalog.ReadModelsAsync,
+            (profile, request, ct) => ClaudeCodeAgentRunner.RunAsync(profile, request, ct))
     ]);
 
     public static CliDefinition Get(CliProvider id) => All.Single(c => c.Id == id);

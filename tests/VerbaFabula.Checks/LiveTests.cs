@@ -6,11 +6,15 @@ internal static class LiveConditions
     public static bool SelectedLanguage => Codex &&
         !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("VERBAFABULA_LIVE_LANGUAGE"));
     public static bool Antigravity => Environment.GetEnvironmentVariable("VERBAFABULA_LIVE") == "Antigravity";
+    public static bool ClaudeCode => Environment.GetEnvironmentVariable("VERBAFABULA_LIVE") == "ClaudeCode";
 }
 
 [TestClass, TestCategory("Live"), MemberCondition(typeof(LiveConditions), nameof(LiveConditions.Codex))]
 public sealed class CodexLiveTests : CheckFixture
 {
+    [TestMethod]
+    public Task CatalogCodexAsync() => LiveAgents.CheckCatalogAsync(Scratch, Repo, CliProvider.Codex);
+
     [TestMethod, MemberCondition(typeof(LiveConditions), nameof(LiveConditions.SelectedLanguage))]
     public Task TranslationSampleCodexAsync() => LiveTranslationChecks.RunAsync(Scratch, Repo, CliProvider.Codex,
         Environment.GetEnvironmentVariable("VERBAFABULA_LIVE_LANGUAGE")!, sample: true);
@@ -52,6 +56,9 @@ public sealed class CodexLiveTests : CheckFixture
 public sealed class AntigravityLiveTests : CheckFixture
 {
     [TestMethod]
+    public Task CatalogAntigravityAsync() => LiveAgents.CheckCatalogAsync(Scratch, Repo, CliProvider.Antigravity);
+
+    [TestMethod]
     public Task TranslationAntigravityAsync() => LiveTranslationChecks.RunAsync(Scratch, Repo, CliProvider.Antigravity);
 
     [TestMethod]
@@ -69,4 +76,35 @@ public sealed class AntigravityLiveTests : CheckFixture
 
     [TestMethod]
     public Task ResumeAntigravityAsync() => SwitchingChecks.CheckLiveAsync(Scratch, Repo);
+}
+
+[TestClass, TestCategory("Live"), MemberCondition(typeof(LiveConditions), nameof(LiveConditions.ClaudeCode))]
+public sealed class ClaudeCodeLiveTests : CheckFixture
+{
+    [TestMethod]
+    public Task CatalogClaudeCodeAsync() => LiveAgents.CheckCatalogAsync(Scratch, Repo, CliProvider.ClaudeCode);
+
+    [TestMethod]
+    public Task TranslationClaudeCodeAsync() =>
+        LiveTranslationChecks.RunAsync(Scratch, Repo, CliProvider.ClaudeCode, "eng", sample: true);
+
+    [TestMethod]
+    public Task OpeningClaudeCodeAsync() => LiveOpeningChecks.RunAsync(Scratch, Repo, CliProvider.ClaudeCode);
+
+    [TestMethod]
+    public async Task ResumeClaudeCodeAsync()
+    {
+        Assert.IsTrue(await LivePermissionChecks.RunAsync(Scratch, Repo, CliProvider.ClaudeCode, resumeOnly: true),
+            "La ripresa Claude Code non ha confermato la lettura del file aggiornato.");
+    }
+
+    [TestMethod]
+    public async Task PermissionsClaudeCodeAsync()
+    {
+        Assert.IsTrue(await LivePermissionChecks.RunAsync(Scratch, Repo, CliProvider.ClaudeCode),
+            "Verifica dei permessi Claude Code inconcludente.");
+    }
+
+    [TestMethod]
+    public Task AdvisorClaudeCodeAsync() => LiveAdvisorChecks.RunAsync(Scratch, Repo, CliProvider.ClaudeCode);
 }

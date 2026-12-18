@@ -117,6 +117,7 @@ internal static partial class Loc
     {
         if (message is null) return "";
         if (message.Code == "common.multiple") return string.Join(Environment.NewLine, message.Details.Select(Text));
+        if (ModelCheckPresentation.Format(message, key => T(key)) is { } check) return check;
         return Format(message.Code, message.Arguments.ToDictionary(arg => arg.Key, arg => (object?)arg.Value));
     }
 
