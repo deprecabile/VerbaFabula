@@ -14,7 +14,9 @@ internal static class PreferencesChecks
         var store = new AgentPreferencesStore(root, user);
         File.Copy(Path.Combine(repo, AgentPreferencesStore.DefaultsFile), defaults);
         var shipped = store.Load();
-        Require(shipped.Active == CliProvider.Codex && shipped.Profile(CliProvider.Codex).Executable == "codex.exe" &&
+        Require(shipped.Active == CliProvider.Antigravity,
+            $"Provider predefinito errato. Atteso Antigravity, trovato {shipped.Active}.");
+        Require(shipped.Profile(CliProvider.Codex).Executable == "codex.exe" &&
             shipped.Profile(CliProvider.Antigravity).Executable == "agy.exe" &&
             shipped.Profile(CliProvider.Codex).TimeoutSeconds == 300 && shipped.Profile(CliProvider.Antigravity).TimeoutSeconds == 300 &&
             !File.Exists(personal), "Profili distribuiti incompleti.");

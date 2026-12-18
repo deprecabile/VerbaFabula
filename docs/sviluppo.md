@@ -217,7 +217,11 @@ finally {
 }
 ```
 
-Lo scenario sintetico comprende quattro file di ambientazione, gli otto prompt del gioco e i termini narrativi. Il Traduttore usa Luna medium, gli altri ruoli Luna low. Per una destinazione già coperta dai materiali di sistema si traducono soltanto i file mancanti dello scenario. La prova verifica apertura, azione, consultazione, riapertura, avviso di traduzione e preparazione di una seconda campagna con la cache. I controlli linguistici si basano su caratteri e parole frequenti. La [scheda di collaudo](collaudo-multilingua.md) distingue verifiche tecniche e verifiche editoriali.
+Lo scenario sintetico comprende quattro file di ambientazione, gli otto prompt del gioco e i termini narrativi. Il Traduttore usa Luna medium, gli altri ruoli Luna low. Per una destinazione già coperta dai materiali di sistema si traducono soltanto i file mancanti dello scenario.
+
+**Verifica tecnica.** La prova controlla l’avviso di traduzione, l’apertura della campagna, un’azione, una consultazione, la riapertura e la preparazione di una seconda campagna con la cache. Il riconoscimento della lingua si basa su caratteri e parole frequenti.
+
+**Verifica editoriale.** Confronta la traduzione con l’originale per controllare che le istruzioni e i fatti narrativi mantengano il loro significato. Verifica la coerenza dei nomi e dei termini tra scenario, prompt e testi di gioco. Rileggi la scena iniziale e la risposta del Consulente per valutare la naturalezza della lingua e il registro.
 
 ## Verificare i permessi nativi
 

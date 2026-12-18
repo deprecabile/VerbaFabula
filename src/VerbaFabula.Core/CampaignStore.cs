@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
 
@@ -102,7 +103,7 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
                 prompts, runner, progress, ct).ConfigureAwait(false);
             var wiki = WikiSeed.Create(snapshot, terms);
             ct.ThrowIfCancellationRequested();
-            using var guard = Lock(parent, ".numerazione.lock");
+            using var guard = await LockNumberingAsync(parent, ct).ConfigureAwait(false);
             var number = checked(LastCampaignNumber(parent) + 1);
             var path = Path.Combine(parent, CampaignFolder(number));
             var data = new CampaignData
@@ -141,7 +142,7 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
             return OpenRegularFile(file, FileMode.OpenOrCreate, FileAccess.ReadWrite,
                 exclusive ? FileShare.None : FileShare.ReadWrite);
         }
-        catch (IOException ex) when (exclusive && (ex.HResult & 0xffff) == 32)
+        catch (IOException ex) when (exclusive && IsSharingViolation(ex))
         {
             throw AppMessage.Refused("save.inUse", ex);
         }
@@ -180,7 +181,7 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
         var parent = Path.GetDirectoryName(path)!;
         var removed = Path.Combine(parent, ".eliminazione-" + Guid.NewGuid().ToString("N"));
         Guid campaignId;
-        using (Lock(parent, ".numerazione.lock"))
+        using (LockNumberingAsync(parent, CancellationToken.None).GetAwaiter().GetResult())
         using (SessionLock(path, exclusive: true))
         {
             // Close the handles inside the campaign before renaming its directory on Windows.
@@ -425,6 +426,29 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
         return name.StartsWith(prefix, StringComparison.Ordinal) &&
             int.TryParse(name.AsSpan(prefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var n) &&
             n > 0 && name == CampaignFolder(n) ? n : 0;
+    }
+
+    private static bool IsSharingViolation(IOException ex) => (ex.HResult & 0xffff) == 32;
+
+    // Numbering stays exclusive until the new campaign is fully written and renamed.
+    private static async Task<FileStream> LockNumberingAsync(string parent, CancellationToken ct)
+    {
+        var file = Path.Combine(parent, ".numerazione.lock");
+        var timeout = TimeSpan.FromSeconds(10);
+        var retry = TimeSpan.FromMilliseconds(20);
+        var elapsed = Stopwatch.StartNew();
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
+            try { return OpenRegularFile(file, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+            catch (IOException ex) when (IsSharingViolation(ex))
+            {
+                var remaining = timeout - elapsed.Elapsed;
+                if (remaining <= TimeSpan.Zero) throw;
+                await Task.Delay(remaining < retry ? remaining : retry, ct).ConfigureAwait(false);
+                if (elapsed.Elapsed >= timeout) throw;
+            }
+        }
     }
 
     private static FileStream Lock(string path, string name = ".scrittura.lock")
