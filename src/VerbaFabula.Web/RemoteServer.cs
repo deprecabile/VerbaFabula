@@ -11,6 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using VerbaFabula.Application;
+using VerbaFabula.Core;
 
 namespace VerbaFabula.Web;
 
@@ -33,13 +34,13 @@ public sealed partial class RemoteServer : IAsyncDisposable
         devicesFile = Path.Combine(dataDir, "dispositivi.json");
         credentials = File.Exists(devicesFile)
             ? JsonSerializer.Deserialize<List<Credential>>(File.ReadAllBytes(devicesFile))
-                ?? throw new InvalidDataException("Elenco dispositivi non valido.")
+                ?? throw new AppException(new AppMessage("web.server.devicesInvalid"))
             : [];
         if (credentials.Any(d => d is null || d.Id is not { Length: 32 } || d.Hash is not { Length: 64 } ||
                 string.IsNullOrWhiteSpace(d.Name) || d.Name.Length > 60 || d.Expires == default) ||
             credentials.DistinctBy(d => d.Id).Count() != credentials.Count ||
             credentials.DistinctBy(d => d.Hash).Count() != credentials.Count)
-            throw new InvalidDataException("Elenco dispositivi non valido.");
+            throw new AppException(new AppMessage("web.server.devicesInvalid"));
         credentials.RemoveAll(d => d.Expires <= Now);
     }
 
@@ -56,9 +57,9 @@ public sealed partial class RemoteServer : IAsyncDisposable
         await lifecycle.WaitAsync();
         try
         {
-            if (Running) throw new InvalidOperationException("Server già attivo.");
+            if (Running) throw new AppException(new AppMessage("web.server.alreadyRunning"));
             if (address.Equals(IPAddress.Any) || address.Equals(IPAddress.IPv6Any) || port is < 1 or > 65535)
-                throw new ArgumentException("Indirizzo o porta non validi.");
+                throw new AppException(new AppMessage("web.server.invalidEndpoint"));
             VerifyAssets();
             // No inherited URLs, wwwroot, appsettings or automatic request logging.
             var builder = WebApplication.CreateEmptyBuilder(new WebApplicationOptions
@@ -79,6 +80,8 @@ public sealed partial class RemoteServer : IAsyncDisposable
             builder.Services.AddRateLimiter(options =>
             {
                 options.RejectionStatusCode = 429;
+                options.OnRejected = (context, _) => new ValueTask(
+                    Error(429, "web.client.rateLimited").ExecuteAsync(context.HttpContext));
                 options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, (IPAddress?, bool)>(ctx =>
                 {
                     var pair = ctx.Request.Path.StartsWithSegments("/api/pairing/request");
@@ -119,7 +122,7 @@ public sealed partial class RemoteServer : IAsyncDisposable
                     {
                         if (ctx.Response.HasStarted) ctx.Abort();
                         else await Error(ex is BadHttpRequestException bad ? bad.StatusCode : 500,
-                            "Richiesta non completata. Controlla lo stato sul PC.").ExecuteAsync(ctx);
+                            "web.error.requestFailed").ExecuteAsync(ctx);
                     }
                 });
                 web.UseRateLimiter();
@@ -135,7 +138,7 @@ public sealed partial class RemoteServer : IAsyncDisposable
                     {
                         if (Authenticate(ctx.Request) is not { } device)
                         {
-                            await Error(401, "Associa questo dispositivo sul PC.").ExecuteAsync(ctx);
+                            await Error(401, "web.error.pairRequired").ExecuteAsync(ctx);
                             return;
                         }
                         ctx.Items[typeof(Credential)] = device;
@@ -144,7 +147,12 @@ public sealed partial class RemoteServer : IAsyncDisposable
                 });
                 foreach (var (path, asset) in Assets.Value)
                     if (!path.StartsWith("/setup.", StringComparison.Ordinal))
-                        web.MapGet(path, () => Results.Bytes(asset.Bytes, asset.Type));
+                    {
+                        if (path is "/" or "/index.html" or "/manifest.webmanifest")
+                            web.MapGet(path, () => LocalizedAsset(path));
+                        else web.MapGet(path, () => Results.Bytes(asset.Bytes, asset.Type));
+                    }
+                web.MapGet("/api/pairing/locale", (string? since) => Results.Json(Localization.BrowserText(since)));
                 web.MapPost("/api/pairing/request", RequestPair);
                 web.MapPost("/api/pairing/claim", Claim);
                 web.MapGet("/api/state", (Guid? since) =>
@@ -180,7 +188,8 @@ public sealed partial class RemoteServer : IAsyncDisposable
     }
 
     private static Credential Device(HttpContext ctx) => (Credential)ctx.Items[typeof(Credential)]!;
-    private static IResult Error(int status, string message) => Results.Json(new { message }, statusCode: status);
+    private IResult Error(int status, string code) =>
+        Results.Json(new { message = Localization.Text(code), messageCode = code }, statusCode: status);
     private static IResult Accepted() => Results.Json(new { }, statusCode: 202);
 
     private async Task StreamAsync(HttpContext ctx, CancellationToken stop)
@@ -206,7 +215,7 @@ public sealed partial class RemoteServer : IAsyncDisposable
             await foreach (var version in changes.Reader.ReadAllAsync(ct))
             {
                 if (Now >= device.Expires) break;
-                var message = version > last ? $"data: {version}\n\n" : ": attivo\n\n";
+                var message = version > last ? $"data: {version}\n\n" : ":\n\n";
                 last = Math.Max(last, version);
                 await ctx.Response.WriteAsync(message, ct);
                 await ctx.Response.Body.FlushAsync(ct);

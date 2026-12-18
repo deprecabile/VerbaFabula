@@ -6,20 +6,21 @@ public static class SettingDistribution
     public static void CopyPackages(string source, string destination)
     {
         if (Directory.Exists(destination)) throw new IOException("La destinazione delle ambientazioni deve essere nuova.");
-        SettingPackage.RejectLink(source);
-        foreach (var folder in Directory.EnumerateDirectories(source))
-        {
-            if (!File.Exists(Path.Combine(folder, SettingPackage.Manifest))) continue;
-            SettingPackage.CopyTo(folder, Path.Combine(destination, Path.GetFileName(folder)));
-        }
+        foreach (var catalog in OpenCatalogs(source))
+            foreach (var variant in catalog.Variants)
+                SettingPackage.CopyTo(variant.Path, Path.Combine(destination, variant.Id, variant.Language));
         Validate(destination);
     }
 
-    public static void Validate(string root)
+    public static void Validate(string root) => OpenCatalogs(root);
+
+    private static SettingCatalog[] OpenCatalogs(string root)
     {
         SettingPackage.RejectLink(root);
         var directories = Directory.GetDirectories(root);
-        if (directories.Length == 0) throw new InvalidDataException("La release deve contenere almeno un'ambientazione.");
-        foreach (var directory in directories) SettingPackage.Open(directory);
+        if (directories.Length == 0) throw AppMessage.Invalid("setting.empty");
+        if (directories.Distinct(StringComparer.OrdinalIgnoreCase).Count() != directories.Length)
+            throw AppMessage.Invalid("setting.path");
+        return directories.Select(SettingCatalog.Open).ToArray();
     }
 }

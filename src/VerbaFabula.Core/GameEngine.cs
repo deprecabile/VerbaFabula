@@ -11,7 +11,7 @@ public sealed partial class GameEngine(CampaignStore store, IAgentRunner runner,
 
     private readonly string configuration = Path.GetFullPath(settingsPath ?? Path.Combine(AppContext.BaseDirectory, "gioco.settings.json"));
 
-    public event Action<string, CampaignView?>? Progress;
+    public event Action<AppMessage, CampaignView?>? Progress;
 
     private static object WikiContext(CampaignData data, bool publicOnly = false)
     {
@@ -29,11 +29,23 @@ public sealed partial class GameEngine(CampaignStore store, IAgentRunner runner,
         return context;
     }
 
-    public async Task<CampaignView> CreateAsync(SettingInfo setting, string? character, CancellationToken ct)
+    public IReadOnlySet<string> SettingsRequiringTranslation(IReadOnlyList<SettingInfo> settings,
+        CampaignLanguage language, bool checkCache = true) =>
+        CampaignMaterials.Preview(settings, language, checkCache ? store.CacheFor(language) : null, instructions);
+
+    public Task<CampaignView> CreateAsync(SettingInfo setting, string? character, CancellationToken ct) =>
+        CreateAsync(setting, character, new CampaignLanguage(setting.Language), ct);
+
+    public async Task<CampaignView> CreateAsync(SettingInfo setting, string? character, CampaignLanguage language,
+        CancellationToken ct)
     {
-        ct.ThrowIfCancellationRequested();
-        return await PrepareScenesAsync(store.Create(setting, character), ct);
+        var (data, session) = await BeginCampaignAsync(setting, character, language, ct);
+        using (session) return await PrepareScenesAsync(data, ct);
     }
+
+    public Task<(CampaignData Data, IDisposable Session)> BeginCampaignAsync(SettingInfo setting, string? character,
+        CampaignLanguage language, CancellationToken ct) =>
+        store.CreateAsync(setting, character, language, instructions, runner, message => Progress?.Invoke(message, null), ct);
 
     public Task<CampaignView> PrepareAsync(string path, CancellationToken ct) =>
         PrepareScenesAsync(store.Read(path), ct, resuming: true);
@@ -49,17 +61,17 @@ public sealed partial class GameEngine(CampaignStore store, IAgentRunner runner,
     {
         var context = new
         {
-            world = data.Setting.Title, wiki = WikiContext(data, publicOnly: true),
+            campaignLanguage = data.Language, world = data.Setting.Title, wiki = WikiContext(data, publicOnly: true),
             data.CharacterName, data.Scene, data.LocationId, data.LocationName,
             data.Setting.Calendar, data.Setting.StartYear,
             recentScenes = RecentScenes(data, 12), conversation = data.AdvisorChat.TakeLast(12), question
         };
         using var workspace = CampaignWorkspace.Open(data, AgentRole.Advisor);
         ct.ThrowIfCancellationRequested();
-        var request = new AgentRequest(AgentRole.Advisor, instructions.Read(AgentRole.Advisor),
+        var request = new AgentRequest(AgentRole.Advisor, NarrativeInstructions.For(data).Read(AgentRole.Advisor),
             JsonSerializer.Serialize(context, Json), OutputSchema: null, WorkspacePath: workspace.Path);
         var result = await runner.RunAsync(request, ct);
-        RequireText(result.Output, "risposta del Consulente");
+        RequireText(result.Output);
         ct.ThrowIfCancellationRequested();
         return data with
         {
@@ -91,7 +103,7 @@ public sealed partial class GameEngine(CampaignStore store, IAgentRunner runner,
     // Each completed stage is durable. A retry after arriving in a town resumes at its plots.
     private async Task<CampaignView> PrepareScenesAsync(CampaignData data, CancellationToken ct, bool resuming = false)
     {
-        string? notice = data.ReviewWarning;
+        AppMessage? notice = data.ReviewWarning;
         // A failed curator must not permanently block a new arc. On an explicit retry,
         // use the last committed wiki if the review fails again and leave it pending.
         bool retryingReview = resuming && data.PendingWikiReview;
@@ -105,23 +117,23 @@ public sealed partial class GameEngine(CampaignStore store, IAgentRunner runner,
             if (data.Phase == CampaignPhase.Opening)
             {
                 data = await PreparePlotsAsync(data, ct);
-                Progress?.Invoke("Il Game Master sta aprendo la prima scena…", null);
+                Progress?.Invoke(new("engine.opening"), null);
                 data = await PlaySceneAsync(data, null, ct);
                 notice = data.ReviewWarning;
             }
 
             if (data.PendingWikiReview)
             {
-                Progress?.Invoke("Il Curatore sta aggiornando la wiki…", CampaignStore.View(data));
+                Progress?.Invoke(new("engine.curating"), CampaignStore.View(data));
                 try
                 {
                     data = await ReviewWikiAsync(data, ct);
                 }
                 catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException or OperationCanceledException))
                 {
-                    notice = JoinNotice(notice, $"Revisione della wiki rinviata. {ex.Message}");
+                    notice = AppMessage.Join(notice, new("engine.deferred"), AppMessage.FromException(ex));
                     if (!retryingReview && UnreviewedArcs(data.Plots, data).Any())
-                        return CampaignStore.View(data) with { Notice = notice + " Riprendi la preparazione prima del nuovo arco." };
+                        return CampaignStore.View(data) with { Notice = AppMessage.Join(notice, new("engine.beforeArc")) };
                 }
             }
             ct.ThrowIfCancellationRequested();
@@ -131,30 +143,27 @@ public sealed partial class GameEngine(CampaignStore store, IAgentRunner runner,
         catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))
         {
             var current = CampaignStore.View(store.Read(data.Path));
-            var reason = ex is OperationCanceledException ? "Operazione annullata." : ex.Message;
             return current with
             {
                 Interruption = ex is OperationCanceledException ? PreparationInterruption.Cancelled : PreparationInterruption.Failed,
-                Notice = JoinNotice(notice, "Partita salvata. " + reason +
-                    (current.NeedsPreparation ? " Puoi riprendere la preparazione." : ""))
+                Notice = AppMessage.Join(notice, new("engine.saved"), AppMessage.FromException(ex),
+                    current.NeedsPreparation ? new("engine.resume") : null)
             };
         }
     }
-
-    private static string JoinNotice(string? previous, string message) =>
-        previous is null ? message : previous + " " + message;
 
     private static IEnumerable<ChatLine> RecentScenes(CampaignData data, int count) =>
         data.History.Chat(advisor: false, includeCharacter: false).TakeLast(count);
 
     private Task<CampaignData> DefineCharacterAsync(CampaignData data, string? answer, CancellationToken ct)
     {
-        Progress?.Invoke("Il Game Master sta preparando la scheda del personaggio…", null);
+        Progress?.Invoke(new("engine.character"), null);
         return UpdateGameMasterAsync(data, async data =>
         {
             using var workspace = CampaignWorkspace.Open(data, AgentRole.GameMaster);
             var context = new Dictionary<string, object?>
             {
+                ["campaignLanguage"] = data.Language, ["nameLabel"] = data.Terms.NameLabel,
                 ["phase"] = "character", ["world"] = data.Setting.Title, ["wiki"] = WikiContext(data),
                 ["locationId"] = data.LocationId, ["scene"] = data.Scene, ["turn"] = data.Turn,
                 ["startYear"] = data.Setting.StartYear, ["calendar"] = data.Setting.Calendar,
@@ -168,13 +177,13 @@ public sealed partial class GameEngine(CampaignStore store, IAgentRunner runner,
             // One repair request for the entire draft, in the same detached workspace.
             for (int attempt = 0; ; attempt++)
             {
-                var (reply, nextSession) = await AskAsync<CharacterReply>(workspace, AgentRole.GameMaster,
-                    context, CharacterSchema, ct, new AgentConversation(session), instructions.ReadCharacterCreation());
+                var (reply, nextSession) = await AskAsync<CharacterReply>(data, workspace, AgentRole.GameMaster,
+                    context, CharacterSchema, ct, new AgentConversation(session), NarrativeInstructions.For(data).ReadCharacterCreation());
                 ct.ThrowIfCancellationRequested();
                 session = nextSession;
                 if (reply.Clarify)
                 {
-                    RequireText(reply.Question, "chiarimento sul personaggio");
+                    RequireText(reply.Question);
                     return data with
                     {
                         Phase = CampaignPhase.AwaitingAnswer, PreparationSession = session,
@@ -185,23 +194,22 @@ public sealed partial class GameEngine(CampaignStore store, IAgentRunner runner,
                 if (data.Wiki.Keys.Union(pages.Keys, StringComparer.Ordinal).Any(path =>
                     !path.StartsWith(ProtagonistWiki.Prefix, StringComparison.Ordinal) &&
                     data.Wiki.GetValueOrDefault(path) != pages.GetValueOrDefault(path)))
-                    throw new InvalidDataException("Durante la creazione puoi modificare solo la scheda del protagonista.");
-                var errors = ProtagonistWiki.ValidationErrors(pages, reply.CharacterName).ToList();
-                if (string.IsNullOrWhiteSpace(reply.CharacterName)) errors.Add("Manca il nome del personaggio.");
+                    throw AppMessage.Invalid("engine.onlyCharacter");
+                var errors = ProtagonistWiki.ValidationErrors(pages, reply.CharacterName, data.Terms).ToList();
                 if (errors.Count != 0)
                 {
                     if (attempt > 0)
-                        throw new InvalidDataException("Scheda incompleta. " + string.Join(" ", errors));
+                        throw AppMessage.Invalid("engine.incomplete");
                     context["validationErrors"] = errors;
                     context["characterName"] = reply.CharacterName;
-                    Progress?.Invoke("Il Game Master sta completando le sezioni mancanti…", null);
+                    Progress?.Invoke(new("engine.repair"), null);
                     continue;
                 }
                 return data with
                 {
                     Phase = CampaignPhase.Opening, PreparationSession = session,
                     CharacterName = reply.CharacterName,
-                    Wiki = CampaignWiki.RecordChanges(data.Wiki, pages, 0, null, AgentRole.GameMaster),
+                    Wiki = CampaignWiki.RecordChanges(data.Wiki, pages, 0, null, AgentRole.GameMaster, data.Terms, data.Setting.Calendar),
                     History = answer is null ? data.History : data.History.Append(0, new(answer))
                 };
             }
@@ -222,7 +230,7 @@ public sealed partial class GameEngine(CampaignStore store, IAgentRunner runner,
         new
         {
             phase = ideation ? "ideation" : "plots", premise = data.PendingPremise,
-            world = data.Setting.Title, wiki = WikiContext(data), data.CampaignId, data.Turn,
+            campaignLanguage = data.Language, world = data.Setting.Title, wiki = WikiContext(data), data.CampaignId, data.Turn,
             characterConversation = data.Turn != 0 ? null : data.History.Turni.FirstOrDefault(t => t.Turno == 0)?.Scambi
                 .Where(e => e.MessaggioConsulente is null),
             recentScenes = RecentScenes(data, 12),
@@ -236,34 +244,34 @@ public sealed partial class GameEngine(CampaignStore store, IAgentRunner runner,
 
     private async Task<CampaignData> ChoosePremiseAsync(CampaignData data, CancellationToken ct)
     {
-        Progress?.Invoke("L’Autore sta immaginando sei possibili avventure…", null);
+        Progress?.Invoke(new("engine.ideas"), null);
         using var workspace = CampaignWorkspace.Open(data, AgentRole.Author);
-        var (reply, _) = await AskAsync<PremiseReply>(workspace, AgentRole.Author,
-            AuthorContext(data, false, false, ideation: true), PremiseSchema, ct, prompt: instructions.ReadIdeation());
+        var (reply, _) = await AskAsync<PremiseReply>(data, workspace, AgentRole.Author,
+            AuthorContext(data, false, false, ideation: true), PremiseSchema, ct, prompt: NarrativeInstructions.For(data).ReadIdeation());
         var ideas = reply.Premises.Select(idea => idea?.Trim()).ToArray();
         if (ideas.Length != 6 || ideas.Any(string.IsNullOrWhiteSpace) ||
             ideas.Distinct(StringComparer.OrdinalIgnoreCase).Count() != ideas.Length)
-            throw new InvalidDataException("L’Autore deve proporre sei premesse distinte e non vuote.");
+            throw AppMessage.Invalid("engine.premises");
         return data with { PendingPremise = ideas[RandomNumberGenerator.GetInt32(ideas.Length)] };
     }
 
     private async Task<CampaignData> GeneratePlotsAsync(CampaignData data, bool needArc, bool needLocal, CancellationToken ct)
     {
-        Progress?.Invoke("L’Autore sta preparando le avventure…", null);
+        Progress?.Invoke(new("engine.plots"), null);
         using var workspace = CampaignWorkspace.Open(data, AgentRole.Author);
-        var (response, _) = await AskAsync<AuthorReply>(workspace, AgentRole.Author,
+        var (response, _) = await AskAsync<AuthorReply>(data, workspace, AgentRole.Author,
             AuthorContext(data, needArc, needLocal, ideation: false), AuthorSchema, ct);
         var drafts = response.Plots;
         if (drafts.Any(p => p is null || p.Kind is not ("arc" or "local"))
             || drafts.Count(p => p.Kind == "arc") != (needArc ? 1 : 0)
             || (needLocal ? drafts.Count(p => p.Kind == "local") is < 2 or > 3 : drafts.Any(p => p.Kind == "local")))
-            throw new InvalidDataException("L'autore ha restituito una selezione di trame incompleta.");
+            throw AppMessage.Invalid("engine.badPlots");
 
         var plots = data.Plots.ToList();
         foreach (var draft in drafts)
         {
-            RequireText(draft.Title, "titolo della trama");
-            RequireText(draft.Notes, "contenuto della trama");
+            RequireText(draft.Title);
+            RequireText(draft.Notes);
             var id = $"{draft.Kind}-{Guid.NewGuid():N}";
             plots.Add(new Plot(id, draft.Title, draft.Kind, data.LocationId, "active", draft.Notes));
         }
@@ -282,7 +290,7 @@ public sealed partial class GameEngine(CampaignStore store, IAgentRunner runner,
     {
         object SceneContext(bool continuing) => new
         {
-            phase = "scene", world = data.Setting.Title, wiki = WikiContext(data), opening = data.Turn == 0,
+            nameLabel = data.Terms.NameLabel, phase = "scene", campaignLanguage = data.Language, world = data.Setting.Title, wiki = WikiContext(data), opening = data.Turn == 0,
             data.CharacterName, data.Scene,
             data.Setting.Calendar, data.Setting.StartYear,
             data.Turn, data.LocationId, data.LocationName, data.PreparedLocations,
@@ -295,18 +303,18 @@ public sealed partial class GameEngine(CampaignStore store, IAgentRunner runner,
         using var workspace = CampaignWorkspace.Open(data, AgentRole.GameMaster);
         bool opening = data.Phase == CampaignPhase.Opening;
         var previous = opening ? data.PreparationSession : data.GameMasterSession;
-        var (response, session) = await AskAsync<TurnReply>(workspace, AgentRole.GameMaster,
-            SceneContext(false), TurnSchema, ct, new AgentConversation(previous,
+        var (response, session) = await AskAsync<TurnReply>(data, workspace, AgentRole.GameMaster,
+            SceneContext(false), TurnSchema(data.Setting.Calendar), ct, new AgentConversation(previous,
                 previous is null ? null : JsonSerializer.Serialize(SceneContext(true), Json)));
-        RequireText(response.Narration, "narrazione");
+        RequireText(response.Narration);
         var exchange = new Exchange(action, MessaggioGm: response.Narration);
         ct.ThrowIfCancellationRequested();
         if (response.Clarify)
         {
             if (data.Phase == CampaignPhase.Opening)
-                throw new InvalidDataException("La scheda è pronta. Il Game Master deve aprire la prima scena.");
+                throw AppMessage.Invalid("engine.firstScene");
             if (response.Scene is not null)
-                throw new InvalidDataException("Una richiesta di chiarimento deve avere scene impostato a null.");
+                throw AppMessage.Invalid("engine.response");
             return data with
             {
                 History = data.History.Append(data.Turn, exchange),
@@ -314,7 +322,7 @@ public sealed partial class GameEngine(CampaignStore store, IAgentRunner runner,
             };
         }
 
-        RequireText(response.CharacterName, "nome del personaggio");
+        RequireText(response.CharacterName);
         var scene = SceneValidation.Validate(response.Scene, data.Scene, data.Setting, opening: data.Turn == 0);
         var turn = data.Turn + 1;
         var history = data.History.Append(turn, exchange, scene);
@@ -325,20 +333,20 @@ public sealed partial class GameEngine(CampaignStore store, IAgentRunner runner,
         foreach (var update in response.PlotUpdates)
         {
             if (update is null || !seen.Add(update.Id) || update.Status is not ("active" or "resolved" or "abandoned"))
-                throw new InvalidDataException("Il Game Master ha restituito un aggiornamento trama non valido.");
+                throw AppMessage.Invalid("engine.badPlots");
             int index = plots.FindIndex(p => p.Id == update.Id && p.Status == "active");
-            if (index < 0) throw new InvalidDataException("Il Game Master ha indicato una trama sconosciuta o chiusa.");
+            if (index < 0) throw AppMessage.Invalid("engine.badPlots");
             var old = plots[index];
             bool wasKnown = followed.Contains(old.Id);
             if (((update.Discovered && !wasKnown) || (wasKnown && update.Status != "active"))
                 && string.IsNullOrWhiteSpace(response.JournalEntry))
-                throw new InvalidDataException("Manca la nota pubblica per una missione scoperta o conclusa.");
+                throw AppMessage.Invalid("engine.journal");
             plots[index] = old with { Status = update.Status, Notes = string.IsNullOrWhiteSpace(update.Notes) ? old.Notes : update.Notes };
             if (update.Discovered && !wasKnown) followed.Add(old.Id);
         }
         var journal = string.IsNullOrWhiteSpace(response.JournalEntry) ? data.Journal
             : string.Join("\n\n", new[] { data.Journal, response.JournalEntry.Trim() }.Where(s => s.Length > 0));
-        var wiki = CampaignWiki.RecordChanges(data.Wiki, workspace.ReadWiki(data, response.RemovePages), turn, scene, AgentRole.GameMaster);
+        var wiki = CampaignWiki.RecordChanges(data.Wiki, workspace.ReadWiki(data, response.RemovePages), turn, scene, AgentRole.GameMaster, data.Terms, data.Setting.Calendar);
         var interval = ReviewInterval(out var warning);
         bool review = data.PendingWikiReview || turn % interval == 0 || UnreviewedArcs(plots, data).Any();
         ct.ThrowIfCancellationRequested();
@@ -353,11 +361,11 @@ public sealed partial class GameEngine(CampaignStore store, IAgentRunner runner,
         };
     }
 
-    private async Task<(T Reply, AgentSession? Session)> AskAsync<T>(CampaignWorkspace workspace, AgentRole role, object context,
+    private async Task<(T Reply, AgentSession? Session)> AskAsync<T>(CampaignData data, CampaignWorkspace workspace, AgentRole role, object context,
         string schema, CancellationToken ct, AgentConversation? conversation = null, string? prompt = null)
     {
         ct.ThrowIfCancellationRequested();
-        var request = new AgentRequest(role, prompt ?? instructions.Read(role),
+        var request = new AgentRequest(role, prompt ?? NarrativeInstructions.For(data).Read(role),
             JsonSerializer.Serialize(context, Json), schema, conversation, workspace.Path);
         var result = await runner.RunAsync(request, ct);
         try
@@ -366,12 +374,12 @@ public sealed partial class GameEngine(CampaignStore store, IAgentRunner runner,
         }
         catch (JsonException ex)
         {
-            throw new InvalidDataException("Il modello ha restituito una risposta incompleta o non valida.", ex);
+            throw AppMessage.Invalid("engine.response", ex);
         }
     }
 
-    private static void RequireText(string? value, string field)
+    private static void RequireText(string? value)
     {
-        if (string.IsNullOrWhiteSpace(value)) throw new InvalidDataException($"Risposta incompleta: {field}.");
+        if (string.IsNullOrWhiteSpace(value)) throw AppMessage.Invalid("engine.response");
     }
 }

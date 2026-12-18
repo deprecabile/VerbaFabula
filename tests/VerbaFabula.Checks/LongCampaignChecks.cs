@@ -21,7 +21,7 @@ internal static class LongCampaignChecks
             Il risultato dei lavori si verifica all'interno. Il tagliando vale come preventivo.
             """);
         if (liveRunner is null)
-            await CheckCampaignAsync(root, settings, "fantasy", null);
+            await CheckCampaignAsync(root, settings, "high_fantasy", null);
         await CheckCampaignAsync(root, catalog, "quartiere", liveRunner);
     }
 
@@ -37,11 +37,11 @@ internal static class LongCampaignChecks
         var game = await engine.CreateAsync(setting, null, default);
         var path = game.Info.Path;
         var character = game.CharacterSections.ToArray();
-        Require(game.Turn == 1 && game.Scene is { Day: 1 } && MonthIs(game.Scene, "gennaio") && game.Notice is null,
+        Require(game.Turn == 1 && game.Scene is { Day: 1, Month: "1" } && game.Notice is null,
             "apertura della campagna di prova");
         for (int i = 0; i < 100; i++)
             game = await engine.ActAsync(path, "Passo la giornata al lavoro.", default);
-        Require(game.Turn == 101 && game.Scene is { LocationId: "trasferta", Day: 11 } && MonthIs(game.Scene, "aprile") &&
+        Require(game.Turn == 101 && game.Scene is { LocationId: "trasferta", Day: 11, Month: "4" } &&
             store.Read(path).Scene == game.Scene && game.CharacterSections.SequenceEqual(character),
             "cento turni in un altro luogo con scheda invariata");
         Require(scripted.Reviews.SequenceEqual([25, 50, 75, 100]), "revisione ogni 25 turni");
@@ -67,7 +67,7 @@ internal static class LongCampaignChecks
         if (liveRunner is null)
         {
             var history = JsonNode.Parse(File.ReadAllText(Path.Combine(path, "stato", "storico.json")))!["turni"]!.AsArray();
-            Require(game.Scene is { LocationName: "Soglia di casa", Day: 13 } && MonthIs(game.Scene, "aprile") &&
+            Require(game.Scene is { LocationName: "Soglia di casa", Day: 13, Month: "4" } &&
                 history.Count == 103 && history[0]!["scene"]?["day"]?.GetValue<int>() == 1 &&
                 history[^1]!["scene"]?.Deserialize<SceneState>(SceneJson) == game.Scene,
                 "cronologia delle scene dopo il ritorno e la riapertura");
@@ -91,7 +91,6 @@ internal static class LongCampaignChecks
     }
 
     private static bool Contains(string text, string value) => text.Contains(value, StringComparison.OrdinalIgnoreCase);
-    private static bool MonthIs(SceneState scene, string month) => scene.Month.Equals(month, StringComparison.OrdinalIgnoreCase);
     private static bool RecallsAgreement(string text, string code) =>
         Contains(text, code) && Contains(text, "Benassi") && (Contains(text, "17") || Contains(text, "diciassette"));
 
@@ -178,7 +177,7 @@ internal static class LongCampaignChecks
             return Reply(new
             {
                 clarify = false, narration, characterName = setting.DefaultCharacter,
-                scene = new SceneState(locationId, locationName, date.Day, date.ToString("MMMM", CultureInfo.GetCultureInfo("it-IT")),
+                scene = new SceneState(locationId, locationName, date.Day, date.Month.ToString(CultureInfo.InvariantCulture),
                     date.Year, "09:00", 16, "Nuvoloso"),
                 importantLocation = false,
                 journalEntry = "", removePages = Array.Empty<string>(), plotUpdates = Array.Empty<object>()

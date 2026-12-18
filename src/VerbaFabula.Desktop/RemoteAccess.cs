@@ -1,3 +1,4 @@
+using VerbaFabula.Core;
 using System.IO;
 using System.Text.Json;
 using System.Windows.Threading;
@@ -59,7 +60,7 @@ internal sealed class RemoteAccess : IRemoteAccess, IAsyncDisposable
                 if (options is null || !RemoteNetwork.ValidPort(options.Port)) throw new JsonException();
                 Preferences = options;
             }
-            catch (JsonException) { Status = "Configurazione non valida. Scegli di nuovo la rete e la porta."; }
+            catch (JsonException) { status = new("remote.invalid"); }
         }
         Server = new RemoteServer(session, root, new RemoteNotes());
         Network = new RemoteNetwork(root);
@@ -73,7 +74,8 @@ internal sealed class RemoteAccess : IRemoteAccess, IAsyncDisposable
     public RemotePreferences Preferences { get; private set; } = new();
     public string? LocalAddress { get; private set; }
     public string? IpAddress { get; private set; }
-    public string Status { get; private set; } = "Il server è spento. Puoi giocare sul PC.";
+    public string Status => Loc.Text(status);
+    private AppMessage status = new("remote.idle");
     public bool Busy => lifecycle.CurrentCount == 0;
     public event Action? Changed;
 
@@ -143,10 +145,10 @@ internal sealed class RemoteAccess : IRemoteAccess, IAsyncDisposable
         try
         {
             if (disposed || !Running) return;
-            Status = "Arresto del server in corso…";
+            status = new("remote.stopping");
             Changed?.Invoke();
             await StopCoreAsync();
-            Status = "Server arrestato. Puoi continuare a giocare sul PC.";
+            status = new("remote.stopped");
         }
         finally
         {
@@ -157,7 +159,7 @@ internal sealed class RemoteAccess : IRemoteAccess, IAsyncDisposable
 
     private async Task StartCoreAsync(RemoteAdapter adapter)
     {
-        Status = "Avvio del server…";
+        status = new("remote.starting");
         Changed?.Invoke();
         try
         {
@@ -169,21 +171,21 @@ internal sealed class RemoteAccess : IRemoteAccess, IAsyncDisposable
             {
                 await Network.AdvertiseAsync();
                 LocalAddress = RemoteNetwork.HttpsAddress(endpoint.Host, port);
-                Status = "Tieni il PC acceso e VerbaFabula aperto mentre giochi.";
+                status = new("remote.keep");
             }
             catch (InvalidOperationException)
             {
-                Status = "Usa l’indirizzo numerico mostrato qui sopra.";
+                status = new("remote.numeric");
             }
             if (Preferences.KeepAwake)
             {
                 try { Network.KeepAwake(true); }
-                catch (InvalidOperationException) { Status += " Windows non ha consentito il blocco della sospensione."; }
+                catch (InvalidOperationException) { status = AppMessage.Join(status, new("remote.sleepError"))!; }
             }
         }
         catch
         {
-            Status = "Avvio non riuscito. Verifica la rete privata e la disponibilità della porta.";
+            status = new("remote.startError");
             await StopCoreAsync();
             throw;
         }
@@ -205,14 +207,14 @@ internal sealed class RemoteAccess : IRemoteAccess, IAsyncDisposable
         try
         {
             if (disposed || !Running) return;
-            Status = "Rete cambiata. Verifica della connessione in corso…";
+            status = new("remote.networkCheck");
             Changed?.Invoke();
             await StopCoreAsync();
             var adapter = GetAdapters().FirstOrDefault(x => x.Id == Preferences.AdapterId);
             if (adapter is not null) await StartCoreAsync(adapter);
-            else Status = "Server arrestato. La rete privata scelta non è più disponibile.";
+            else status = new("remote.lost");
         }
-        catch (Exception ex) { Status = $"Impossibile ripristinare l’accesso remoto. {ex.Message}"; }
+        catch (Exception) { status = new("remote.restore"); }
         finally
         {
             lifecycle.Release();
@@ -232,4 +234,10 @@ internal sealed class RemoteAccess : IRemoteAccess, IAsyncDisposable
         }
         finally { lifecycle.Release(); }
     }
+}
+
+internal sealed class RemoteFailure(string key, Exception? inner = null) : InvalidOperationException(key, inner)
+{
+    internal static string Describe(Exception error) => error is RemoteFailure local
+        ? Loc.T(local.Message) : Loc.Text(AppMessage.FromException(error));
 }

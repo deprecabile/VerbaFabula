@@ -100,11 +100,14 @@ internal static class ProviderCli
         var runnerFiles = Path.GetDirectoryName(outputPath)!;
         var role = Enum.Parse<AgentRole>(File.ReadAllText(instructionPath));
         bool canWrite = role is AgentRole.GameMaster or AgentRole.WikiCurator;
+        bool translator = role == AgentRole.Translator;
         bool hasSchema = role != AgentRole.Advisor;
         var wiki = Path.Combine(workspace, "wiki");
         var readPermission = "\":minimal\"=\"read\", " + JsonSerializer.Serialize(workspace) + "=\"read\"";
         var writePermission = canWrite ? ", " + JsonSerializer.Serialize(wiki) + "=\"write\"" : "";
-        var expectedContext = resume is not null ? context == ResumeContext : context is Context or CheckRecovery;
+        var expectedContext = translator ? context == TranslationScenarios.Context :
+            resume is not null ? context == ResumeContext : context is Context or CheckRecovery;
+        var expectedSchema = translator ? TranslationScenarios.Schema : Schema;
         if (!args.Contains("--ignore-user-config") || !args.Contains("--ignore-rules") ||
             Config("default_permissions") != "\"verbafabula\"" ||
             Config("approval_policy") != "\"never\"" ||
@@ -118,9 +121,17 @@ internal static class ProviderCli
             !expectedContext || args.Contains(context) ||
             persistent != (role == AgentRole.GameMaster) ||
             (hasSchema ? Path.GetDirectoryName(Option("--output-schema")) != runnerFiles ||
-                File.ReadAllText(Option("--output-schema")) != Schema : args.Contains("--output-schema")))
+                File.ReadAllText(Option("--output-schema")) != expectedSchema : args.Contains("--output-schema")))
             throw new InvalidOperationException("Contratto del sottoprocesso non rispettato.");
 
+        if (translator)
+        {
+            if (Directory.Exists(wiki) || File.Exists(Path.Combine(workspace, "note.rtf")))
+                throw new InvalidDataException("Traduttore fuori dalla vista isolata.");
+            TranslationScenarios.CheckRequest(workspace, context);
+            await File.WriteAllTextAsync(outputPath, TranslationScenarios.Response);
+            return true;
+        }
         var title = File.ReadAllText(Path.Combine(workspace, "fonti", "indizio.md"));
         if (title != (resume == null ? "prima vista" : "seconda vista"))
             throw new InvalidDataException("La CLI non ha letto la vista aggiornata dal suo workspace.");

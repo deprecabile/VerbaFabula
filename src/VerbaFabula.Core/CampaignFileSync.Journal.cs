@@ -56,7 +56,7 @@ internal sealed partial class CampaignFileSync
         private readonly HashSet<string> directories = new(StringComparer.Ordinal);
 
         private static InvalidDataException Invalid() =>
-            new("La transazione del salvataggio è incompleta, danneggiata o estranea alla campagna.");
+            AppMessage.Invalid("save.transaction");
 
         private static void ValidatePath(string name)
         {
@@ -79,7 +79,7 @@ internal sealed partial class CampaignFileSync
                 {
                     var name = prefix + entry.Name;
                     if (entry.Attributes.HasFlag(FileAttributes.ReparsePoint) || !names.Add(name))
-                        throw new InvalidDataException("Collegamento o nome duplicato nello stato della campagna.");
+                        throw AppMessage.Invalid("save.invalid");
                     if (entry is DirectoryInfo)
                     {
                         if (name.StartsWith("wiki/", StringComparison.Ordinal))
@@ -96,8 +96,8 @@ internal sealed partial class CampaignFileSync
                 }
             }
             Visit(state, "");
-            if (!names.Contains("wiki")) throw new InvalidDataException("La wiki manca da questo salvataggio.");
-            if (!names.Contains("trame")) throw new InvalidDataException("Le trame mancano da questo salvataggio.");
+            if (!names.Contains("wiki")) throw AppMessage.Invalid("save.wiki");
+            if (!names.Contains("trame")) throw AppMessage.Invalid("save.plots");
             return sources;
         }
 

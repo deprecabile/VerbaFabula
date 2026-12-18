@@ -72,21 +72,21 @@ internal sealed partial class RemoteNetwork
         if (add)
         {
             if (adapter is null || !ValidPort(port))
-                throw new InvalidOperationException("Scegli una rete privata e una porta valida.");
+                throw new RemoteFailure("remote.selectPort");
             start.ArgumentList.Add(adapter.Id);
             start.ArgumentList.Add(adapter.Address.ToString());
             start.ArgumentList.Add(port.ToString(CultureInfo.InvariantCulture));
         }
         try
         {
-            using var helper = Process.Start(start) ?? throw new InvalidOperationException("Avvio della configurazione non riuscito.");
+            using var helper = Process.Start(start) ?? throw new RemoteFailure("remote.helper");
             await helper.WaitForExitAsync();
             if (helper.ExitCode != 0)
-                throw new InvalidOperationException("Configurazione firewall non riuscita. Verifica rete e autorizzazioni di Windows.");
+                throw new RemoteFailure("remote.firewallError");
         }
         catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
         {
-            throw new InvalidOperationException("Configurazione firewall annullata.");
+            throw new RemoteFailure("remote.firewallCancelled");
         }
     }
 
@@ -95,7 +95,7 @@ internal sealed partial class RemoteNetwork
         // Never grant an inbound exception to a shared framework host.
         var path = Environment.ProcessPath;
         return path is not null && Path.GetFileName(path).Equals("VerbaFabula.exe", StringComparison.OrdinalIgnoreCase)
-            ? path : throw new InvalidOperationException("Avvia VerbaFabula.exe per configurare il firewall.");
+            ? path : throw new RemoteFailure("remote.helperPath");
     }
 
     internal static bool TryFirewall(string[] args, out int exitCode)

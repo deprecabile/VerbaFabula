@@ -1,0 +1,16 @@
+{
+  "formatVersion": 2,
+  "language": "deu",
+  "title": "Die Länder der Sieben Gezeiten",
+  "description": "Auf Oria leben neun Völker auf drei Kontinenten, umgeben von vier großen Ozeanen. Deine Geschichte beginnt an der Furt von Veyra, wo die Flut des Mare di Sal flussaufwärts drängt.",
+  "startLocation": "veyra",
+  "calendar": "gregorian",
+  "startYear": 6541,
+  "properNames": [
+    "Oria", "Veyra", "Meridia", "Leth", "Dorven", "Principato delle Scale", "Isole di Rame",
+    "Auren", "Sahen", "Tirava", "Mare di Sal", "Oceano d'Ambra", "Oceano dei Tuoni",
+    "Oceano del Vespro", "Oceano Boreale", "Talva", "Sera Olmi", "Oris", "Neme",
+    "Casa dell'Argine", "Molo della Corda", "Loggia dei Misuratori", "Taverna del Salice"
+  ],
+  "defaultCharacter": "Iria del Guado"
+}

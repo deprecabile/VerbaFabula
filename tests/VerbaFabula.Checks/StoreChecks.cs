@@ -7,8 +7,8 @@ internal static class StoreChecks
     internal static async Task RunAsync(string root, string source)
     {
         var packs = Path.Combine(root, "ambientazioni");
-        var example = Path.Combine(packs, "fantasy");
-        var shippedFantasy = Path.Combine(source, "fantasy");
+        var example = Path.Combine(packs, "high_fantasy", "ita");
+        var shippedFantasy = Path.Combine(source, "high_fantasy", "ita");
         foreach (var file in Directory.EnumerateFiles(shippedFantasy, "*", SearchOption.AllDirectories))
         {
             var destination = Path.Combine(example, Path.GetRelativePath(shippedFantasy, file));
@@ -21,17 +21,26 @@ internal static class StoreChecks
         var manifest = Path.Combine(example, "ambientazione.json");
         var original = File.ReadAllText(manifest);
         var invalid = JsonNode.Parse(original)!;
+        invalid.AsObject().Remove("language");
+        File.WriteAllText(manifest, invalid.ToJsonString());
+        Check(store.ListSettings().Count == 0, "lingua originale obbligatoria");
+        invalid["language"] = "und";
+        File.WriteAllText(manifest, invalid.ToJsonString());
+        Check(store.ListSettings().Count == 0, "lingua originale non specificata");
+        invalid["language"] = "it";
+        File.WriteAllText(manifest, invalid.ToJsonString());
+        Check(store.ListSettings().Count == 0, "codice a due lettere escluso dal catalogo");
+        invalid["language"] = "ita";
         invalid["startYear"] = 10000;
         File.WriteAllText(manifest, invalid.ToJsonString());
         Check(store.ListSettings().Count == 0, "anno iniziale gregoriano fuori intervallo escluso dal catalogo");
         File.WriteAllText(manifest, original);
-        var cyber = Path.Combine(packs, "cyberpunk");
         const string world = "Ren è un pilota con un droide.";
         const string secret = "Il droide difettoso è la spia.";
         const string publicPort = "pubblica/darsena/porto.md";
         const string privateSecret = "privata/retroscena/segreti.md";
         const string port = "# Porto\n[Il mondo](../mondo.md#introduzione)";
-        TestSetting.Create(cyber, "Città orbitale", "porto", "Ren", world);
+        var cyber = TestSetting.Create(Path.Combine(packs, "cyberpunk"), "Città orbitale", "porto", "Ren", world);
         WritePackagePage(publicPort, port);
         WritePackagePage(privateSecret, secret + "\n[Il porto](../../pubblica/darsena/porto.md)");
         File.AppendAllText(PackagePage(cyber, "pubblica/indice.md"), "\n- [Porto](darsena/porto.md)\n");
@@ -40,17 +49,18 @@ internal static class StoreChecks
         CheckIncompatibleSettings(root);
         var export = Path.Combine(root, "ambientazioni-esportate");
         SettingDistribution.CopyPackages(packs, export);
+        var exportedCyber = Path.Combine(export, "cyberpunk", "ita");
         Check(Directory.GetDirectories(export).Length == 2 &&
-            File.ReadAllText(PackagePage(Path.Combine(export, "cyberpunk"), privateSecret)).StartsWith(secret) &&
-            File.ReadAllText(PackagePage(Path.Combine(export, "cyberpunk"), publicPort)) == port &&
-            File.Exists(Path.Combine(export, "cyberpunk", "personaggio.md")) &&
-            !File.Exists(Path.Combine(export, "cyberpunk", "appunti-locali.md")), "ambientazioni nella release");
+            File.ReadAllText(PackagePage(exportedCyber, privateSecret)).StartsWith(secret) &&
+            File.ReadAllText(PackagePage(exportedCyber, publicPort)) == port &&
+            File.Exists(Path.Combine(exportedCyber, "personaggio.md")) &&
+            !File.Exists(Path.Combine(exportedCyber, "appunti-locali.md")), "ambientazioni nella release");
         var orbital = store.ListSettings().Single(x => x.Id == "cyberpunk");
         WritePackagePage("pubblica/Registro.md", "Falso registro");
-        RefuseInvalid(() => store.Create(orbital, null), "riservati al gioco");
+        RefuseInvalid(() => store.Create(orbital, null), "setting.reserved");
         File.Delete(PackagePage(cyber, "pubblica/Registro.md"));
         WritePackagePage(ProtagonistWiki.Index, "# Profilo del pacchetto");
-        RefuseInvalid(() => store.Create(orbital, null), "riservat");
+        RefuseInvalid(() => store.Create(orbital, null), "setting.reserved");
         File.Delete(PackagePage(cyber, ProtagonistWiki.Index));
         Directory.Delete(Path.GetDirectoryName(PackagePage(cyber, ProtagonistWiki.Index))!);
         var campaigns = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => Task.Run(() => store.Create(fantasy, null))));
@@ -101,7 +111,7 @@ internal static class StoreChecks
         Check(load.ListCampaigns().Count == 4 && load.ListSettings().Count == 1, "cataloghi indipendenti");
         Check(File.ReadAllText(PackagePage(personal.Setting.Path, publicPort)) == port &&
             File.ReadAllText(Path.Combine(personal.Setting.Path, "personaggio.md")) ==
-                File.ReadAllText(Path.Combine(export, "cyberpunk", "personaggio.md")) &&
+                File.ReadAllText(Path.Combine(exportedCyber, "personaggio.md")) &&
             !File.Exists(PackagePage(personal.Setting.Path, "pubblica/registro.md")),
             "copia indipendente del pacchetto originale");
         const string encounter = "pubblica/darsena/incontro.md";
@@ -113,10 +123,10 @@ internal static class StoreChecks
             [continuity] = "# Continuità del mondo\nUna decisione ancora segreta."
         };
         changes.Remove(privateSecret);
-        var scene = new SceneState("porto", "Porto", 3, "Marzo", 2401, "08:00", 18, "Sereno");
-        var pages = CampaignWiki.RecordChanges(seed, changes, 1, scene, AgentRole.GameMaster);
+        var scene = new SceneState("porto", "Porto", 3, "3", 2401, "08:00", 18, "Sereno");
+        var pages = CampaignWiki.RecordChanges(seed, changes, 1, scene, AgentRole.GameMaster, personal.Terms, "gregorian");
         var secondTurn = new Dictionary<string, string>(pages) { [publicPort] = port + "\nUna banchina deserta." };
-        pages = CampaignWiki.RecordChanges(pages, secondTurn, 2, scene, AgentRole.GameMaster);
+        pages = CampaignWiki.RecordChanges(pages, secondTurn, 2, scene, AgentRole.GameMaster, personal.Terms, "gregorian");
         var publicRegister = pages["pubblica/registro.md"];
         var privateRegister = pages["privata/registro.md"];
         Check(publicRegister.Contains("Turno 1 · 3 Marzo 2401 · Game Master") && publicRegister.Contains("Turno 2") &&
@@ -126,11 +136,11 @@ internal static class StoreChecks
             !privateRegister.Contains("Turno 2"), "registri separati per visibilità e turno");
         var tampered = new Dictionary<string, string>(pages) { ["pubblica/registro.md"] = "Registro manomesso." };
         RefuseInvalid(() => CampaignWiki.RecordChanges(pages, tampered, 3, scene, AgentRole.GameMaster),
-            "registri della wiki");
+            "wiki.register");
         tampered = new Dictionary<string, string>(pages);
         tampered.Remove("privata/registro.md");
         RefuseInvalid(() => CampaignWiki.RecordChanges(pages, tampered, 3, scene, AgentRole.GameMaster),
-            "registri della wiki");
+            "wiki.register");
         var anomalies = CampaignWiki.Inspect(pages);
         Check(anomalies.Any(message => message.Contains("Pagina orfana") && message.Contains(encounter)) &&
             anomalies.Any(message => message.Contains("Collegamento interrotto") && message.Contains(privateSecret)),
@@ -140,11 +150,12 @@ internal static class StoreChecks
         var statePath = Path.Combine(personal.Path, "stato");
         var metadata = JsonNode.Parse(File.ReadAllText(Path.Combine(statePath, "campagna.json")))!.AsObject();
         Check(Directory.EnumerateDirectories(personal.Path).Select(Path.GetFileName).Order(StringComparer.Ordinal)
-                .SequenceEqual(["ambientazione", "stato"]) &&
+                .SequenceEqual(["ambientazione", "prompts", "stato"]) &&
             Directory.EnumerateFileSystemEntries(statePath).Select(Path.GetFileName).Order(StringComparer.Ordinal)
                 .SequenceEqual(["campagna.json", "storico.json", "trame", "wiki"]) &&
             !File.Exists(Path.Combine(personal.Path, "campagna.json")) && !File.Exists(Path.Combine(personal.Path, "storico.json")) &&
             metadata["revision"]!.GetValue<int>() == updated.Revision &&
+            metadata["language"]!["code"]!.GetValue<string>() == "ita" &&
             !metadata.ContainsKey("formatVersion") && !metadata.ContainsKey("folder") &&
             !metadata.ContainsKey("path") && !metadata.ContainsKey("plots") && !metadata.ContainsKey("history") &&
             !metadata["setting"]!.AsObject().ContainsKey("path"), "layout stabile e metadati portatili");
@@ -169,15 +180,15 @@ internal static class StoreChecks
         foreach (var target in new[] { "../../privata/indice.md", "../../%70rivata/indice.md" })
         {
             invalidWiki = new Dictionary<string, string>(pages) { [publicPort] = $"[Riservato]({target})" };
-            RefuseInvalid(() => load.Save(updated with { Wiki = invalidWiki }), "verso la wiki privata");
+            RefuseInvalid(() => load.Save(updated with { Wiki = invalidWiki }), "wiki.private");
         }
         invalidWiki = new Dictionary<string, string>(pages) { [publicPort] = "[Uscita](../../../personaggio.md)" };
-        RefuseInvalid(() => CampaignWiki.ValidatePage(publicPort, "[Nota][id]\n\n[id]:\n  ../../privata/indice.md"), "verso la wiki privata");
-        RefuseInvalid(() => CampaignWiki.ValidatePage(publicPort, "<a href='porto.md' src='../../privata/indice.md'>"), "verso la wiki privata");
-        RefuseInvalid(() => load.Save(updated with { Wiki = invalidWiki }), "esterno alla wiki");
+        RefuseInvalid(() => CampaignWiki.ValidatePage(publicPort, "[Nota][id]\n\n[id]:\n  ../../privata/indice.md"), "wiki.private");
+        RefuseInvalid(() => CampaignWiki.ValidatePage(publicPort, "<a href='porto.md' src='../../privata/indice.md'>"), "wiki.private");
+        RefuseInvalid(() => load.Save(updated with { Wiki = invalidWiki }), "wiki.external");
         invalidWiki = new Dictionary<string, string>(pages);
         invalidWiki.Remove("privata/indice.md");
-        RefuseInvalid(() => load.Save(updated with { Wiki = invalidWiki }), "conservare i propri indici");
+        RefuseInvalid(() => load.Save(updated with { Wiki = invalidWiki }), "wiki.index");
         Check(load.Read(personal.Path).Wiki.OrderBy(p => p.Key).SequenceEqual(pages.OrderBy(p => p.Key)),
             "wiki e stato precedenti dopo un aggiornamento invalido");
         using (var cancellation = new CancellationTokenSource())
@@ -245,7 +256,7 @@ internal static class StoreChecks
             File.Delete(badPage);
         }
         Directory.Move(nextWiki, Path.Combine(root, "wiki-di-prova"));
-        RefuseInvalid(() => load.Read(next.Path), "La wiki manca da questo salvataggio");
+        RefuseInvalid(() => load.Read(next.Path), "save.wiki");
         Check(!Directory.Exists(nextWiki) && File.Exists(Path.Combine(nextFolder, "campagna.json")),
             "partita incompleta conservata senza modifiche");
         TransactionChecks.Run(Path.Combine(root, "recupero"), packs, fantasy);
@@ -262,8 +273,7 @@ internal static class StoreChecks
     private static void CheckIncompatibleSettings(string root)
     {
         var catalog = Path.Combine(root, "ambientazioni-incompatibili");
-        var legacy = Path.Combine(catalog, "legacy");
-        TestSetting.Create(legacy, "Vecchio mondo", "porto", "Ren", "Una vecchia ambientazione.");
+        var legacy = TestSetting.Create(Path.Combine(catalog, "legacy"), "Vecchio mondo", "porto", "Ren", "Una vecchia ambientazione.");
         var manifest = Path.Combine(legacy, "ambientazione.json");
         string current = File.ReadAllText(manifest);
         var store = new CampaignStore(catalog, Path.Combine(root, "partite-incompatibili"));
@@ -279,10 +289,10 @@ internal static class StoreChecks
             old["privateDocuments"] = new JsonArray(JsonValue.Create("segreti.md"));
             string content = old.ToJsonString();
             File.WriteAllText(manifest, content);
-            List<string> errors = [];
+            List<AppMessage> errors = [];
             Check(store.ListSettings(errors.Add).Count == 0 &&
-                errors.Single().Contains("Formato di ambientazione incompatibile"), "diagnostica per ambientazioni legacy");
-            RefuseInvalid(() => store.Create(info, null), "Formato di ambientazione incompatibile");
+                errors.Single().HasCode("setting.format"), "diagnostica per ambientazioni legacy");
+            RefuseInvalid(() => store.Create(info, null), "setting.format");
             Check(File.ReadAllText(manifest) == content && !Directory.Exists(Path.Combine(root, "partite-incompatibili")),
                 "rifiuto del formato precedente senza modifiche o nuove campagne");
         }
@@ -291,9 +301,9 @@ internal static class StoreChecks
         var index = PackagePage(legacy, "pubblica/indice.md");
         string original = File.ReadAllText(index);
         File.WriteAllText(index, original + "\n[Segreti](../privata/indice.md)");
-        RefuseInvalid(() => store.Create(info, null), "verso la wiki privata");
+        RefuseInvalid(() => store.Create(info, null), "wiki.private");
         File.Delete(index);
-        RefuseInvalid(() => store.Create(info, null), "conservare i propri indici");
+        RefuseInvalid(() => store.Create(info, null), "wiki.index");
     }
 
     private static string PackagePage(string package, string page) => Path.Combine(package, "wiki", page);
@@ -301,7 +311,7 @@ internal static class StoreChecks
     private static void RefuseInvalid(Action operation, string message)
     {
         try { operation(); }
-        catch (InvalidDataException error) when (error.Message.Contains(message, StringComparison.Ordinal)) { return; }
+        catch (InvalidDataException error) when (AppMessage.FromException(error).Code == message) { return; }
         throw new InvalidOperationException($"Operazione non valida accettata: {message}.");
     }
 
@@ -364,7 +374,7 @@ internal static class StoreChecks
             File.SetAttributes(file, FileAttributes.ReadOnly);
             try
             {
-                RefuseDelete<IOException>(CampaignStore.View(locked).Info, "pulizia incompleta");
+                RefuseDelete<AppException>(CampaignStore.View(locked).Info, "pulizia incompleta");
                 var staged = Directory.EnumerateDirectories(Path.GetDirectoryName(locked.Path)!, ".eliminazione-*").Single();
                 file = Path.Combine(staged, Path.GetFileName(file));
                 Check(File.Exists(file) && !Directory.Exists(locked.Path) && store.ListCampaigns().Count == 0,

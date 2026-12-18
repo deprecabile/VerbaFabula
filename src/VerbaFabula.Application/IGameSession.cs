@@ -5,7 +5,8 @@ namespace VerbaFabula.Application;
 
 public interface IGameSessionHost : IGameSession
 {
-    void SetAgentAvailability(bool available, string? notice = null);
+    void SetAgentAvailability(bool available, AppMessage? notice = null);
+    void SetLanguages(string uiLanguage, CampaignLanguage? campaignLanguage);
 }
 
 public interface IGameSession
@@ -31,20 +32,25 @@ public interface IGameSession
 
 public enum CommandOutcome { Completed, Rejected, Cancelled, Failed }
 
-public sealed record CommandResult(CommandOutcome Outcome, string? Message = null, bool MessageRecorded = false);
+public sealed record CommandResult(CommandOutcome Outcome, AppMessage? Message = null, bool MessageRecorded = false);
 
 public enum GameOperation { Refresh, Create, Load, Delete, Act, Advise, ClearAdvisor, Prepare, Leave, Shutdown }
 
-public sealed record SettingEntry(string Id, string Title, string Description, string? DefaultCharacter);
+public sealed record SettingEntry(string Id, string Title, string Description, string? DefaultCharacter, string Language,
+    bool TranslationNeeded);
 public sealed record CampaignEntry(Guid Selection, string SettingId, string SettingTitle, int Number,
-    string CharacterName, DateTimeOffset UpdatedAt);
+    string CharacterName, DateTimeOffset UpdatedAt, CampaignLanguage Language);
 
 public sealed record GameCatalog(ImmutableArray<SettingEntry> Settings, ImmutableArray<CampaignEntry> Campaigns);
 
 public sealed record PlayingCampaign(Guid SessionId, string SettingTitle, int Number, string CharacterName,
     int Turn, CampaignPhase Phase, bool NeedsPreparation, SceneState? Scene, string Journal,
     ImmutableArray<ChatLine> GameChat, ImmutableArray<ChatLine> AdvisorChat,
-    ImmutableArray<CharacterSection> CharacterSections);
+    ImmutableArray<CharacterSection> CharacterSections)
+{
+    public required CampaignLanguage Language { get; init; }
+    public bool Gregorian { get; init; }
+}
 
 public sealed record GameSessionState
 {
@@ -52,10 +58,12 @@ public sealed record GameSessionState
     public GameCatalog Catalog { get; init; } = new([], []);
     public PlayingCampaign? Campaign { get; init; }
     public NotesState? Notes { get; init; }
+    public string UiLanguage { get; init; } = "eng";
+    public CampaignLanguage CampaignLanguage { get; init; } = new("eng");
     public bool AgentsAvailable { get; init; } = true;
-    public string? AgentNotice { get; init; }
-    public string? PreparationNotice { get; init; }
-    public string? Status { get; init; }
+    public AppMessage? AgentNotice { get; init; }
+    public AppMessage? PreparationNotice { get; init; }
+    public AppMessage? Status { get; init; }
     public GameOperation? Operation { get; init; }
     public long OperationId { get; init; }
     public bool Cancelling { get; init; }

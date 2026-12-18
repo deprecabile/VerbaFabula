@@ -7,8 +7,7 @@ internal static class LiveOpeningChecks
     internal static async Task RunAsync(string root, string repo, CliProvider provider)
     {
         var catalog = Path.Combine(root, "mondi");
-        var pack = Path.Combine(catalog, "borgo");
-        TestSetting.Create(pack, "Borgo dei Libri", "borgo", "Ada", """
+        var pack = TestSetting.Create(Path.Combine(catalog, "borgo"), "Borgo dei Libri", "borgo", "Ada", """
             Una tranquilla cittadina italiana con una biblioteca, una cartoleria e una piazza.
             La prima scena si apre al banco della biblioteca in un giorno feriale, alle 10 del mattino.
             """, "gregorian", 2030);
@@ -25,7 +24,7 @@ internal static class LiveOpeningChecks
         var game = await engine.CreateAsync(store.ListSettings().Single(), null, default);
         if (game.Notice != null || game.NeedsPreparation || game.Turn != 1 || game.Scene == null ||
             game.Phase != CampaignPhase.Playing || !probe.Selected || game.CharacterSections.Count != 10)
-            throw new InvalidDataException(game.Notice ?? "Apertura incompleta o estrazione assente.");
+            throw new InvalidDataException(game.Notice?.Code ?? "Apertura incompleta o estrazione assente.");
         var reopened = new CampaignStore(catalog, saves);
         var path = reopened.ListCampaigns().Single().Path;
         var loaded = reopened.LoadView(path);
@@ -38,11 +37,11 @@ internal static class LiveOpeningChecks
         var first = await engine.ActAsync(path, "Mi avvicino al banco e appoggio il taccuino aperto sul piano.", default);
         var session = reopened.Read(path).GameMasterSession;
         if (first.Turn != 2 || first.Notice != null || session == null)
-            throw new InvalidDataException(first.Notice ?? "Prima azione non risolta.");
+            throw new InvalidDataException(first.Notice?.Code ?? "Prima azione non risolta.");
         var resumed = new GameEngine(reopened, probe, settingsPath: Path.Combine(root, "gioco.settings.json"));
         var second = await resumed.ActAsync(path, "Scrivo la data di oggi sulla pagina e richiudo il taccuino.", default);
         if (second.Turn != 3 || second.Notice != null || reopened.Read(path).GameMasterSession != session)
-            throw new InvalidDataException(second.Notice ?? "Ripresa della conversazione di gioco fallita.");
+            throw new InvalidDataException(second.Notice?.Code ?? "Ripresa della conversazione di gioco fallita.");
         Console.WriteLine($"OK {provider} — prima scena e sessione di gioco ripresa al turno 3.");
     }
 

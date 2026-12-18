@@ -31,7 +31,7 @@ internal static class CampaignIsolationChecks
         var content = string.Join('\n', Directory.EnumerateFiles(cwd, "*", SearchOption.AllDirectories)
             .Select(File.ReadAllText).Append(input));
         if (Regex.Matches(content, @"PARTITA-[a-f0-9]{32}").Any(token => token.Value != marker.Value) ||
-            Regex.Matches(content, @"Isolamento-[a-z]+").Any(token => token.Value != world) ||
+            Regex.Matches(content, @"Isolamento-[a-z0-9]+(?:[-_][a-z0-9]+)*").Any(token => token.Value != world) ||
             content.Contains("NOTA-RISERVATA") || role == AgentRole.Advisor && content.Contains("SEGRETO-PRIVATO"))
             throw new InvalidDataException("La vista contiene informazioni di un’altra partita o di un altro ruolo.");
     }

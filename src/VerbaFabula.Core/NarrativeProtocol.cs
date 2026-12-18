@@ -46,9 +46,15 @@ internal static class NarrativeProtocol
     internal static readonly string CharacterSchema = JsonSerializer.Serialize(Obj(
         ("clarify", Bool), ("question", Str), ("characterName", Str)));
     internal static readonly string CuratorSchema = JsonSerializer.Serialize(Obj(("completed", Bool), ("removePages", Arr(Str))));
-    internal static readonly string TurnSchema = JsonSerializer.Serialize(Obj(
+    internal static string TurnSchema(string? calendar) =>
+        SceneValidation.IsGregorian(calendar) ? GregorianTurnSchema : CustomTurnSchema;
+
+    private static readonly string GregorianTurnSchema = BuildTurnSchema(Enum(SceneValidation.GregorianMonths));
+    private static readonly string CustomTurnSchema = BuildTurnSchema(Str);
+
+    private static string BuildTurnSchema(object month) => JsonSerializer.Serialize(Obj(
         ("clarify", Bool), ("narration", Str), ("characterName", Str),
-        ("scene", Nullable(Obj(("locationId", Str), ("locationName", Str), ("day", Int), ("month", Str),
+        ("scene", Nullable(Obj(("locationId", Str), ("locationName", Str), ("day", Int), ("month", month),
             ("year", Int), ("time", Str), ("temperatureC", Int), ("weather", Str)))),
         ("importantLocation", Bool),
         ("journalEntry", Str), ("removePages", Arr(Str)),

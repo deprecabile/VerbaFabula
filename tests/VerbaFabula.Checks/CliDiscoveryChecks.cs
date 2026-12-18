@@ -1,4 +1,5 @@
 using VerbaFabula.Agents;
+using VerbaFabula.Core;
 
 internal static class CliDiscoveryChecks
 {
@@ -8,6 +9,10 @@ internal static class CliDiscoveryChecks
         var user = Path.Combine(root, "utente");
         var store = new AgentPreferencesStore(root, user);
         File.Copy(Path.Combine(repo, AgentPreferencesStore.DefaultsFile), Path.Combine(root, AgentPreferencesStore.DefaultsFile));
+        var initialDefaults = Path.Combine(root, AgentPreferencesStore.DefaultsFile);
+        var initialJson = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(initialDefaults))!;
+        initialJson["active"] = "Antigravity";
+        File.WriteAllText(initialDefaults, initialJson.ToJsonString());
         var personal = Path.Combine(user, "agenti.json");
         var bin = Path.Combine(root, "con spazi");
         var local = Path.Combine(root, "Local");
@@ -35,8 +40,8 @@ internal static class CliDiscoveryChecks
 
         Touch(codex);
         var only = Discover();
-        Check(only.Available.Single().Id == CliProvider.Codex && only.Notice?.Contains("OpenAI Codex") == true &&
-            only.Notice.Contains("Google Antigravity") && only.Preferences.Active == CliProvider.Codex &&
+        var fallback = new AppMessage("agents.providerFallback", ("preferred", "Google Antigravity"), ("selected", "OpenAI Codex"));
+        Check(only.Available.Single().Id == CliProvider.Codex && only.Notice == fallback && only.Preferences.Active == CliProvider.Codex &&
             store.Load().Active == CliProvider.Antigravity && !File.Exists(personal) &&
             store.ResolveActive().Profile.Executable == codex, "solo Codex senza creare preferenze personali");
         var defaults = Path.Combine(root, AgentPreferencesStore.DefaultsFile);
@@ -90,8 +95,7 @@ internal static class CliDiscoveryChecks
             "percorso esplicito senza estensione");
         var third = both.Available[0] with { Id = (CliProvider)99, Name = "Simulato" };
         CliDefinition[] list = [.. both.Available, third];
-        Check(CliRegistry.FormatNames(list) == "Google Antigravity, OpenAI Codex o Simulato" &&
-            CliRegistry.Select(list, third.Id) == third && CliRegistry.Select(list[1..], list[0].Id) == list[1],
+        Check(CliRegistry.Select(list, third.Id) == third && CliRegistry.Select(list[1..], list[0].Id) == list[1],
             "scelta da un registro con tre provider");
     }
 

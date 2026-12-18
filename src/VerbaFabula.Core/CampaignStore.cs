@@ -11,12 +11,33 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
     private const string NotesFile = "note.rtf";
     private const string WriterLock = ".turno.lock";
 
-    public IReadOnlyList<SettingInfo> ListSettings(Action<string>? report = null) => Scan(settings, path =>
-        SettingPackage.Open(path).Info(Path.GetFileName(path), path), report).OrderBy(x => x.Title).ToList();
+    public IReadOnlyList<SettingInfo> ListSettings(Action<AppMessage>? report = null)
+    {
+        SettingPackage.RejectLink(settings);
+        if (!Directory.Exists(settings)) return [];
+        var catalog = new List<SettingInfo>();
+        foreach (var group in Directory.EnumerateDirectories(settings)
+            .GroupBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase))
+        {
+            try
+            {
+                if (group.Count() != 1) throw AppMessage.Invalid("setting.path");
+                catalog.Add(SettingCatalog.Open(group.Single()).Summary(new("ita")));
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or UnauthorizedAccessException)
+            {
+                report?.Invoke(AppMessage.Join(new("failure.catalogItem", ("name", group.Key!)), AppMessage.FromException(ex))!);
+            }
+        }
+        return catalog.OrderBy(entry => entry.Title).ToList();
+    }
+
+    public IReadOnlyList<SettingInfo> SettingsForLanguage(IReadOnlyList<SettingInfo> catalog, CampaignLanguage language) =>
+        catalog.Select(entry => SettingCatalog.For(entry).Summary(language)).ToList();
 
     public IReadOnlyList<CampaignInfo> ListCampaigns() => ListCampaigns(null);
 
-    public IReadOnlyList<CampaignInfo> ListCampaigns(Action<string>? report)
+    public IReadOnlyList<CampaignInfo> ListCampaigns(Action<AppMessage>? report)
     {
         return Scan(saves, path => Scan(path, ReadInfo, report)).SelectMany(entries => entries)
             .OrderBy(x => x.SettingTitle).ThenByDescending(x => x.UpdatedAt).ToList();
@@ -40,10 +61,33 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
 
     public CampaignData Create(SettingInfo setting, string? character, out IDisposable session)
     {
-        var source = Path.GetFullPath(setting.Path);
-        if (!SamePath(Path.GetDirectoryName(source), settings) || Path.GetFileName(source) != setting.Id)
-            throw new InvalidDataException("Ambientazione esterna al catalogo.");
-        SettingPackage.OpenManifest(source);
+        var created = CreateAsync(setting, character, new(setting.Language),
+            new NarrativeInstructions(Path.Combine(AppContext.BaseDirectory, "prompts")), null, _ => { }, default)
+            .GetAwaiter().GetResult();
+        session = created.Session;
+        return created.Data;
+    }
+
+    internal TranslationCache CacheFor(CampaignLanguage language) =>
+        new(Path.Combine(Directory.GetParent(saves)!.FullName, "multilang"), language);
+
+    internal async Task<(CampaignData Data, IDisposable Session)> CreateAsync(SettingInfo setting, string? character,
+        CampaignLanguage language, NarrativeInstructions prompts, IAgentRunner? runner, Action<AppMessage> progress,
+        CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (!language.IsValid) throw AppMessage.Invalid("engine.language");
+        if (!SettingPackage.IsSafeSegment(setting.Id))
+            throw AppMessage.Invalid("setting.path");
+        var source = Path.Combine(settings, setting.Id);
+        if (!SamePath(source, Path.GetFullPath(setting.Path)))
+            throw AppMessage.Invalid("setting.path");
+        SettingPackage.RejectLink(settings);
+        var matching = Directory.EnumerateDirectories(settings)
+            .Where(path => string.Equals(Path.GetFileName(path), setting.Id, StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (matching.Length != 1 || Path.GetFileName(matching[0]) != setting.Id)
+            throw AppMessage.Invalid("setting.path");
+        var variant = SettingCatalog.Open(source).Select(language);
         var parent = Path.Combine(saves, setting.Id);
         SettingPackage.RejectLink(saves);
         SettingPackage.RejectLink(parent);
@@ -54,24 +98,28 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
         {
             var snapshot = Path.Combine(stage, "ambientazione");
             var input = string.IsNullOrWhiteSpace(character) ? null : character;
-            var copied = SettingPackage.CopyTo(source, snapshot, input);
+            var (copied, terms) = await CampaignMaterials.PrepareAsync(variant, stage, input, language, CacheFor(language),
+                prompts, runner, progress, ct).ConfigureAwait(false);
+            var wiki = WikiSeed.Create(snapshot, terms);
+            ct.ThrowIfCancellationRequested();
             using var guard = Lock(parent, ".numerazione.lock");
             var number = checked(LastCampaignNumber(parent) + 1);
             var path = Path.Combine(parent, CampaignFolder(number));
             var data = new CampaignData
             {
                 Path = path, Number = number, Setting = copied.Info(setting.Id, Path.Combine(path, "ambientazione")),
-                CharacterInput = input,
-                CharacterName = copied.DefaultCharacter ?? "Personaggio personale",
-                CampaignId = Guid.NewGuid(), Wiki = WikiSeed.Create(snapshot)
+                CharacterInput = input, Language = language, Terms = terms,
+                CharacterName = copied.DefaultCharacter ?? terms.PersonalCharacter,
+                CampaignId = Guid.NewGuid(), Wiki = wiki
             };
-            data = Files.SaveState(stage, data, CancellationToken.None);
-            session = SessionLock(path);
+            data = Files.SaveState(stage, data, ct);
+            var session = SessionLock(path);
             try
             {
                 CampaignWorkspaceLink.Ensure(path, data.CampaignId, stage);
+                ct.ThrowIfCancellationRequested();
                 Directory.Move(stage, path);
-                return data;
+                return (data, session);
             }
             catch
             {
@@ -95,7 +143,7 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
         }
         catch (IOException ex) when (exclusive && (ex.HResult & 0xffff) == 32)
         {
-            throw new InvalidOperationException("La campagna è in uso. Chiudila prima di eliminarla.", ex);
+            throw AppMessage.Refused("save.inUse", ex);
         }
     }
 
@@ -121,7 +169,7 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
     private static void CheckSelection(CampaignInfo campaign, CampaignData data, string path, string id, int number)
     {
         if (Info(data, path, id, number) != campaign)
-            throw new InvalidOperationException("La campagna è cambiata. Aggiorna l’elenco e selezionala di nuovo.");
+            throw AppMessage.Refused("save.changed");
     }
 
     public void DeleteCampaign(CampaignInfo campaign)
@@ -152,7 +200,7 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
             try { RemoveTree(removed); }
             catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
             {
-                throw new IOException($"Campagna rimossa dall’elenco. Impossibile eliminare tutti i file in {removed}.", ex);
+                throw new AppException(new("save.cleanup"), ex);
             }
         }
     }
@@ -167,7 +215,7 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
             foreach (var entry in folder.EnumerateFileSystemInfos())
             {
                 if (entry.Attributes.HasFlag(FileAttributes.ReparsePoint))
-                    throw new InvalidDataException("La campagna contiene un collegamento su disco.");
+                    throw AppMessage.Invalid("save.invalid");
                 if (entry is DirectoryInfo child) pending.Push(child);
                 else using (OpenRegularFile(entry.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) { }
             }
@@ -184,6 +232,7 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
         var data = Files.ReadState(path);
         var snapshot = Path.Combine(path, "ambientazione");
         var setting = SettingPackage.OpenManifest(snapshot, includeDefaultCharacter: data.CharacterInput is null).Info(id, snapshot);
+        if (setting.Language != data.Language.Code) throw AppMessage.Invalid("save.invalid");
         CampaignWorkspaceLink.Ensure(path, data.CampaignId);
         return data with { Path = path, Number = number, Setting = setting };
     }
@@ -273,11 +322,14 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
             !data.Plots.Any(p => p.Kind == "arc" && p.Status == "active")), data.Scene)
     {
         Phase = data.Phase, PendingWikiReview = data.PendingWikiReview,
-        CharacterSections = ProtagonistWiki.Sections(data.Wiki)
+        CharacterSections = ProtagonistWiki.Sections(data.Wiki, data.Terms)
     };
 
     private static CampaignInfo Info(CampaignData data, string path, string id, int number) =>
-        new(path, id, data.Setting.Title, number, data.CharacterName, data.UpdatedAt) { CampaignId = data.CampaignId };
+        new(path, id, data.Setting.Title, number, data.CharacterName, data.UpdatedAt) {
+            CampaignId = data.CampaignId, Language = data.Language,
+            Gregorian = string.Equals(data.Setting.Calendar, "gregorian", StringComparison.OrdinalIgnoreCase)
+        };
 
     public CampaignData Save(CampaignData data, CancellationToken ct = default)
     {
@@ -316,7 +368,7 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
         try
         {
             if (!File.GetAttributes(path).HasFlag(FileAttributes.Directory))
-                throw new InvalidDataException($"Cartella della campagna non valida: {path}");
+                throw AppMessage.Invalid("save.invalid");
             return true;
         }
         catch (FileNotFoundException) { return false; }
@@ -327,7 +379,7 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
     {
         if (!Directory.Exists(path)) throw new DirectoryNotFoundException(path);
         if (!StateDirectoryExists(Path.Combine(path, "stato")))
-            throw new InvalidDataException("Stato della campagna mancante.");
+            throw AppMessage.Invalid("save.invalid");
     }
 
     private static void RemoveTree(string folder)
@@ -349,7 +401,7 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
         var parent = Path.GetDirectoryName(full);
         var number = CampaignNumber(full);
         if (parent is null || number == 0 || !SamePath(Path.GetDirectoryName(parent), saves))
-            throw new InvalidDataException("Percorso di campagna non valido.");
+            throw AppMessage.Invalid("save.invalid");
         SettingPackage.RejectLink(full);
         return (Path.GetFileName(parent), number);
     }
@@ -385,7 +437,7 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
         }
     }
 
-    private static List<T> Scan<T>(string root, Func<string, T> read, Action<string>? report = null)
+    private static List<T> Scan<T>(string root, Func<string, T> read, Action<AppMessage>? report = null)
     {
         List<T> result = [];
         if (!Directory.Exists(root)) return result;
@@ -394,8 +446,8 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
             try { SettingPackage.RejectLink(path); result.Add(read(path)); }
             catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or UnauthorizedAccessException)
             {
-                if (report != null && (CampaignNumber(path) > 0 || File.Exists(Path.Combine(path, SettingPackage.Manifest))))
-                    report($"{Path.GetFileName(path)} — {ex.Message}");
+                if (report != null && CampaignNumber(path) > 0)
+                    report(AppMessage.Join(new("failure.catalogItem", ("name", Path.GetFileName(path))), AppMessage.FromException(ex))!);
             }
         }
         return result;
@@ -408,7 +460,7 @@ public sealed class CampaignStore(string settingsRoot, string savesRoot)
         var stream = new FileStream(path, mode, access, share, bufferSize: 4096, options);
         try
         {
-            CampaignWiki.RequireSingleLink(stream, $"Collegamento fisico non ammesso: {path}");
+            CampaignWiki.RequireSingleLink(stream);
             return stream;
         }
         catch

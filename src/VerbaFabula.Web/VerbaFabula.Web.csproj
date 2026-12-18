@@ -5,9 +5,12 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../localization/NarrativePresentation.cs" Link="Localization/NarrativePresentation.cs" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../VerbaFabula.Application/VerbaFabula.Application.csproj" />
     <EmbeddedResource Include="Assets/*" LogicalName="web/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../localization/names.json" LogicalName="languages/names.json" />
+    <EmbeddedResource Include="../../localization/*.json" Exclude="../../localization/*.*.json;../../localization/names.json;../../localization/iso.json" LogicalName="localization/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../VerbaFabula.Desktop/Theme/Palette.xaml" LogicalName="palette" />
     <InternalsVisibleTo Include="VerbaFabula.Checks" />
   </ItemGroup>

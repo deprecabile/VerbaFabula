@@ -1,12 +1,15 @@
 using System.ComponentModel;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Markup;
 using System.Windows.Media;
 using VerbaFabula.Core;
 using VerbaFabula.Application;
 using VerbaFabula.Agents;
+using VerbaFabula.Localization;
 
 namespace VerbaFabula.Desktop;
 
@@ -15,10 +18,11 @@ public partial class MainWindow : Window
     private readonly IGameSessionHost session;
     private readonly AgentPreferencesStore preferences;
     private readonly string settingsRoot;
-    private readonly string? userDirectory;
+    private readonly string userDirectory;
     private RemoteAccess? remote;
     private bool editingSettings;
-    private string? dismissedAgentNotice;
+    private AppMessage? dismissedAgentNotice;
+    private AppMessage? displayedStatus;
     private GameSessionState rendered = new();
     private Guid? cursor;
     private int renderQueued;
@@ -30,14 +34,20 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         this.settingsRoot = settingsRoot;
-        this.userDirectory = userDirectory;
+        this.userDirectory = userDirectory ??
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VerbaFabula");
         this.session = session;
         this.preferences = preferences;
         preferences.Restored += PreferencesRestored;
-        GameMaster.Configure("Game Master", "Le tue azioni fanno avanzare la storia.",
-            "La scena iniziale comparirà qui.", "Invia azione", "Azione per il Game Master");
-        Advisor.Configure("Consulente", "Ragiona sugli indizi a tempo fermo.",
-            "Puoi chiedere consiglio sugli eventi o sul tuo equipaggiamento.", "Chiedi consiglio", "Domanda per il Consulente");
+        SettingsArea.OpenAi += DiscoverSettingsAgents;
+        SettingsArea.CloseRequested += CloseSettings;
+        SettingsArea.LanguageSaved += SaveLanguage;
+        SettingsArea.AiSaved += () => session.SetAgentAvailability(true);
+        Loc.Changed += LanguageChanged;
+        Language = XmlLanguage.GetLanguage(Loc.Culture.IetfLanguageTag);
+        session.SetLanguages(Loc.Language, Loc.PreferredCampaignLanguage);
+        GameMaster.Configure("gm");
+        Advisor.Configure("advisor");
         GameMaster.Submitted += async (_, _) => await SendAsync(GameMaster);
         Advisor.Submitted += async (_, _) => await SendAsync(Advisor);
         Advisor.ClearChatButton.Visibility = Visibility.Visible;
@@ -84,6 +94,7 @@ public partial class MainWindow : Window
         cursor = update.Cursor;
         rendered = next;
         if (update.SettingsChanged) ShowSettings(next.Catalog);
+        else if (update.Changed(SessionField.CampaignLanguage)) ShowNewCampaignLanguage();
         if (update.CampaignsChanged)
             ShowSaves(next.Catalog, next.Operation == GameOperation.Delete ||
                 next.Catalog.Campaigns.Length < previous.Catalog.Campaigns.Length);
@@ -107,17 +118,20 @@ public partial class MainWindow : Window
         else
         {
             Title = "VerbaFabula";
-            GameNav.Visibility = SessionArea.Visibility = Visibility.Collapsed;
-            MenuArea.Visibility = Visibility.Visible;
+            GameNav.Visibility = Visibility.Collapsed;
         }
+        ShowCentralArea();
         ShowAgentBanner(next);
-        SetStatus(next.CanPrepare && next.Status == next.PreparationNotice ? null : next.Status);
+        if (update.IsFull || previous.Idle != next.Idle || previous.CanPrepare != next.CanPrepare ||
+            !Equals(previous.Status, next.Status) || !Equals(previous.PreparationNotice, next.PreparationNotice))
+            ShowStatus(next);
         UpdateControls();
     }
 
     private async void MenuNavClick(object sender, RoutedEventArgs e)
     {
         if (rendered.Campaign is not { } campaign) return;
+        CloseSettings();
         var result = await session.LeaveCampaignAsync(campaign.SessionId, rendered.OperationId);
         Render();
         if (result.Outcome == CommandOutcome.Cancelled) FocusNotes();
@@ -127,6 +141,7 @@ public partial class MainWindow : Window
     {
         preferences.Restored -= PreferencesRestored;
         session.StateChanged -= SessionStateChanged;
+        Loc.Changed -= LanguageChanged;
         base.OnClosed(e);
     }
 
@@ -137,13 +152,13 @@ public partial class MainWindow : Window
         Dispatcher.Invoke(() =>
         {
             var providerName = CliRegistry.Get(provider).Name;
-            var message = $"Le impostazioni IA non erano valide. Ho ripristinato i valori predefiniti.\n" +
-                $"CLI attiva: {providerName}\nCopia delle impostazioni precedenti: {backup}";
+            var message = Loc.T("settings.ai.restored", ("provider", providerName), ("backup", backup));
+            string title = Loc.T("settings.ai.restoredTitle");
             var current = session.Current;
             if (!current.Cancellable)
-                MessageBox.Show(this, message, "Impostazioni IA ripristinate", MessageBoxButton.OK, MessageBoxImage.Information);
-            else if (MessageBox.Show(this, message + $"\n\nInviare la richiesta a {providerName}?",
-                "Impostazioni IA ripristinate", MessageBoxButton.YesNo, MessageBoxImage.Question,
+                MessageBox.Show(this, message, title, MessageBoxButton.OK, MessageBoxImage.Information);
+            else if (MessageBox.Show(this, message + "\n\n" + Loc.T("settings.ai.sendConfirm", ("provider", providerName)),
+                title, MessageBoxButton.YesNo, MessageBoxImage.Question,
                 MessageBoxResult.No) != MessageBoxResult.Yes)
                 session.CancelCurrentOperation(current.OperationId);
         });
@@ -151,42 +166,100 @@ public partial class MainWindow : Window
 
     private CliSelection? DiscoverAgents()
     {
+        if (!session.Current.Idle) return null;
+        CliSelection selection;
         try
         {
-            var selection = preferences.Discover();
-            bool available = selection.Available.Count > 0;
-            session.SetAgentAvailability(available, available ? selection.Notice :
-                $"VerbaFabula ha bisogno di una CLI IA per funzionare. Installa {CliRegistry.Names} oppure verifica il PATH di Windows.");
-            return selection;
+            selection = preferences.Discover();
         }
-        catch (Exception ex) when (ex is System.IO.InvalidDataException or System.IO.IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is AppException or InvalidDataException or IOException or UnauthorizedAccessException)
         {
-            session.SetAgentAvailability(false, "Impossibile leggere le impostazioni IA. Controlla la configurazione sul PC.");
-            MessageBox.Show(this, ex.Message, "Impostazioni IA", MessageBoxButton.OK, MessageBoxImage.Warning);
+            if (SetAgentAvailability(false, new("settings.ai.unreadable")))
+                MessageBox.Show(this, Loc.Text(AppMessage.FromException(ex)), Loc.T("settings.ai"),
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
             return null;
         }
+        bool available = selection.Available.Count > 0;
+        return SetAgentAvailability(available, available ? selection.Notice :
+            new AppMessage("desktop.banner.needCli", ("providers", string.Join(", ", CliRegistry.All.Select(cli => cli.Name)))))
+            ? selection : null;
     }
 
-    private void AgentSettingsClick(object sender, RoutedEventArgs e)
+    private bool SetAgentAvailability(bool available, AppMessage? notice)
+    {
+        try { session.SetAgentAvailability(available, notice); }
+        catch (AppException ex) when (ex.Error.Code == "session.agentsBusy") { return false; }
+        return true;
+    }
+
+    private void SettingsClick(object sender, RoutedEventArgs e)
+    {
+        if (sender == BannerSettings)
+        {
+            if (editingSettings && SettingsArea.Sections.SelectedIndex == 1) SettingsArea.Sections.Focus();
+            else OpenSettings(ai: true);
+        }
+        else if (editingSettings) CloseSettings();
+        else OpenSettings(ai: false);
+    }
+
+    private void OpenSettings(bool ai)
     {
         editingSettings = true;
+        ShowCentralArea();
         UpdateControls();
-        try
+        SettingsArea.Open(ai);
+    }
+
+    private void CloseSettings()
+    {
+        if (!editingSettings) return;
+        SettingsArea.Close();
+        editingSettings = false;
+        ShowCentralArea();
+        UpdateControls();
+        SettingsButton.Focus();
+    }
+
+    private void ShowCentralArea()
+    {
+        var settings = editingSettings ? Visibility.Visible : Visibility.Collapsed;
+        var menu = !editingSettings && rendered.Campaign is null ? Visibility.Visible : Visibility.Collapsed;
+        var campaign = !editingSettings && rendered.Campaign is not null ? Visibility.Visible : Visibility.Collapsed;
+        SettingsArea.Visibility = settings;
+        MenuArea.Visibility = menu;
+        SessionArea.Visibility = campaign;
+    }
+
+    private void DiscoverSettingsAgents()
+    {
+        if (!editingSettings || !session.Current.Idle) return;
+        SettingsArea.SetAi(preferences, DiscoverAgents());
+        Render();
+    }
+
+    private void SaveLanguage(string tag, CampaignLanguage? campaign) => Loc.Save(userDirectory, tag, campaign);
+
+    private void LanguageChanged(object? sender, EventArgs e)
+    {
+        Language = XmlLanguage.GetLanguage(Loc.Culture.IetfLanguageTag);
+        session.SetLanguages(Loc.Language, Loc.PreferredCampaignLanguage);
+        SettingsArea.RefreshLanguage();
+        GameMaster.RefreshLanguage();
+        Advisor.RefreshLanguage();
+        ShowSettings(session.Current.Catalog);
+        if (rendered.Campaign is { } campaign)
         {
-            if (session.Current.Idle && DiscoverAgents() is { } selection)
-            {
-                Render();
-                if (new AgentSettingsWindow(preferences, selection) { Owner = this }.ShowDialog() == true)
-                    session.SetAgentAvailability(true);
-            }
+            ShowCampaignTitle(campaign);
+            ShowTurnHeader(campaign);
+            ShowSceneHeader(campaign);
+            if (string.IsNullOrWhiteSpace(campaign.Journal)) ShowEmptyJournal();
+            CharacterSheet.RefreshLanguage(campaign);
         }
-        catch (Exception ex) { SetStatus(ex.Message); }
-        finally
-        {
-            editingSettings = false;
-            Render();
-            UpdateControls();
-        }
+        ShowNotesStatus(rendered.Notes);
+        ShowAgentBanner(rendered);
+        SetStatus(displayedStatus);
+        if (remote is not null) RemoteChanged();
     }
 
     private void RemoteAccessClick(object sender, RoutedEventArgs e)
@@ -201,7 +274,7 @@ public partial class MainWindow : Window
             }
             new RemoteAccessWindow(remote) { Owner = this }.ShowDialog();
         }
-        catch (Exception ex) { SetStatus($"Accesso remoto non disponibile. {ex.Message}"); }
+        catch (Exception ex) { SetStatus(AppMessage.Join(new AppMessage("desktop.remote.unavailable"), AppMessage.FromException(ex))); }
     }
 
     private void RemoteChanged()
@@ -211,12 +284,36 @@ public partial class MainWindow : Window
         System.Windows.Automation.AutomationProperties.SetHelpText(RemoteAccessButton, remote.Status);
     }
 
+    private void CatalogSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        bool compact = e.NewSize.Height < 425;
+        CatalogHeader.Height = compact ? 48 : 102;
+        CatalogTitle.FontSize = compact ? 30 : 44;
+        EmptyLibraryIcon.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        foreach (var heading in new[] { NewHeading, LoadHeading })
+        {
+            heading.FontSize = compact || e.NewSize.Width < 850 ? 22 : 29;
+            heading.Margin = new Thickness(0, 0, 0, compact ? 8 : 20);
+            ((Grid)heading.Parent).Margin = compact ? new Thickness(14, 12, 14, 12) : new Thickness(24, 20, 24, 20);
+        }
+    }
+
     private void ShowSettings(GameCatalog catalog)
     {
         var previousSetting = (SettingsList.SelectedItem as SettingEntry)?.Id;
-        SettingsList.ItemsSource = catalog.Settings;
-        SettingsList.SelectedItem = catalog.Settings.FirstOrDefault(x => x.Id == previousSetting) ?? catalog.Settings.FirstOrDefault();
+        var settings = catalog.Settings.Select(Loc.Preview).ToArray();
+        SettingsList.ItemsSource = settings;
+        SettingsList.SelectedItem = settings.FirstOrDefault(x => x.Id == previousSetting) ?? settings.FirstOrDefault();
         UpdateSetting();
+    }
+
+    private sealed class CampaignGroup : GroupDescription
+    {
+        public override object GroupNameFromItem(object item, int level, System.Globalization.CultureInfo culture)
+        {
+            var campaign = (CampaignEntry)item;
+            return (campaign.SettingId, campaign.SettingTitle);
+        }
     }
 
     private void ShowSaves(GameCatalog catalog, bool clearSelection)
@@ -224,7 +321,7 @@ public partial class MainWindow : Window
         var previousSave = (SavesList.SelectedItem as CampaignEntry)?.Selection;
         var saves = catalog.Campaigns.Select(info => info with { UpdatedAt = info.UpdatedAt.ToLocalTime() }).ToList();
         var view = new ListCollectionView(saves);
-        view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(CampaignEntry.SettingId)));
+        view.GroupDescriptions.Add(new CampaignGroup());
         SavesList.ItemsSource = view;
         SavesList.SelectedItem = clearSelection ? null :
             saves.FirstOrDefault(x => x.Selection == previousSave) ?? saves.FirstOrDefault();
@@ -240,16 +337,32 @@ public partial class MainWindow : Window
     private void UpdateSetting()
     {
         var setting = SettingsList.SelectedItem as SettingEntry;
-        SettingDescription.Text = setting?.Description ?? $"Nessuna ambientazione disponibile. Aggiungi un pacchetto in {settingsRoot} e aggiorna l’elenco.";
+        SettingDescription.Text = setting?.Description ?? Loc.T("desktop.catalog.noSettings", ("path", settingsRoot));
+        SettingDescription.FlowDirection = NarrativeText.Direction(SettingDescription.Text);
         PresetName.Text = setting?.DefaultCharacter ?? "";
+        PresetName.FlowDirection = NarrativeText.Direction(PresetName.Text);
+        ShowNewCampaignLanguage();
         UpdateControls();
+    }
+
+    private void ShowNewCampaignLanguage()
+    {
+        var target = session.Current.CampaignLanguage;
+        NewCampaignLanguage.Text = Loc.T("desktop.catalog.narrativeLanguage", ("language", NarrativePresentation.Name(target, Loc.Language)));
+        TranslationWarning.Visibility = SettingsList.SelectedItem is SettingEntry { TranslationNeeded: true }
+            ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void SaveChanged(object sender, SelectionChangedEventArgs e)
     {
         UpdateControls();
     }
-    private void CharacterTextChanged(object sender, TextChangedEventArgs e) => UpdateControls();
+    private void CharacterTextChanged(object sender, TextChangedEventArgs e)
+    {
+        var input = (TextBox)sender;
+        input.FlowDirection = NarrativeText.Direction(input.Text);
+        UpdateControls();
+    }
 
     private void CharacterChoiceChanged(object sender, RoutedEventArgs e)
     {
@@ -285,17 +398,16 @@ public partial class MainWindow : Window
     private void ShowCampaign(SessionUpdate update, PlayingCampaign next, PlayingCampaign? previous, bool changing)
     {
         if (update.Changed(SessionField.SettingTitle) || update.Changed(SessionField.Number))
-            Title = $"{next.SettingTitle} • Campagna {next.Number} | VerbaFabula";
+            ShowCampaignTitle(next);
         if (update.Changed(SessionField.CharacterName) || update.Changed(SessionField.SettingTitle))
+        {
             CampaignHeader.Text = $"{next.CharacterName}  ·  {next.SettingTitle}";
+            CampaignHeader.FlowDirection = NarrativeText.Direction(CampaignHeader.Text);
+        }
         if (update.Changed(SessionField.Number) || update.Changed(SessionField.Turn))
-            TurnHeader.Text = $"Campagna {next.Number}  ·  Turno {next.Turn}";
+            ShowTurnHeader(next);
         if (update.Changed(SessionField.Phase) || previous?.Scene != next.Scene)
-            SceneHeader.Text = next.Scene is { } scene
-                ? $"{scene.LocationName} · {scene.Day} {scene.Month} {scene.Year}, {scene.Time} · {scene.TemperatureC}°C {scene.Weather}"
-                : next.Phase == CampaignPhase.AwaitingAnswer ? "Il Game Master attende un chiarimento sul personaggio."
-                : next.Phase == CampaignPhase.Character ? "Personaggio da completare."
-                : "Scena iniziale da completare.";
+            ShowSceneHeader(next);
         if (changing)
         {
             GameMaster.ClearSearch();
@@ -310,17 +422,52 @@ public partial class MainWindow : Window
             // The first entry replaces the empty journal's hint.
             if (update.Journal.AppendFrom is int from && !string.IsNullOrWhiteSpace(previous?.Journal))
                 JournalText.AppendText(next.Journal[from..]);
-            else
-                JournalText.Text = string.IsNullOrWhiteSpace(next.Journal)
-                    ? "Qui troverai le tue scoperte e le missioni emerse durante la storia." : next.Journal;
+            else if (string.IsNullOrWhiteSpace(next.Journal)) ShowEmptyJournal();
+            else JournalText.Text = next.Journal;
+            if (!string.IsNullOrWhiteSpace(next.Journal))
+                JournalText.FlowDirection = NarrativeText.Direction(next.Journal);
         }
-        MenuArea.Visibility = Visibility.Collapsed;
-        GameNav.Visibility = SessionArea.Visibility = Visibility.Visible;
+        GameNav.Visibility = Visibility.Visible;
         if (changing) SelectPage(showJournal: false);
     }
 
-    private void PlayNavClick(object sender, RoutedEventArgs e) => SelectPage(showJournal: false);
-    private void JournalNavClick(object sender, RoutedEventArgs e) => SelectPage(showJournal: true);
+    private void ShowCampaignTitle(PlayingCampaign campaign) =>
+        Title = Loc.T("desktop.campaign.title", ("title", campaign.SettingTitle), ("number", campaign.Number));
+
+    private void ShowTurnHeader(PlayingCampaign campaign) =>
+        TurnHeader.Text = Loc.T("desktop.campaign.turn", ("number", campaign.Number), ("turn", campaign.Turn));
+
+    private void ShowSceneHeader(PlayingCampaign campaign)
+    {
+        SceneHeader.Text = campaign.Scene is { } scene
+            ? Loc.T("desktop.campaign.scene", ("location", scene.LocationName), ("day", scene.Day),
+                ("month", NarrativePresentation.Month(scene.Month, campaign.Gregorian, Loc.Culture)), ("year", scene.Year), ("time", scene.Time),
+                ("temperature", scene.TemperatureC), ("weather", scene.Weather))
+            : Loc.T(campaign.Phase switch
+            {
+                CampaignPhase.AwaitingAnswer => "desktop.campaign.awaitingAnswer",
+                CampaignPhase.Character => "desktop.campaign.characterPending",
+                _ => "desktop.campaign.openingPending"
+            });
+    }
+
+    private void ShowEmptyJournal()
+    {
+        JournalText.Text = Loc.T("desktop.campaign.emptyJournal");
+        JournalText.FlowDirection = NarrativeText.Direction(JournalText.Text);
+    }
+
+    private void PlayNavClick(object sender, RoutedEventArgs e)
+    {
+        CloseSettings();
+        SelectPage(showJournal: false);
+    }
+
+    private void JournalNavClick(object sender, RoutedEventArgs e)
+    {
+        CloseSettings();
+        SelectPage(showJournal: true);
+    }
 
     private void SelectPage(bool showJournal)
     {
@@ -376,22 +523,27 @@ public partial class MainWindow : Window
     {
         bool missing = !state.AgentsAvailable;
         bool retry = state.CanPrepare;
-        if (state.AgentNotice != dismissedAgentNotice) dismissedAgentNotice = null;
+        if (!Equals(state.AgentNotice, dismissedAgentNotice)) dismissedAgentNotice = null;
         bool changed = !missing && state.Campaign is null && state.AgentNotice != null && dismissedAgentNotice == null;
         DismissAgentNotice.Visibility = changed ? Visibility.Visible : Visibility.Collapsed;
         AgentBanner.Visibility = missing || retry || changed ? Visibility.Visible : Visibility.Collapsed;
         RetryButton.Visibility = retry ? Visibility.Visible : Visibility.Collapsed;
-        BannerSettings.Visibility = missing ? Visibility.Visible : Visibility.Collapsed;
-        BannerTitle.Text = missing ? "Nessuna CLI IA disponibile" :
-            retry ? "Preparazione interrotta" : "CLI attiva modificata";
-        BannerText.Text = retry ? state.PreparationNotice ?? "Riprendi la preparazione dallo stato salvato." :
-            state.AgentNotice ?? "Apri Impostazioni IA per verificare le CLI disponibili.";
+        BannerSettings.Visibility = missing || changed ? Visibility.Visible : Visibility.Collapsed;
+        BannerTitle.Text = Loc.T(missing ? "desktop.banner.noCli" :
+            retry ? "desktop.banner.preparation" : "desktop.banner.changed");
+        BannerText.Text = retry
+            ? Loc.Text(state.PreparationNotice ?? new AppMessage("desktop.banner.resume"))
+            : Loc.Text(state.AgentNotice ?? new AppMessage("desktop.banner.openSettings"));
     }
 
-    private void SetStatus(string? text)
+    private void ShowStatus(GameSessionState state) =>
+        SetStatus(state.CanPrepare && Equals(state.Status, state.PreparationNotice) ? null : state.Status);
+
+    private void SetStatus(AppMessage? message)
     {
-        StatusText.Text = text ?? "";
-        StatusArea.Visibility = string.IsNullOrWhiteSpace(text) && rendered.Idle
+        displayedStatus = message;
+        StatusText.Text = Loc.Text(message);
+        StatusArea.Visibility = message is null && rendered.Idle
             ? Visibility.Collapsed : Visibility.Visible;
     }
 
@@ -401,7 +553,9 @@ public partial class MainWindow : Window
         MenuArea.IsEnabled = rendered.InMenu && !IsDeleteDialogOpen;
         RemoteAccessButton.IsEnabled = !closing && !rendered.Stopping && !IsDeleteDialogOpen;
         if (remote is not null) remote.Server.Paused = closing || editingSettings || IsDeleteDialogOpen;
-        BannerSettings.IsEnabled = AgentSettingsButton.IsEnabled = rendered.Idle && !IsDeleteDialogOpen;
+        SettingsButton.IsEnabled = !closing && !rendered.Stopping && !IsDeleteDialogOpen;
+        BannerSettings.IsEnabled = SettingsButton.IsEnabled && rendered.Idle;
+        SettingsArea.AiSection.IsEnabled = SettingsArea.AiPane.IsEnabled = rendered.Idle;
         SessionArea.IsEnabled = GameNav.IsEnabled = !rendered.Stopping && rendered.Operation != GameOperation.Leave;
         MenuNav.IsEnabled = rendered.CanLeave;
         CreateButton.IsEnabled = rendered.CanCreate && SettingsList.SelectedItem is SettingEntry
@@ -438,7 +592,7 @@ public partial class MainWindow : Window
             {
                 remote.Changed -= RemoteChanged;
                 try { await remote.DisposeAsync(); }
-                catch (Exception ex) { MessageBox.Show(this, ex.Message, "Chiusura accesso remoto"); }
+                catch (Exception ex) { MessageBox.Show(this, Loc.Text(AppMessage.FromException(ex)), Loc.T("desktop.remote.closing")); }
             }
             canClose = true;
             Close();

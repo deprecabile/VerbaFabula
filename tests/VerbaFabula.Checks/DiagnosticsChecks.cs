@@ -1,45 +1,45 @@
 using VerbaFabula.Agents;
+using VerbaFabula.Core;
 
 internal static class DiagnosticsChecks
 {
-    private const string Authentication = "Antigravity richiede l’accesso. Avvia agy nel terminale, accedi e riprova.";
-    private const string RateLimit = "Antigravity ha raggiunto il limite delle richieste. Riprova più tardi.";
-    private const string ResourceLimit = "Antigravity ha esaurito le risorse disponibili. Riprova più tardi.";
-    private const string Canceled = "Antigravity ha annullato la richiesta.";
-    private const string Interrupted = "Antigravity ha interrotto la richiesta.";
-    private const string Fallback = "Antigravity non ha completato la richiesta (codice 17).";
-    private const string NoExitCode = "Antigravity non ha completato la richiesta.";
+    private static readonly AppMessage Authentication = new("agents.antigravityAuthentication", ("provider", "Antigravity"));
+    private static readonly AppMessage RateLimit = new("agents.requestLimit", ("provider", "Antigravity"));
+    private static readonly AppMessage ResourceLimit = new("agents.resources", ("provider", "Antigravity"));
+    private static readonly AppMessage Canceled = new("agents.canceled", ("provider", "Antigravity"));
+    private static readonly AppMessage Interrupted = new("agents.interrupted", ("provider", "Antigravity"));
+    private static readonly AppMessage Fallback = new("agents.requestExit", ("provider", "Antigravity"), ("exitCode", 17));
+    private static readonly AppMessage NoExitCode = new("agents.requestFailed", ("provider", "Antigravity"));
 
     internal static Task RunAsync()
     {
-        Require("Codex senza riferimento", "Codex non ha completato la richiesta.",
+        Require("Codex senza riferimento", new("agents.requestFailed", ("provider", "Codex")),
             CliDiagnostics.Failure(CliProvider.Codex, new(CliFailure.Unknown)));
         Require("Antigravity senza riferimento", NoExitCode,
             CliDiagnostics.Failure(CliProvider.Antigravity, new(CliFailure.Unknown)));
         Require("Antigravity con riferimento", Fallback,
-            CliDiagnostics.Failure(CliProvider.Antigravity, new(CliFailure.Unknown, "17")));
+            CliDiagnostics.Failure(CliProvider.Antigravity, new(CliFailure.Unknown, 17)));
         // The presenter must not assign a meaning to a reference, even one a provider recognizes.
-        Require("riferimento senza associazione", "Codex non ha completato la richiesta (codice 2).",
-            CliDiagnostics.Failure(CliProvider.Codex, new(CliFailure.Unknown, "2")));
-        Require("argomenti Codex", "Codex non ha accettato gli argomenti di avvio.",
+        Require("riferimento senza associazione", new("agents.requestExit", ("provider", "Codex"), ("exitCode", 2)),
+            CliDiagnostics.Failure(CliProvider.Codex, new(CliFailure.Unknown, 2)));
+        Require("argomenti Codex", new("agents.invalidArguments", ("provider", "Codex")),
             CliDiagnostics.Failure(CliProvider.Codex, CodexAgentRunner.DiagnoseExit(2)));
-        Require("argomenti Antigravity", "Antigravity non ha accettato gli argomenti di avvio.",
+        Require("argomenti Antigravity", new("agents.invalidArguments", ("provider", "Antigravity")),
             AntigravityAgentRunner.DescribeFailure(new(2, "", "flags provided but not defined: -prova"), structuredOutput: true));
-        Require("argomenti Antigravity senza testo", "Antigravity non ha accettato gli argomenti di avvio.",
+        Require("argomenti Antigravity senza testo", new("agents.invalidArguments", ("provider", "Antigravity")),
             AntigravityAgentRunner.DescribeFailure(new(2, "", ""), structuredOutput: false));
-        Require("dati in conflitto con il codice Antigravity", "Antigravity non ha completato la richiesta (codice 2).",
+        Require("dati in conflitto con il codice Antigravity", new("agents.requestExit", ("provider", "Antigravity"), ("exitCode", 2)),
             AntigravityAgentRunner.DescribeFailure(new(2, "", """AGY_ERROR: {"status":"UNAUTHENTICATED"}"""), structuredOutput: true));
         CheckAntigravityErrorRecords();
         CheckAntigravityOutput();
         var missing = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "assente.exe");
-        return ExpectFailureAsync<InvalidOperationException>("avvio senza percorsi privati",
-            "Impossibile avviare assente.exe. Verifica l’installazione della CLI e il percorso dell’eseguibile.",
-            () => CliProcess.RunAsync(CliProcess.StartInfo(missing, Path.GetTempPath()), "", default));
+        return ExpectFailureAsync("avvio senza percorsi privati", new("agents.startFailed", ("provider", "Codex")),
+            () => CliProcess.RunAsync(CliProvider.Codex, CliProcess.StartInfo(missing, Path.GetTempPath()), "", default));
     }
 
     private static void CheckAntigravityErrorRecords()
     {
-        (string Label, string Error, string Expected)[] cases =
+        (string Label, string Error, AppMessage Expected)[] cases =
         [
             ("HTTP 401", """AGY_ERROR: {"error_code":401,"code_kind":"http","short_error":"token-di-prova","error_id":"019f2401-9429-7000-8000-0123456789ab"}""", Authentication),
             ("HTTP 429 con stato compatibile", """AGY_ERROR: {"status":"RESOURCE_EXHAUSTED","error_code":429,"code_kind":"http","retryable":true}""", RateLimit),
@@ -85,7 +85,7 @@ internal static class DiagnosticsChecks
 
     private static void CheckAntigravityOutput()
     {
-        (string Label, int ExitCode, string Output, string Expected)[] cases =
+        (string Label, int ExitCode, string Output, AppMessage Expected)[] cases =
         [
             ("metadati della risposta", 17, """
                 {"status":"ERROR","conversation_id":"019f2401-9429-7000-8000-0123456789ab","response":"Anno 2401. HTTP 401. Il segreto è nel pozzo.","structured_output":{"text":"HTTP 429"},"model":"model-401","effort":"high"}
@@ -118,20 +118,20 @@ internal static class DiagnosticsChecks
             AntigravityAgentRunner.DescribeFailure(new(17, """{"status":"SUCCESS","status":"CANCELED"}""", ""), structuredOutput: true));
     }
 
-    internal static async Task ExpectFailureAsync<T>(string label, string expected, Func<Task> run) where T : Exception
+    internal static async Task ExpectFailureAsync(string label, AppMessage expected, Func<Task> run)
     {
         try { await run(); }
-        catch (T e)
+        catch (Exception e)
         {
-            Require(label, expected, e.Message);
+            Require(label, expected, AppMessage.FromException(e));
             return;
         }
         throw new InvalidDataException($"Il controllo «{label}» ha accettato una richiesta fallita.");
     }
 
-    private static void Require(string label, string expected, string actual)
+    private static void Require(string label, AppMessage expected, AppMessage actual)
     {
         if (expected != actual)
-            throw new InvalidDataException($"Diagnosi CLI errata per {label}. Attesa «{expected}», ricevuta «{actual}».");
+            throw new InvalidDataException($"Diagnosi CLI errata per {label}. Codice atteso «{expected.Code}», ricevuto «{actual.Code}».");
     }
 }

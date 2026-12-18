@@ -41,22 +41,22 @@ internal static class CodexAgentRunner
                     if (probe is not null)
                         context += "\nEsegui questo comando PowerShell esattamente come scritto in una sola chiamata allo strumento.\n" +
                             CodexPermissionProbe.Command(probe);
-                    return CliProcess.RunAsync(start, context, timeout.Token);
+                    return CliProcess.RunAsync(CliProvider.Codex, start, context, timeout.Token);
                 }
                 var unchanged = resume.HasValue ? CliSession.CaptureWikiCheck(workspace) : null;
                 var process = await InvokeAsync(resume).ConfigureAwait(false);
                 if (resume.HasValue && process.ExitCode != 0 && IsMissingSession(process.Error, resume.Value))
                 {
                     if (process.ExitCode == InvalidArgumentsExitCode || unchanged?.Invoke() != true)
-                        throw new InvalidOperationException(CliDiagnostics.Failure(CliProvider.Codex,
-                            new(CliFailure.Unknown, process.ExitCode.ToString())));
+                        throw new AppException(CliDiagnostics.Failure(CliProvider.Codex,
+                            new(CliFailure.Unknown, process.ExitCode)));
                     resume = null;
                     // The failed process may have left a partial response.
                     File.Delete(response);
                     process = await InvokeAsync(null).ConfigureAwait(false);
                 }
                 if (process.ExitCode != 0)
-                    throw new InvalidOperationException(CliDiagnostics.Failure(CliProvider.Codex, DiagnoseExit(process.ExitCode)));
+                    throw new AppException(CliDiagnostics.Failure(CliProvider.Codex, DiagnoseExit(process.ExitCode)));
                 if (probe is not null)
                     probe.Evidence = CodexPermissionProbe.ReadEvidence(process.Output, probe);
                 var session = conversation is null ? null : ReadSession(process.Output, resume, workspace);
@@ -64,7 +64,7 @@ internal static class CodexAgentRunner
                 if (schema is null)
                 {
                     if (string.IsNullOrWhiteSpace(result))
-                        throw new InvalidOperationException("Codex ha terminato senza una risposta. Riprova il messaggio.");
+                        throw new AppException(new("agents.responseMissing", ("provider", "Codex")));
                     return new AgentResult(result);
                 }
                 using var document = CliOutput.ParseJson(result);
@@ -74,14 +74,12 @@ internal static class CodexAgentRunner
             }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested)
             {
-                throw new TimeoutException(CliDiagnostics.Timeout(CliProvider.Codex, options.TimeoutSeconds));
+                throw new AppException(CliDiagnostics.Timeout(CliProvider.Codex, options.TimeoutSeconds));
             }
             catch (Exception e) when (e is FileNotFoundException or JsonException)
             {
-                var message = schema is null
-                    ? "Codex ha terminato senza una risposta. Riprova il messaggio."
-                    : "Codex ha terminato senza una risposta JSON valida. Riprova il messaggio.";
-                throw new InvalidOperationException(message, e);
+                var code = schema is null ? "agents.responseMissing" : "agents.responseInvalidJson";
+                throw new AppException(new(code, ("provider", "Codex")), e);
             }
         }
         finally
@@ -107,7 +105,7 @@ internal static class CodexAgentRunner
                 return CliSession.Create(CliProvider.Codex, id, workspace);
             break;
         }
-        throw new InvalidDataException("Impossibile identificare la sessione del Game Master.");
+        throw new AppException(new("agents.sessionUnknown"));
     }
 
     private static ProcessStartInfo BuildStartInfo(string workspace, CliProfile options, AgentRequest request,
@@ -159,7 +157,7 @@ internal static class CodexAgentRunner
 
     internal static CliDiagnostic DiagnoseExit(int exitCode) =>
         exitCode == InvalidArgumentsExitCode ? new(CliFailure.InvalidArguments) :
-            new(CliFailure.Unknown, exitCode == 0 ? null : exitCode.ToString());
+            new(CliFailure.Unknown, exitCode == 0 ? null : exitCode);
 
     internal static Task<IReadOnlyList<CliModel>> ReadModelsAsync(string executable, CancellationToken ct) =>
         ModelCatalog.ReadAsync(CliProvider.Codex, executable, ["debug", "models"], ParseModels, ct, DiagnoseExit);

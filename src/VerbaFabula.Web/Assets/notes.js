@@ -1,3 +1,5 @@
+import { message, messageText, text } from "./locale.js";
+
 const editor = document.querySelector("#editor");
 const tools = [...document.querySelectorAll("[data-format]")];
 const status = document.querySelector("#noteStatus");
@@ -71,8 +73,16 @@ function capture() {
     return paragraphs;
 }
 
-function show(text, error = false) {
-    status.textContent = text;
+let displayed, appended;
+
+function localize() {
+    status.textContent = [messageText(displayed), messageText(appended)].filter(Boolean).join(" ");
+}
+
+function show(value = null, error = false, hint = null) {
+    displayed = value;
+    appended = hint;
+    localize();
     status.parentElement.classList.toggle("error", error);
     retry.hidden = !error;
 }
@@ -91,9 +101,9 @@ export function notesEditor(request) {
         editable(mode === "editing");
     }
 
-    function pause(message) {
+    function pause(value) {
         if (mode !== "conflict") setMode("error");
-        show(message + (dirty || pending ? " Copia le modifiche prima di chiudere la pagina." : ""), true);
+        show(value, true, dirty || pending ? message("web.client.copyNotes") : null);
     }
 
     function reset(id) {
@@ -113,7 +123,7 @@ export function notesEditor(request) {
         revision = sequence = 0;
         dirty = pending = false;
         setMode("closed");
-        show("");
+        show();
     }
 
     // All requests, including renewals, are ordered for each editor. A campaign
@@ -125,7 +135,7 @@ export function notesEditor(request) {
             try {
                 return await action(token);
             } catch (err) {
-                if (token === generation) pause(err.message);
+                if (token === generation) pause(err.localized ?? message("web.error.requestFailed"));
                 return false;
             }
         };
@@ -142,9 +152,9 @@ export function notesEditor(request) {
     }
 
     function report(result) {
-        if (mode === "reading") show("Sola lettura. Le note sono aperte in un’altra interfaccia.");
-        else if (dirty) show("Modifiche da inviare…");
-        else show(result.status || "Note personali escluse dalle richieste IA", result.error);
+        if (mode === "reading") show(message("web.client.notesReadOnly"));
+        else if (dirty) show(message("web.client.notesDirty"));
+        else show(message(result.statusCode || "notes.personal", result.status), result.error);
     }
 
     function open(discard = false) {
@@ -152,14 +162,14 @@ export function notesEditor(request) {
         if (mode === "closed") setMode("opening");
         return queue(async token => {
             if ((mode === "conflict") !== discard) return false;
-            if (mode === "opening") show("Apertura delle note…");
+            if (mode === "opening") show(message("web.client.notesOpening"));
             const result = await send(token, "open");
             if (!result) return false;
             const sameLease = result.editing && result.leaseId === leaseId && result.sequence === sequence;
             // After a failed release the PC can still be retrying its write. A
             // read-only open would return the older document from disk.
             if (pending && !result.editing && (result.pending || result.error)) {
-                pause("Salvataggio sul PC in attesa. Premi Riprova tra poco.");
+                pause(message("web.client.notesPending"));
                 return false;
             }
             // Losing the lease or a revision while offline must not overwrite
@@ -168,7 +178,7 @@ export function notesEditor(request) {
                 if (JSON.stringify(capture()) !== JSON.stringify(result.document)) {
                     setMode("conflict");
                     leaseId = null;
-                    show("Le note sono cambiate sul PC. Copia la tua bozza, poi premi Riprova per ricaricare.", true);
+                    show(message("web.client.notesConflict"), true);
                     if (result.editing) {
                         try {
                             await send(token, "release", { leaseId: result.leaseId });
@@ -222,7 +232,7 @@ export function notesEditor(request) {
                 pending = result.pending || result.error;
                 if (release) leaseId = null;
                 if (result.error) {
-                    pause(result.status || "Salvataggio sul PC non riuscito.");
+                    pause(message(result.statusCode || "notes.failed", result.status));
                     return false;
                 }
                 if (mode === "editing") report(result);
@@ -239,7 +249,7 @@ export function notesEditor(request) {
         if (mode !== "editing") return;
         dirty = true;
         clearTimeout(timer);
-        show("Modifiche da inviare…");
+        show(message("web.client.notesDirty"));
         timer = setTimeout(() => queue(update), 250);
     }
     editor.oninput = changed;
@@ -270,7 +280,7 @@ export function notesEditor(request) {
     });
     retry.onclick = () => {
         const discard = mode === "conflict";
-        if (discard && !confirm("Scartare la bozza locale e rileggere le note dal PC?")) return;
+        if (discard && !confirm(text("web.client.confirmDiscardNotes"))) return;
         return open(discard);
     };
     const recovery = document.querySelector("#recovery");
@@ -294,9 +304,9 @@ export function notesEditor(request) {
     }, 15000);
 
     return {
-        reset, open, release: () => finish(true), flush: () => finish(false),
+        reset, open, localize, release: () => finish(true), flush: () => finish(false),
         disconnect() {
-            if (mode === "editing") pause("Connessione al PC interrotta.");
+            if (mode === "editing") pause(message("web.client.disconnected"));
         },
         resume() { if (mode !== "closed") return open(); },
         refresh(state) {

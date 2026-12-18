@@ -256,10 +256,10 @@ internal sealed class ScriptedRunner : IAgentRunner
         if (CharacterQuestions > 0)
         {
             CharacterQuestions--;
-            CharacterFixture.Write(work, "Mira");
+            CharacterFixture.Write(work, "Mira", nameLabel: (string)context["nameLabel"]!);
             return """{"clarify":true,"question":"Qual è la tua storia?","characterName":""}""";
         }
-        CharacterFixture.Write(work, "Mira", incomplete: IncompleteCharacterOnce);
+        CharacterFixture.Write(work, "Mira", IncompleteCharacterOnce, (string)context["nameLabel"]!);
         if (IncompleteCharacterOnce)
         {
             incompleteWorkspace = work;
@@ -350,7 +350,7 @@ internal sealed class ScriptedRunner : IAgentRunner
                 var path = CharacterFixture.Page(work, $"privata/revisioni/protagonista-turno-{(int)context["turn"]!}.md");
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                 File.WriteAllText(path, "# Correzione della scheda\n\n## inventario.md\n" +
-                    $"Motivazione: Registrata la seconda bussola ricevuta in scena.\nFonti: {source}\n");
+                    $"{context["reasonLabel"]}: Registrata la seconda bussola ricevuta in scena.\n{context["sourcesLabel"]}: {source}\n");
             }
         }
         var callback = AfterReviewEditOnce;
@@ -391,7 +391,7 @@ internal sealed class ScriptedRunner : IAgentRunner
                 break;
         }
         var scene = context["scene"]?.Deserialize<SceneState>(SceneJson) ??
-            new SceneState(locationId, "Il molo", 1, "gennaio", (int?)context["startYear"] ?? 6541, "08:00", 12, "Sereno");
+            new SceneState(locationId, "Il molo", 1, "1", (int?)context["startYear"] ?? 6541, "08:00", 12, "Sereno");
         scene = scene with { LocationId = locationId, LocationName = locationId == "secondo-porto" ? "Il secondo porto" : "Il molo" };
         if (action == "parlo") scene = scene with { Weather = "Nebbia" };
         if (NextScene is { } nextScene)

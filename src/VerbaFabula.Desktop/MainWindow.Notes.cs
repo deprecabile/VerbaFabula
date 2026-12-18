@@ -14,12 +14,17 @@ public partial class MainWindow
         access = null;
         Notes.LoadDocument(null);
         Notes.SetReadOnly(true);
-        NotesTab.Header = "Note";
+        NotesTab.Header = Loc.T("notes.title");
     }
 
     private async void NotesVisibilityChanged(object sender, DependencyPropertyChangedEventArgs args)
     {
-        if (args.NewValue is true) await OpenNotesAsync();
+        if (editingSettings) return;
+        if (args.NewValue is true)
+        {
+            if (displayedNotes is null || access is NotesAccess.ReadOnly or NotesAccess.Unavailable)
+                await OpenNotesAsync();
+        }
         else if (displayedNotes is { } previous)
         {
             displayedNotes = null;
@@ -32,10 +37,10 @@ public partial class MainWindow
         if (session.Notes is not { } notes) return;
         displayedNotes = notes;
         access = null;
-        Notes.SetStatus("Apertura delle note…");
+        Notes.SetStatus(Loc.T("desktop.notes.opening"));
         Notes.SetReadOnly(true);
         var result = await notes.OpenAsync(Notes);
-        if (displayedNotes != notes || !Notes.IsVisible) return;
+        if (displayedNotes != notes || (!Notes.IsVisible && !editingSettings)) return;
         access = result;
         ShowNotesStatus(session.Current.Notes);
     }
@@ -43,14 +48,18 @@ public partial class MainWindow
     private void ShowNotesStatus(NotesState? state)
     {
         if (state is null) return;
-        NotesTab.Header = state.Error ? "Note ⚠" : "Note";
-        if (access is null) return;
+        NotesTab.Header = Loc.T(state.Error || access == NotesAccess.Unavailable ? "desktop.notes.warning" : "notes.title");
+        if (access is null)
+        {
+            if (displayedNotes is not null) Notes.SetStatus(Loc.T("desktop.notes.opening"));
+            return;
+        }
         if (access == NotesAccess.ReadOnly)
-            Notes.SetStatus("Sola lettura · Note aperte in un’altra interfaccia");
-        else if (access == NotesAccess.Unavailable && Notes.IsVisible)
-            Notes.SetStatus("Impossibile aprire note.rtf. Il file è rimasto intatto.", true);
+            Notes.SetStatus(Loc.T("desktop.notes.readOnly"));
+        else if (access == NotesAccess.Unavailable)
+            Notes.SetStatus(Loc.T("notes.openFailed"), true);
         else
-            Notes.SetStatus(state.Status, state.Error);
+            Notes.SetStatus(Loc.Text(state.Status), state.Error);
     }
 
     private async void SavePendingNotes(object? sender, EventArgs args)
@@ -60,6 +69,7 @@ public partial class MainWindow
 
     private void FocusNotes()
     {
+        CloseSettings();
         SelectPage(showJournal: false);
         NotesTab.IsSelected = true;
         Notes.UpdateLayout();

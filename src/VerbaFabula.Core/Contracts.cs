@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace VerbaFabula.Core;
 
-public enum AgentRole { GameMaster, Advisor, Author, WikiCurator }
+public enum AgentRole { GameMaster, Advisor, Author, WikiCurator, Translator }
 
 [JsonConverter(typeof(JsonStringEnumConverter<CampaignPhase>))]
 public enum CampaignPhase { Character, AwaitingAnswer, Opening, Playing }
@@ -12,21 +12,46 @@ public sealed record AgentSession(string Id);
 public sealed record AgentConversation(AgentSession? Previous = null, string? ResumeContext = null);
 // A null output schema requests plain text.
 public sealed record AgentRequest(AgentRole Role, string Instructions, string Context, string? OutputSchema = null,
-    AgentConversation? Conversation = null, string? WorkspacePath = null);
+    AgentConversation? Conversation = null, string? WorkspacePath = null, string? TranslationFile = null);
 public sealed record AgentResult(string Output, AgentSession? Session = null);
 public interface IAgentRunner
 {
     Task<AgentResult> RunAsync(AgentRequest request, CancellationToken ct);
 }
 
-public sealed record SettingInfo(string Id, string Title, string Description, string Path, string StartLocation,
+public sealed record CampaignLanguage(string Code, string? Name = null)
+{
+    public string Code { get; } = LanguageCode.Normalize(Code);
+
+    [JsonIgnore]
+    public bool IsValid => Code == "und"
+        ? !string.IsNullOrWhiteSpace(Name) && Name.Length <= 100 && Name == Name.Trim() && !Name.Any(char.IsControl)
+        : Name is null && ValidTag(Code);
+
+    public bool Matches(string language) => Code != "und" && Code == LanguageCode.Normalize(language);
+
+    internal bool SamePrimary(string language) => Code != "und" &&
+        Code.Split('-')[0] == LanguageCode.Normalize(language).Split('-')[0];
+
+    internal static bool ValidTag(string? code) => code is { Length: >= 3 and <= 63 } &&
+        System.Text.RegularExpressions.Regex.IsMatch(code, @"\A[a-z]{3}(?:-[a-zA-Z0-9]{1,8})*\z") &&
+        code is not ("und" or "mul" or "zxx");
+}
+
+public sealed record SettingInfo(string Id, string Title, string Description, string Path, string StartLocation, string Language,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? DefaultCharacter,
-    string? Calendar = null, int? StartYear = null);
+    string? Calendar = null, int? StartYear = null)
+{
+    [JsonIgnore]
+    internal SettingCatalog? Catalog { get; init; }
+}
 public sealed record SceneState(string LocationId, string LocationName, int Day, string Month, int Year,
     string Time, int TemperatureC, string Weather);
 public sealed record CampaignInfo(string Path, string SettingId, string SettingTitle, int Number, string CharacterName, DateTimeOffset UpdatedAt)
 {
     internal Guid CampaignId { get; init; }
+    public required CampaignLanguage Language { get; init; }
+    public bool Gregorian { get; init; }
 }
 public sealed record ChatLine(string Speaker, string Text);
 public sealed record Plot(string Id, string Title, string Kind, string LocationId, string Status, string Notes);
@@ -40,7 +65,7 @@ public sealed record CampaignView(CampaignInfo Info, int Turn, string LocationNa
 {
     [JsonIgnore]
     public required IReadOnlyList<CharacterSection> CharacterSections { get; init; }
-    public string? Notice { get; init; }
+    public AppMessage? Notice { get; init; }
     [JsonIgnore]
     public PreparationInterruption? Interruption { get; init; }
     public CampaignPhase Phase { get; init; }
@@ -52,6 +77,9 @@ public sealed record CampaignData
     public required string Path { get; init; }
     public required SettingInfo Setting { get; init; }
     public required Guid CampaignId { get; init; }
+    public required CampaignLanguage Language { get; init; }
+    [JsonInclude, JsonRequired]
+    internal NarrativeTerms Terms { get; init; } = null!;
     [JsonRequired]
     public CampaignPhase Phase { get; init; }
     public int Number { get; init; }
@@ -67,7 +95,7 @@ public sealed record CampaignData
     [JsonIgnore]
     internal IReadOnlyDictionary<string, string>? CommittedFiles { get; init; }
     [JsonIgnore]
-    internal string? ReviewWarning { get; init; }
+    internal AppMessage? ReviewWarning { get; init; }
     [JsonIgnore]
     public string LocationId => Scene?.LocationId ?? Setting.StartLocation;
     [JsonIgnore]

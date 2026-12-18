@@ -7,7 +7,7 @@ internal static class WorkspaceChecks
     internal static void Run(string root, string settingsRoot)
     {
         var store = new CampaignStore(settingsRoot, Path.Combine(root, "campagne-workspace"));
-        var setting = store.ListSettings().Single(item => item.Id == "fantasy");
+        var setting = store.ListSettings().Single(item => item.Id == "high_fantasy");
         const string customCharacter = "# Rina\n\nScriba itinerante.";
         var data = store.Create(setting, customCharacter);
         File.WriteAllText(Path.Combine(data.Path, "note.rtf"), "Nota personale");

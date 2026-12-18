@@ -6,7 +6,7 @@ internal static class CampaignIsolationChecks
     internal static async Task RunAsync(string root, AgentPreferencesStore preferences)
     {
         var catalog = Path.Combine(root, "ambientazioni");
-        foreach (var world in new[] { "fantasy", "orbita" })
+        foreach (var world in new[] { "high_fantasy", "orbita" })
             TestSetting.Create(Path.Combine(catalog, world), "Isolamento-" + world, "porto", "Ada",
                 "Isolamento-" + world, "gregorian", 6541);
 
@@ -20,7 +20,7 @@ internal static class CampaignIsolationChecks
             var campaigns = new CampaignStore(catalog, saves);
             var engine = new GameEngine(campaigns, new ConfiguredAgentRunner(preferences), settingsPath: settings);
             var paths = new List<string>();
-            foreach (var world in new[] { "fantasy", "fantasy", "orbita" })
+            foreach (var world in new[] { "high_fantasy", "high_fantasy", "orbita" })
             {
                 var game = campaigns.Create(campaigns.ListSettings().Single(s => s.Id == world), null);
                 var wiki = new Dictionary<string, string>(game.Wiki);
@@ -34,7 +34,7 @@ internal static class CampaignIsolationChecks
             {
                 var opened = await engine.PrepareAsync(path, default);
                 if (opened.Turn != 1 || opened.Notice != null)
-                    throw new InvalidDataException(opened.Notice ?? "Apertura della vista incompleta.");
+                    throw new InvalidDataException(opened.Notice?.Code ?? "Apertura della vista incompleta.");
                 await engine.AdviseAsync(path, "Un indizio?", default);
                 await engine.ActAsync(path, "Cerco il libro.", default);
             }

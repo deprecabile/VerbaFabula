@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using System.Windows;
+using System.Windows.Data;
 using System.Windows.Documents;
 using System.Windows.Media;
 using VerbaFabula.Core;
@@ -120,7 +121,7 @@ internal sealed class CharacterMarkdown
 
         if (!section.HasContent)
         {
-            AddEmptyMessage("Non ci sono ancora dati in questa sezione.", part.Blocks);
+            AddEmptyMessage("desktop.sheet.emptySection", part.Blocks);
             return;
         }
         AddBlocks(lines, ref at, section.Path, part.Blocks);
@@ -147,9 +148,11 @@ internal sealed class CharacterMarkdown
         }
     }
 
-    public void AddEmptyMessage(string text, BlockCollection? destination = null)
+    public void AddEmptyMessage(string key, BlockCollection? destination = null)
     {
-        (destination ?? Document.Blocks).Add(new Paragraph(new Run(text))
+        var text = new Run();
+        text.SetBinding(Run.TextProperty, new Binding($"[{key}]") { Source = Loc.Source, Mode = BindingMode.OneWay });
+        (destination ?? Document.Blocks).Add(new Paragraph(text)
         {
             Foreground = muted,
             FontStyle = FontStyles.Italic,
@@ -325,7 +328,10 @@ internal sealed class CharacterMarkdown
 
     private Paragraph NewParagraph(string text, string source)
     {
-        var paragraph = new Paragraph { Margin = new Thickness(0, 0, 0, 10) };
+        var paragraph = new Paragraph
+        {
+            Margin = new Thickness(0, 0, 0, 10), FlowDirection = NarrativeText.Direction(text)
+        };
         AddSpans(paragraph.Inlines, text, source);
         return paragraph;
     }

@@ -31,8 +31,8 @@ internal sealed record CampaignHistory(List<HistoryTurn> Turni)
         {
             var reply = advisor ? exchange.MessaggioConsulente : exchange.MessaggioGm;
             if (advisor != (exchange.MessaggioConsulente is not null)) continue;
-            if (exchange.MessaggioGiocatore is { } player) lines.Add(new("Giocatore", player));
-            if (reply != null) lines.Add(new(advisor ? "Consulente" : "Game Master", reply));
+            if (exchange.MessaggioGiocatore is { } player) lines.Add(new("player", player));
+            if (reply != null) lines.Add(new(advisor ? "advisor" : "gm", reply));
         }
         return lines;
     }

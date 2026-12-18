@@ -21,7 +21,10 @@ public static partial class CampaignWiki
         """,
         RegexOptions.Multiline | RegexOptions.IgnorePatternWhitespace | RegexOptions.CultureInvariant);
 
-    public static IReadOnlyList<string> Inspect(IReadOnlyDictionary<string, string> pages)
+    public static IReadOnlyList<string> Inspect(IReadOnlyDictionary<string, string> pages) =>
+        Inspect(pages, NarrativeTerms.Italian);
+
+    internal static IReadOnlyList<string> Inspect(IReadOnlyDictionary<string, string> pages, NarrativeTerms terms)
     {
         ValidatePages(pages, publicOnly: false);
         var links = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
@@ -36,7 +39,7 @@ public static partial class CampaignWiki
         foreach (var (page, targets) in links)
         {
             foreach (var target in targets.Where(target => !links.ContainsKey(target)))
-                anomalies.Add($"Collegamento interrotto in {page}: {target}.");
+                anomalies.Add(terms.Format("brokenLink", page, target));
         }
 
         foreach (var section in new[] { "pubblica", "privata" })
@@ -53,12 +56,12 @@ public static partial class CampaignWiki
             }
             foreach (var page in links.Keys.Where(page =>
                 page.StartsWith(section + "/", StringComparison.Ordinal) && !reached.Contains(page)))
-                anomalies.Add($"Pagina orfana: {page}.");
+                anomalies.Add(terms.Format("orphan", page));
         }
         return anomalies;
     }
 
-    private static IEnumerable<string> LinkTargets(string content)
+    internal static IEnumerable<string> LinkTargets(string content)
     {
         string prose = Code.Replace(content, match => new string(match.Value
             .Select(c => c is '\r' or '\n' ? c : ' ').ToArray()));
@@ -67,6 +70,13 @@ public static partial class CampaignWiki
 
     private static readonly Regex NavigationLink = new(
         """(?<![!\\])\[(?=[^\]\r\n]*\S[^\]\r\n]*\])(?:\\.|[^\[\]\r\n])+\]\(\s*(?:<(?<path>[^>\r\n]+)>|(?<path>[^()\s]+))(?:[ \t]+"[^"]*")?\s*\)""");
+
+    internal static bool IsStandaloneLink(ReadOnlySpan<char> source)
+    {
+        if (source.IsEmpty || source[0] != '[' || source[^1] != ')') return false;
+        var matches = NavigationLink.EnumerateMatches(source);
+        return matches.MoveNext() && matches.Current.Length == source.Length;
+    }
 
     internal static bool HasLink(string page, string content, string relative)
     {
@@ -84,7 +94,7 @@ public static partial class CampaignWiki
         target = Uri.UnescapeDataString(target);
         if (target.Length == 0) return page;
         if (target.StartsWith('/') || target.Any(c => c is '\\' or ':' || char.IsControl(c)))
-            throw new InvalidDataException($"Collegamento esterno alla wiki in {page}.");
+            throw AppMessage.Invalid("wiki.external");
 
         var parts = page.Split('/').SkipLast(1).ToList();
         foreach (var part in target.Split('/'))
@@ -93,7 +103,7 @@ public static partial class CampaignWiki
             if (part == "..")
             {
                 if (parts.Count == 0)
-                    throw new InvalidDataException($"Collegamento esterno alla wiki in {page}.");
+                    throw AppMessage.Invalid("wiki.external");
                 parts.RemoveAt(parts.Count - 1);
             }
             else
@@ -102,10 +112,10 @@ public static partial class CampaignWiki
 
         if (parts.Count == 0 || (!parts[0].Equals("pubblica", StringComparison.OrdinalIgnoreCase)
             && !parts[0].Equals("privata", StringComparison.OrdinalIgnoreCase)))
-            throw new InvalidDataException($"Collegamento esterno alla wiki in {page}.");
+            throw AppMessage.Invalid("wiki.external");
         if (page.StartsWith("pubblica/", StringComparison.Ordinal) &&
             parts[0].Equals("privata", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException($"Collegamento verso la wiki privata in {page}.");
+            throw AppMessage.Invalid("wiki.private");
         string name = string.Join('/', parts);
         ValidateName(parts[0].ToLowerInvariant() + name[parts[0].Length..],
             isDirectory: !name.EndsWith(".md", StringComparison.OrdinalIgnoreCase));

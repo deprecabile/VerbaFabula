@@ -32,7 +32,7 @@ internal static class NotesAutosaveChecks
                 (message, isError) =>
                 {
                     Check(SynchronizationContext.Current == context, "stato nel contesto dell'editor");
-                    statuses.Add((message, isError));
+                    statuses.Add((message.Code, isError));
                 }, clock);
 
             autosave.MarkChanged();
@@ -52,7 +52,7 @@ internal static class NotesAutosaveChecks
             clock.Advance(3);
             context.Drain();
             Check(autosave.HasPendingChanges && autosave.LastError == error &&
-                statuses[^1] == ("Errore durante il salvataggio", true), "errore visibile e modifiche in attesa");
+                statuses[^1] == ("notes.failed", true), "errore visibile e modifiche in attesa");
             clock.Advance(9);
             context.Drain();
             Check(written.Count == 2, "il nuovo tentativo attende dieci secondi");
@@ -92,7 +92,7 @@ internal static class NotesAutosaveChecks
             clock.Advance(10);
             context.Drain();
             Check(written.Count == 7 && written[^1] == 6 && !autosave.HasPendingChanges &&
-                statuses[^1] == ("Note salvate", false), "il nuovo tentativo riprende dopo l'annullamento dell'uscita");
+                statuses[^1] == ("notes.saved", false), "il nuovo tentativo riprende dopo l'annullamento dell'uscita");
 
             writeInProgress = new TaskCompletionSource();
             nextWrite = writeInProgress.Task;

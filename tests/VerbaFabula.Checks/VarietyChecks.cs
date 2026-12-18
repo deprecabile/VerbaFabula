@@ -12,13 +12,13 @@ internal static class VarietyChecks
             new ParallelOptions { MaxDegreeOfParallelism = 3 }, async (i, ct) =>
         {
             var store = new CampaignStore(Path.Combine(repo, "ambientazioni"), Path.Combine(root, $"prova-{i + 1}"));
-            var setting = store.ListSettings().Single(s => s.Id == "fantasy");
+            var setting = store.ListSettings().Single(s => s.Id == "high_fantasy");
             var engine = new GameEngine(store, runner);
             Console.WriteLine($"Campagna {i + 1} di {samples.Length} con {setting.DefaultCharacter} a {setting.StartLocation}…");
             var view = await engine.CreateAsync(setting, null, ct);
             if (view.Turn != 1 || view.Notice != null || view.Scene?.LocationId != setting.StartLocation ||
                 view.Info.CharacterName != setting.DefaultCharacter)
-                throw new InvalidDataException(view.Notice ?? "Apertura non confrontabile con il profilo di partenza.");
+                throw new InvalidDataException(view.Notice?.Code ?? "Apertura non confrontabile con il profilo di partenza.");
             var data = store.Read(view.Info.Path);
             samples[i] = new
             {

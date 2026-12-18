@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
+using VerbaFabula.Core;
 
 namespace VerbaFabula.Web;
 
@@ -74,7 +75,7 @@ public sealed partial class RemoteServer
     {
         lock (gate)
         {
-            if (!Running) throw new InvalidOperationException("Avvia prima il server.");
+            if (!Running) throw new AppException(new AppMessage("web.server.notRunning"));
             ResetPairing();
             foreach (var expired in approvals.Where(a => a.Value.Expires <= Now).Select(a => a.Key).ToArray())
                 approvals.Remove(expired);
@@ -136,14 +137,14 @@ public sealed partial class RemoteServer
         {
             if (pairing is null || pairing.Expires <= Now || pending != null ||
                 !string.Equals(input.Id, pairing.Id, StringComparison.OrdinalIgnoreCase))
-                return Error(403, "Associazione non disponibile. Richiedi un nuovo codice sul PC.");
+                return Error(403, "web.error.pairUnavailable");
             if (input.Code != pairing.Code)
             {
                 if (++failures >= 5) ResetPairing();
-                return Error(403, "Codice errato o scaduto.");
+                return Error(403, "web.error.pairCode");
             }
             if (string.IsNullOrWhiteSpace(input.Name) || input.Name.Length > 60 || input.Name.Any(char.IsControl))
-                return Error(400, "Indica un nome valido per il dispositivo.");
+                return Error(400, "web.error.pairName");
             request = pending = new(Secret(32), input.Name.Trim());
         }
         PairingRequested?.Invoke(request);
@@ -158,7 +159,7 @@ public sealed partial class RemoteServer
             if (pending != null && pending.Ticket == input.Ticket && pairing?.Expires > Now) return Accepted();
             if (input.Ticket is not { Length: 64 } || !approvals.TryGetValue(input.Ticket, out var approval) ||
                 approval.Expires <= Now || !Running)
-                return Error(403, "Associazione rifiutata o scaduta.");
+                return Error(403, "web.error.pairDenied");
             var token = Secret(32);
             var device = new Credential(Secret(16), approval.Name, Hash(token), Now.AddDays(180), Now);
             SaveDevices(credentials.Append(device));

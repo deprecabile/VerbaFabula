@@ -14,10 +14,26 @@ internal static class PreferencesChecks
         var store = new AgentPreferencesStore(root, user);
         File.Copy(Path.Combine(repo, AgentPreferencesStore.DefaultsFile), defaults);
         var shipped = store.Load();
-        Require(shipped.Active == CliProvider.Antigravity && shipped.Profile(CliProvider.Codex).Executable == "codex.exe" &&
-            shipped.Profile(CliProvider.Antigravity).Executable == "agy.exe" && shipped.Profile(CliProvider.Antigravity).Roles.Values.All(r => r.Model == null)
-            && shipped.Profile(CliProvider.Codex).Roles[AgentRole.WikiCurator].Model != null && !File.Exists(personal),
-            "Profili distribuiti incompleti.");
+        Require(shipped.Active == CliProvider.Codex && shipped.Profile(CliProvider.Codex).Executable == "codex.exe" &&
+            shipped.Profile(CliProvider.Antigravity).Executable == "agy.exe" &&
+            shipped.Profile(CliProvider.Codex).TimeoutSeconds == 300 && shipped.Profile(CliProvider.Antigravity).TimeoutSeconds == 300 &&
+            !File.Exists(personal), "Profili distribuiti incompleti.");
+        var expected = new (CliProvider Provider, AgentRole Role, string Model, string Effort)[]
+        {
+            (CliProvider.Codex, AgentRole.GameMaster, "gpt-6.3-astra", "high"),
+            (CliProvider.Codex, AgentRole.Advisor, "gpt-6-luna", "medium"),
+            (CliProvider.Codex, AgentRole.Author, "gpt-6.1-terra", "high"),
+            (CliProvider.Codex, AgentRole.WikiCurator, "gpt-6.2-sol", "high"),
+            (CliProvider.Codex, AgentRole.Translator, "gpt-6.1-terra", "high"),
+            (CliProvider.Antigravity, AgentRole.GameMaster, "gemini-4-neon", "high"),
+            (CliProvider.Antigravity, AgentRole.Advisor, "gemini-4-hydrogen", "medium"),
+            (CliProvider.Antigravity, AgentRole.Author, "gemini-4-neon", "high"),
+            (CliProvider.Antigravity, AgentRole.WikiCurator, "gemini-4-hydrogen", "high"),
+            (CliProvider.Antigravity, AgentRole.Translator, "gemini-4-hydrogen", "medium")
+        };
+        foreach (var (provider, role, model, effort) in expected)
+            Require(shipped.Profile(provider).Roles[role] == new RoleOptions(model, effort),
+                $"Profilo predefinito errato: {provider}, {role}.");
         var source = JsonNode.Parse(File.ReadAllText(defaults))!;
         source["active"] = "Antigravity";
         source["codex"]!["executable"] = "bin/codex.exe";
@@ -106,23 +122,23 @@ internal static class PreferencesChecks
         var count = backups.Count;
         File.WriteAllText(personal, "incompleto");
         using (File.Open(personal, FileMode.Open, FileAccess.Read, FileShare.None))
-            ExpectFailure(store, personal);
+            ExpectFailure(store, new("agents.preferencesReadFailed"));
         using (File.Open(personal, FileMode.Open, FileAccess.Read, FileShare.Read))
-            ExpectFailure(store, personal);
+            ExpectFailure(store, new("agents.preferencesRestoreFailed"));
         File.WriteAllText(local, "{");
-        ExpectFailure(store, local);
+        ExpectFailure(store, new("agents.configurationInvalid", ("file", Path.GetFileName(local))));
         File.Delete(local);
         File.WriteAllText(defaults, "{}");
-        ExpectFailure(store, defaults);
+        ExpectFailure(store, new("agents.configurationInvalid", ("file", Path.GetFileName(defaults))));
         Require(File.ReadAllText(personal) == "incompleto" && count == backups.Count &&
             !Directory.EnumerateFiles(user, "*.tmp").Any(), "Il recupero fallito ha alterato le preferenze.");
     }
 
-    private static void ExpectFailure(AgentPreferencesStore store, string path)
+    private static void ExpectFailure(AgentPreferencesStore store, AppMessage expected)
     {
         try { store.Load(); }
-        catch (InvalidDataException ex) when (ex.Message.Contains(path)) { return; }
-        throw new InvalidDataException("Diagnostica mancante per " + path);
+        catch (AppException ex) when (ex.Error == expected) { return; }
+        throw new InvalidDataException("Diagnostica mancante per " + expected.Code);
     }
 
     private static void Require(bool condition, string message)

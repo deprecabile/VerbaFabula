@@ -1,14 +1,14 @@
 <!doctype html>
-<html lang="it">
+<html lang="{{LANGUAGE}}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="dark">
     <meta name="referrer" content="no-referrer">
-    <title>Prima connessione · VerbaFabula</title>
+    <title data-i18n="web.setup.title">{{web.setup.title}}</title>
     <link rel="stylesheet" href="palette.css">
     <link rel="stylesheet" href="setup.css">
-    <script defer src="setup.js"></script>
+    <script type="module" src="setup.js"></script>
 </head>
 <body>
     <header>
@@ -18,31 +18,31 @@
         VerbaFabula
     </header>
     <main>
-        <h1>Collega il dispositivo al PC</h1>
-        <p class="warning">Questa pagina HTTP non è autenticata. <strong>Inserisci il codice solo nella pagina HTTPS</strong> dopo aver verificato che l’indirizzo coincida con quello sul PC. Se il browser mostra un avviso di sicurezza, fermati.</p>
-        <a class="continue" href="{{HTTPS_ADDRESS}}/">Certificato già installato? Vai all’associazione HTTPS</a>
+        <h1 data-i18n="web.setup.heading">{{web.setup.heading}}</h1>
+        <p class="warning" data-i18n="web.setup.warning">{{web.setup.warning}}</p>
+        <a class="continue" href="{{HTTPS_ADDRESS}}/" data-i18n="web.setup.direct">{{web.setup.direct}}</a>
         <ol>
             <li>
-                <h2>Scarica il certificato pubblico</h2>
-                <p>Il certificato CA permette al dispositivo di riconoscere il server del PC.</p>
-                <a class="download" href="VerbaFabula-CA.crt" download>Scarica VerbaFabula-CA.crt</a>
+                <h2 data-i18n="web.setup.downloadTitle">{{web.setup.downloadTitle}}</h2>
+                <p data-i18n="web.setup.downloadText">{{web.setup.downloadText}}</p>
+                <a class="download" href="VerbaFabula-CA.crt" download data-i18n="web.setup.download">{{web.setup.download}}</a>
             </li>
             <li>
-                <h2>Verifica il file prima di installarlo</h2>
-                <p>Con uno strumento affidabile sul dispositivo, calcola l’impronta <strong>SHA-256</strong> del file scaricato. Confrontala per intero con quella mostrata in <strong>Accesso remoto</strong> sul PC.</p>
-                <p>Se non coincide o non puoi verificarla, elimina il file. Esporta il certificato dal PC e trasferiscilo direttamente via USB.</p>
+                <h2 data-i18n="web.setup.verifyTitle">{{web.setup.verifyTitle}}</h2>
+                <p data-i18n="web.setup.verifyText">{{web.setup.verifyText}}</p>
+                <p data-i18n="web.setup.verifyFailure">{{web.setup.verifyFailure}}</p>
             </li>
             <li>
-                <h2>Installa il certificato sul dispositivo</h2>
-                <p>Segui le istruzioni del dispositivo per installare il file verificato come <strong>certificato CA</strong>. I passaggi variano in base al sistema operativo. Al termine, torna in questa scheda del browser.</p>
+                <h2 data-i18n="web.setup.installTitle">{{web.setup.installTitle}}</h2>
+                <p data-i18n="web.setup.installText">{{web.setup.installText}}</p>
             </li>
         </ol>
         <section aria-labelledby="destination">
-            <h2 id="destination">Verifica l’indirizzo sul PC</h2>
+            <h2 id="destination" data-i18n="web.setup.addressTitle">{{web.setup.addressTitle}}</h2>
             <code>{{HTTPS_ADDRESS}}</code>
-            <a class="continue primary" href="{{HTTPS_ADDRESS}}/">Continua in HTTPS</a>
+            <a class="continue primary" href="{{HTTPS_ADDRESS}}/" data-i18n="web.setup.continue">{{web.setup.continue}}</a>
         </section>
-        <p class="expiry">Il collegamento dura 10 minuti. Se è scaduto, genera un nuovo QR sul PC e inquadralo di nuovo.</p>
+        <p class="expiry" data-i18n="web.setup.expiry">{{web.setup.expiry}}</p>
     </main>
 </body>
 </html>

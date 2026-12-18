@@ -5,43 +5,40 @@ namespace VerbaFabula.Core;
 
 internal static class SceneValidation
 {
-    private static readonly string[] GregorianMonths =
-    [
-        "Gennaio", "Febbraio", "Marzo", "Aprile", "Maggio", "Giugno",
-        "Luglio", "Agosto", "Settembre", "Ottobre", "Novembre", "Dicembre"
-    ];
+    internal static readonly string[] GregorianMonths = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"];
+
+    internal static bool IsGregorian(string? calendar) =>
+        string.Equals(calendar, "gregorian", StringComparison.OrdinalIgnoreCase);
 
     internal static SceneState Validate(SceneState? scene, SceneState? previous, SettingInfo setting, bool opening)
     {
         if (scene is null)
-            throw new InvalidDataException("Manca lo stato della scena risolta.");
+            throw AppMessage.Invalid("scene.invalid");
         if (!Regex.IsMatch(scene.LocationId, @"\A[a-z0-9]+(?:-[a-z0-9]+)*\z"))
-            throw new InvalidDataException("Il Game Master ha restituito un identificatore luogo non valido.");
+            throw AppMessage.Invalid("scene.location");
         if (string.IsNullOrWhiteSpace(scene.LocationName) || string.IsNullOrWhiteSpace(scene.Weather))
-            throw new InvalidDataException("Lo stato della scena deve indicare il luogo preciso e il meteo esterno.");
+            throw AppMessage.Invalid("scene.invalid");
         if (scene.Day < 1 || string.IsNullOrWhiteSpace(scene.Month))
-            throw new InvalidDataException("Il Game Master ha restituito una data di gioco non valida.");
+            throw AppMessage.Invalid("scene.date");
         if (!TimeOnly.TryParseExact(scene.Time, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var time)
             || scene.Time != time.ToString("HH:mm", CultureInfo.InvariantCulture))
-            throw new InvalidDataException("L'ora di gioco deve essere valida e nel formato HH:mm sulle 24 ore.");
+            throw AppMessage.Invalid("scene.time");
         if (opening && setting.StartYear is int startYear && scene.Year != startYear)
-            throw new InvalidDataException($"L'anno della prima scena deve essere {startYear}.");
+            throw AppMessage.Invalid("scene.year", null, ("year", startYear));
         if (opening && scene.LocationId != setting.StartLocation)
-            throw new InvalidDataException("La prima scena deve svolgersi nel luogo iniziale dell'ambientazione.");
+            throw AppMessage.Invalid("scene.start");
 
-        var monthName = scene.Month.Trim();
-        bool gregorian = string.Equals(setting.Calendar, "gregorian", StringComparison.OrdinalIgnoreCase);
+        bool gregorian = IsGregorian(setting.Calendar);
         if (gregorian)
         {
-            int month = GregorianMonthNumber(monthName);
+            int month = GregorianMonthNumber(scene.Month);
             if (month == 0 || scene.Year is < 1 or > 9999 || scene.Day > DateTime.DaysInMonth(scene.Year, month))
-                throw new InvalidDataException("Il Game Master ha restituito una data gregoriana non valida.");
-            monthName = GregorianMonths[month - 1];
+                throw AppMessage.Invalid("scene.date");
         }
 
-        scene = scene with { Month = monthName, LocationName = scene.LocationName.Trim(), Weather = scene.Weather.Trim() };
+        scene = scene with { Month = scene.Month.Trim(), LocationName = scene.LocationName.Trim(), Weather = scene.Weather.Trim() };
         if (previous is not null && IsEarlier(scene, previous, gregorian))
-            throw new InvalidDataException("La data e l'ora di gioco non possono precedere la scena salvata.");
+            throw AppMessage.Invalid("scene.earlier");
         return scene;
     }
 
@@ -61,6 +58,5 @@ internal static class SceneValidation
             || (scene.Day == previous.Day && string.CompareOrdinal(scene.Time, previous.Time) < 0);
     }
 
-    private static int GregorianMonthNumber(string name) =>
-        Array.FindIndex(GregorianMonths, month => month.Equals(name, StringComparison.OrdinalIgnoreCase)) + 1;
+    private static int GregorianMonthNumber(string value) => Array.IndexOf(GregorianMonths, value) + 1;
 }

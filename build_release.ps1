@@ -26,6 +26,17 @@ if (($Options -contains '--testOnly') -and ($Options -contains '--skipTest')) {
 $projectRoot = [IO.Path]::GetFullPath($PSScriptRoot)
 $outputRoot = Join-Path $projectRoot 'release'
 $desktop = Join-Path $projectRoot 'src\VerbaFabula.Desktop\VerbaFabula.Desktop.csproj'
+$project = [xml][IO.File]::ReadAllText($desktop)
+$officialSettings = @($project.SelectNodes('/Project/ItemGroup/OfficialSetting') | ForEach-Object { $_.Include })
+if (!$officialSettings.Count -or ($officialSettings -cnotmatch '^[a-z0-9]+(?:[-_][a-z0-9]+)*$') -or
+    ($officialSettings | Sort-Object -Unique).Count -ne $officialSettings.Count) {
+    throw 'Elenco delle ambientazioni ufficiali non valido.'
+}
+$languages = Get-Content -LiteralPath (Join-Path $projectRoot 'localization\languages.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+if (!$languages.Count -or ($languages -cnotmatch '^[a-z]{3}(?:-[a-z0-9]{1,8})*$') -or
+    ($languages | Sort-Object -Unique).Count -ne $languages.Count) {
+    throw 'Elenco delle lingue distribuite non valido.'
+}
 $packageName = 'verba_fabula'
 $archiveName = "$packageName.zip"
 $inventoryName = '.verbafabula-build.json'
@@ -50,21 +61,46 @@ function Assert-PlainPath([string]$Path) {
     }
 }
 
+function Get-OfficialMaterials {
+    Assert-PlainPath (Join-Path $projectRoot 'prompts')
+    Assert-PlainPath (Join-Path $projectRoot 'prompts\traduttore.md')
+    'prompts\traduttore.md'
+    Assert-PlainPath (Join-Path $projectRoot 'ambientazioni')
+    foreach ($id in $officialSettings) { Assert-PlainPath (Join-Path $projectRoot "ambientazioni\$id") }
+    foreach ($language in $languages) {
+        Assert-PlainPath (Join-Path $projectRoot "prompts\$language")
+        foreach ($file in 'comuni.md', 'wiki.md', 'game-master.md', 'creazione-personaggio.md',
+            'ideazione.md', 'autore.md', 'consulente.md', 'curatore.md', 'terms.json') {
+            Assert-PlainPath (Join-Path $projectRoot "prompts\$language\$file")
+            "prompts\$language\$file"
+        }
+        foreach ($id in $officialSettings) {
+            $variant = "ambientazioni\$id\$language"
+            Assert-PlainPath (Join-Path $projectRoot $variant)
+            foreach ($file in 'ambientazione.json', 'personaggio.md') {
+                Assert-PlainPath (Join-Path $projectRoot "$variant\$file")
+                "$variant\$file"
+            }
+            $wiki = Join-Path $projectRoot "$variant\wiki"
+            Assert-PlainPath $wiki
+            foreach ($page in Get-ChildItem -LiteralPath $wiki -Recurse -Force) {
+                Assert-PlainPath $page.FullName
+                if (!$page.PSIsContainer -and $page.Extension -eq '.md') {
+                    $page.FullName.Substring($projectRoot.Length + 1)
+                }
+            }
+        }
+    }
+}
+
 function Assert-GameContent([string]$Folder) {
-    $rootFiles = @('VerbaFabula.exe', 'gioco.settings.json', 'agenti.settings.json', 'MANUALE.md', 'LICENSE')
+    $rootFiles = @('VerbaFabula.exe', 'DirectWriteForwarder.dll', 'ijwhost.dll', 'vcruntime140_cor3.dll',
+        'gioco.settings.json', 'agenti.settings.json', 'MANUALE.md', 'LICENSE', 'Unicode-LICENSE.txt')
     $allowed = $rootFiles + @('ambientazioni', 'prompts')
     foreach ($entry in Get-ChildItem -LiteralPath $Folder -Force) {
         if ($entry.Name -notin $allowed) { throw "Elemento inatteso nella radice del pacchetto: $($entry.Name)" }
     }
-    $required = $rootFiles + @('prompts\comuni.md', 'prompts\wiki.md', 'prompts\game-master.md',
-        'prompts\creazione-personaggio.md', 'prompts\ideazione.md', 'prompts\autore.md', 'prompts\consulente.md', 'prompts\curatore.md',
-        'ambientazioni\fantasy\ambientazione.json', 'ambientazioni\fantasy\personaggio.md')
-    $wiki = Join-Path $projectRoot 'ambientazioni\fantasy\wiki'
-    Assert-PlainPath $wiki
-    foreach ($page in Get-ChildItem -LiteralPath $wiki -Recurse -File -Filter '*.md') {
-        Assert-PlainPath $page.FullName
-        $required += $page.FullName.Substring($projectRoot.Length + 1)
-    }
+    $required = $rootFiles + $officialMaterials
     foreach ($name in $required) {
         $file = Join-Path $Folder $name
         if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "File mancante nel pacchetto: $name" }
@@ -88,8 +124,11 @@ function Assert-GameContent([string]$Folder) {
         throw "File locali o di recupero nel pacchetto: $($names -join ', ')"
     }
     if ($Options -contains '--publicOnly') {
-        $worlds = @(Get-ChildItem -LiteralPath (Join-Path $Folder 'ambientazioni') -Directory)
-        if ($worlds.Count -ne 1 -or $worlds[0].Name -ne 'fantasy') { throw 'Catalogo pubblico non valido.' }
+        $allowedFiles = [Collections.Generic.HashSet[string]]::new([string[]]$required, [StringComparer]::Ordinal)
+        foreach ($file in Get-ChildItem -LiteralPath $Folder -Force -File -Recurse) {
+            $relative = $file.FullName.Substring($Folder.Length + 1)
+            if (!$allowedFiles.Contains($relative)) { throw "File inatteso nel pacchetto pubblico: $relative" }
+        }
     }
 }
 
@@ -97,6 +136,20 @@ function Assert-Child([string]$ParentPath, [string]$ChildPath) {
     $prefix = [IO.Path]::GetFullPath($ParentPath).TrimEnd('\') + '\'
     if (-not [IO.Path]::GetFullPath($ChildPath).StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) {
         throw "Percorso esterno alla cartella di lavoro: $ChildPath"
+    }
+}
+
+function Move-ReleaseDirectory([string]$Source, [string]$Destination) {
+    # Windows può trattenere per poco i file della verifica appena terminata.
+    for ($attempt = 0; ; $attempt++) {
+        try {
+            [IO.Directory]::Move($Source, $Destination)
+            return
+        } catch [IO.IOException], [UnauthorizedAccessException] {
+            $cause = $_.Exception.GetBaseException()
+            if ($attempt -ge 20 -or ($cause.HResult -band 0xffff) -notin 5, 32, 33) { throw }
+            Start-Sleep -Milliseconds 100
+        }
     }
 }
 
@@ -108,13 +161,21 @@ function Copy-UnmanagedFiles([string]$Source, [string]$Target, $PreviousFiles, [
         if ($entry.PSIsContainer) {
             # Create directories on demand, so obsolete generated setting folders disappear.
             Copy-UnmanagedFiles $entry.FullName $dest $PreviousFiles $name
-        } elseif ($name -ne $inventoryName -and -not $PreviousFiles.Contains($name) -and -not (Test-Path -LiteralPath $dest)) {
+        } elseif ($name -ne $inventoryName -and -not $PreviousFiles.Contains($name)) {
+            # Never merge a personal edition into a public installation or overwrite it.
+            if ($Options -contains '--publicOnly' -and
+                ($dest.StartsWith("$stage\ambientazioni\", [StringComparison]::OrdinalIgnoreCase) -or
+                 $dest.StartsWith("$stage\prompts\", [StringComparison]::OrdinalIgnoreCase))) {
+                throw "Materiale locale nella release precedente: $name. Spostalo fuori dalla cartella di distribuzione prima di riprovare."
+            }
+            if (Test-Path -LiteralPath $dest) { continue }
             [IO.Directory]::CreateDirectory($Target) | Out-Null
             [IO.File]::Copy($entry.FullName, $dest)
         }
     }
 }
 
+$officialMaterials = @(Get-OfficialMaterials)
 if ($Options -notcontains '--skipTest') {
     Invoke-Dotnet @('build', (Join-Path $projectRoot 'VerbaFabula.slnx'), '-c', 'Release', '--nologo')
     Push-Location -LiteralPath $projectRoot
@@ -143,9 +204,9 @@ try {
     if (Test-Path -LiteralPath $outputRoot) { Assert-PlainPath $outputRoot }
     [IO.Directory]::CreateDirectory($stage) | Out-Null
     $allSettings = $Options -notcontains '--publicOnly'
-    # WPF richiede DirectWriteForwarder.dll su disco anche nella distribuzione a file singolo.
+    # Il progetto Desktop lascia su disco il componente misto di WPF e le sue dipendenze.
     Invoke-Dotnet @('publish', $desktop, '-c', 'Release', '-r', 'win-x64', '--self-contained', 'true',
-        '-p:PublishSingleFile=true', '-p:IncludeAllContentForSelfExtract=true',
+        '-p:PublishSingleFile=true', '-p:IncludeNativeLibrariesForSelfExtract=true',
         "-p:StageAllSettings=$allSettings", '--nologo', '-o', $stage)
     if ($allSettings) { Invoke-Package $stage @('--stage-settings', (Join-Path $projectRoot 'ambientazioni')) }
     Assert-GameContent $stage
@@ -189,9 +250,9 @@ try {
         }
         Copy-UnmanagedFiles $outputRoot $destination $previousFiles ''
     }
-    if (Test-Path -LiteralPath $outputRoot) { [IO.Directory]::Move($outputRoot, $backup) }
+    if (Test-Path -LiteralPath $outputRoot) { Move-ReleaseDirectory $outputRoot $backup }
     try {
-        [IO.Directory]::Move($stagedRelease, $outputRoot)
+        Move-ReleaseDirectory $stagedRelease $outputRoot
         if (Test-Path -LiteralPath $inventory) {
             [IO.File]::Replace($newInventory, $inventory, (Join-Path $work 'inventario-precedente.json'))
         } else {
@@ -199,8 +260,8 @@ try {
         }
     }
     catch {
-        if (-not (Test-Path -LiteralPath $stagedRelease)) { [IO.Directory]::Move($outputRoot, $stagedRelease) }
-        if (Test-Path -LiteralPath $backup) { [IO.Directory]::Move($backup, $outputRoot) }
+        if (-not (Test-Path -LiteralPath $stagedRelease)) { Move-ReleaseDirectory $outputRoot $stagedRelease }
+        if (Test-Path -LiteralPath $backup) { Move-ReleaseDirectory $backup $outputRoot }
         throw
     }
     $installed = $true

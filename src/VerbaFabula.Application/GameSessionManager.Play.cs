@@ -5,22 +5,22 @@ namespace VerbaFabula.Application;
 public sealed partial class GameSessionManager
 {
     public Task<CommandResult> ActAsync(Guid sessionId, string message, long? expectedOperationId = null) =>
-        Start(expectedOperationId, GameOperation.Act, "Il Game Master sta risolvendo la tua azione…",
+        Start(expectedOperationId, GameOperation.Act, new("session.acting"),
             s => s.CanAct && s.Campaign!.SessionId == sessionId && !string.IsNullOrWhiteSpace(message),
             ct => RunGameAsync(() => engine.ActAsync(path!, message, ct), message));
 
     public Task<CommandResult> AdviseAsync(Guid sessionId, string message, long? expectedOperationId = null) =>
-        Start(expectedOperationId, GameOperation.Advise, "Il Consulente sta rispondendo…",
+        Start(expectedOperationId, GameOperation.Advise, new("session.advising"),
             s => s.CanAdvise && s.Campaign!.SessionId == sessionId && !string.IsNullOrWhiteSpace(message),
             ct => RunGameAsync(() => engine.AdviseAsync(path!, message, ct), message));
 
     public Task<CommandResult> ClearAdvisorChatAsync(Guid sessionId, long? expectedOperationId = null) =>
-        Start(expectedOperationId, GameOperation.ClearAdvisor, "Pulizia della chat del Consulente…",
+        Start(expectedOperationId, GameOperation.ClearAdvisor, new("session.clearingAdvisor"),
             s => s.CanClearAdvisor && s.Campaign!.SessionId == sessionId,
             ct => RunGameAsync(() => Task.FromResult(store.ClearAdvisorChat(path!, ct))));
 
     public Task<CommandResult> RetryPreparationAsync(Guid sessionId, long? expectedOperationId = null) =>
-        Start(expectedOperationId, GameOperation.Prepare, "Preparazione della scena…",
+        Start(expectedOperationId, GameOperation.Prepare, new("session.preparing"),
             s => s.CanPrepare && s.Campaign!.SessionId == sessionId,
             ct => RunGameAsync(() => engine.PrepareAsync(path!, ct)));
 
@@ -38,8 +38,7 @@ public sealed partial class GameSessionManager
                 PreparationInterruption.Failed => CommandOutcome.Failed,
                 _ => CommandOutcome.Completed
             };
-            result = new(outcome, view.Notice is { } notice ? DisplayMessage(notice)
-                : view.NeedsPreparation ? "La preparazione della campagna è in sospeso." : null);
+            result = new(outcome, view.Notice ?? (view.NeedsPreparation ? new("session.preparationPending") : null));
         }
         catch (Exception ex)
         {
@@ -49,7 +48,10 @@ public sealed partial class GameSessionManager
                 try { Show(store.LoadView(path!)); }
                 catch (Exception reload)
                 {
-                    result = result with { Message = $"{result.Message} Impossibile rileggere il salvataggio. {DisplayMessage(reload.Message)}" };
+                    result = result with
+                    {
+                        Message = AppMessage.Join(result.Message, new("session.reloadFailed"), AppMessage.FromException(reload))
+                    };
                 }
             }
             else
@@ -64,10 +66,10 @@ public sealed partial class GameSessionManager
         bool advisor = before.Operation == GameOperation.Advise;
         int length = advisor ? previous.AdvisorChat.Length : previous.GameChat.Length;
         var history = advisor ? now.AdvisorChat : now.GameChat;
-        return result with { MessageRecorded = history.Skip(length).Any(line => line.Speaker == "Giocatore" && line.Text == message) };
+        return result with { MessageRecorded = history.Skip(length).Any(line => line.Speaker == "player" && line.Text == message) };
     }
 
-    private void OnProgress(string message, CampaignView? view)
+    private void OnProgress(AppMessage message, CampaignView? view)
     {
         if (view is not null) Show(view);
         lock (gate)
@@ -78,7 +80,7 @@ public sealed partial class GameSessionManager
     {
         var campaign = new PlayingCampaign(sessionId, view.Info.SettingTitle, view.Info.Number, view.Info.CharacterName,
             view.Turn, view.Phase, view.NeedsPreparation, view.Scene, view.Journal,
-            [.. view.GameChat], [.. view.AdvisorChat], [.. view.CharacterSections]);
+            [.. view.GameChat], [.. view.AdvisorChat], [.. view.CharacterSections]) { Language = view.Info.Language, Gregorian = view.Info.Gregorian };
         // Only the admitted command publishes campaign data. Compare long histories on
         // its worker before taking the gate, so neither view has to scan them again.
         var revision = CampaignRevision.Compare(Current.Campaign, campaign);
@@ -87,7 +89,7 @@ public sealed partial class GameSessionManager
             notes ??= new SessionNotes(store, view.Info.Path, OnNotesChanged);
             var preparation = !view.NeedsPreparation ? null :
                 view.Interruption is PreparationInterruption.Failed or PreparationInterruption.Cancelled
-                    ? DisplayMessage(view.Notice ?? "Riprendi la preparazione dallo stato salvato.")
+                    ? view.Notice ?? new("session.resumePreparation")
                     : state.PreparationNotice;
             Publish(state with
             {

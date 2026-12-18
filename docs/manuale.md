@@ -1,6 +1,18 @@
 # Manuale di gioco
 
-VerbaFabula è un gioco di ruolo narrativo in italiano. Scrivi al Game Master per agire nel mondo e al Consulente per ragionare a tempo fermo. Il Consulente non fa avanzare il turno. Una campagna si salva automaticamente e mantiene la propria scheda, il diario, le conversazioni e la wiki.
+VerbaFabula è un gioco di ruolo narrativo. Scrivi al Game Master per agire nel mondo e al Consulente per ragionare a tempo fermo. Il Consulente non fa avanzare il turno. Una campagna si salva automaticamente e mantiene la propria scheda, il diario, le conversazioni e la wiki.
+
+## Lingua dell’interfaccia
+
+Al primo avvio il gioco usa la lingua di visualizzazione di Windows, se disponibile, oppure l’inglese. In **Impostazioni → Lingua** sul PC puoi scegliere inglese, italiano, spagnolo, francese, tedesco, turco, cinese semplificato o giapponese. Anche i dispositivi collegati seguono questa scelta.
+
+Per le nuove campagne è preselezionata l’opzione **Come la lingua dell’interfaccia**. Per scegliere una lingua diversa, cerca il nome tradotto, il nome originale o il codice della lingua. Se manca, seleziona **Lingua personalizzata** e scrivine il nome. Premi **Salva** per registrare le preferenze in `%LOCALAPPDATA%\VerbaFabula\lingua.json`.
+
+Le ambientazioni ufficiali, le istruzioni e i termini narrativi sono già disponibili nelle otto lingue dell’interfaccia. Puoi quindi giocare in francese con i menu in italiano senza consumare quota per la traduzione. Un’ambientazione personale potrebbe essere disponibile in meno lingue. Se manca la versione scelta, il gioco traduce dall’inglese o, se assente, dalla prima lingua in ordine alfabetico di codice.
+
+Prima di creare la campagna controlla la lingua indicata nel menu. Se occorre tradurre l’ambientazione o le istruzioni, il gioco avvisa che serviranno tempo e quota IA aggiuntivi. Dopo un cambio di lingua l’avviso può scomparire appena il gioco ha verificato le traduzioni disponibili. Se modifichi i file a gioco aperto, aggiorna il catalogo per ripetere la verifica. Puoi annullare la traduzione. Se la interrompi o la traduzione fallisce, il gioco conserva la descrizione che hai scritto e non aggiunge una campagna incompleta all’elenco. La qualità della traduzione e della narrazione dipende dal modello scelto.
+
+Il gioco riutilizza le traduzioni già verificate per la stessa lingua. Per esempio, una seconda campagna nelle Terre delle Sette Maree in vietnamita usa la traduzione precedente se i materiali non sono cambiati. Anche un’altra ambientazione può riutilizzare i prompt in vietnamita. Ogni campagna parte dalla situazione iniziale e conserva poi una propria copia dei documenti. Le preferenze di lingua non modificano le campagne esistenti.
 
 ## Installazione e accesso
 
@@ -8,18 +20,18 @@ La versione distribuita è per Windows x64. Estrai l'intera cartella del pacchet
 
 Su Windows, la CLI Codex deve supportare la sandbox MXC usata dal gioco. Antigravity usa le autorizzazioni native configurate per la vista del ruolo.
 
-Al primo avvio VerbaFabula preferisce **Google Antigravity**. Se la CLI scelta manca, il gioco seleziona la prima disponibile nell’ordine Antigravity, Codex. Il menu segnala il cambio temporaneo. **Chiudi** nasconde l’avviso e **Annulla** lascia intatte le preferenze. Al prossimo rilevamento il gioco torna alla CLI preferita se disponibile. Per rendere permanente il cambio, premi **Salva** in **Impostazioni IA**.
+Al primo avvio VerbaFabula preferisce **Google Antigravity**. Se la CLI scelta manca, il gioco seleziona la prima disponibile nell’ordine Antigravity, Codex. Il menu segnala il cambio temporaneo. **Chiudi** nasconde l’avviso e **Annulla** lascia intatte le preferenze. Al prossimo rilevamento il gioco torna alla CLI preferita se disponibile. Per rendere permanente il cambio, premi **Salva** in **Impostazioni → IA**.
 
-All’avvio e quando apri **Impostazioni IA**, il gioco cerca gli eseguibili nel PATH di Windows e nelle rispettive cartelle predefinite.
+All’avvio e quando apri **Impostazioni → IA**, il gioco cerca gli eseguibili nel PATH di Windows e nelle rispettive cartelle predefinite.
 
 - Google Antigravity usa `agy.exe` in `%USERPROFILE%\.gemini\bin`.
 - OpenAI Codex usa `codex.exe` in `%LOCALAPPDATA%\Programs\OpenAI\Codex\bin`.
 
-L’elenco mostra solo le CLI trovate. Se installi una CLI o modifichi il PATH di Windows mentre giochi, riapri **Impostazioni IA**. **Aggiorna modelli** richiede il catalogo alla CLI selezionata. Se la lettura fallisce, verifica l’accesso e riprova.
+L’elenco mostra solo le CLI trovate. Se installi una CLI o modifichi il PATH di Windows mentre giochi, riapri **Impostazioni → IA**. **Aggiorna modelli** richiede il catalogo alla CLI selezionata. Se la lettura fallisce, verifica l’accesso e riprova.
 
 Senza CLI puoi aprire le campagne salvate, leggere le conversazioni, la scheda e il diario, modificare le note o eliminare un salvataggio. Creazione, azioni, consulenze e ripresa della preparazione restano disabilitate anche dal browser. Le revisioni della wiki in sospeso restano da completare. Sul dispositivo remoto segui l’avviso e configura la CLI sul PC che ospita la partita.
 
-Il gioco invia le richieste alla CLI attiva. Con OpenAI Codex, installa la CLI, esegui `codex login` e controlla l'accesso con `codex login status`. Con Google Antigravity, avvia `agy` e completa l'accesso. Nel gioco scegli il provider, quindi modello e livello di ragionamento per Game Master, Consulente, Autore e Curatore. Le modifiche valgono dalle richieste successive e puoi cambiare provider durante una campagna.
+Il gioco invia le richieste alla CLI attiva. Con OpenAI Codex, installa la CLI, esegui `codex login` e controlla l'accesso con `codex login status`. Con Google Antigravity, avvia `agy` e completa l'accesso. Nel gioco scegli il provider, quindi modello e livello di ragionamento per Game Master, Consulente, Autore, Curatore e Traduttore. Le modifiche valgono dalle richieste successive e puoi cambiare provider durante una campagna.
 
 Se una CLI termina con un errore, il gioco mostra una diagnosi sintetica senza esporre log grezzi. Se la sessione del Game Master richiesta per la ripresa non esiste più, il gioco tenta automaticamente una volta dal contesto salvato.
 

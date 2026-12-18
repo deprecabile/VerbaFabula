@@ -1,4 +1,5 @@
 using System.Text.Json;
+using VerbaFabula.Core;
 
 namespace VerbaFabula.Agents;
 
@@ -17,27 +18,27 @@ internal static class ModelCatalog
         {
             var start = CliProcess.StartInfo(executable, work.FullName);
             foreach (var argument in arguments) start.ArgumentList.Add(argument);
-            var result = await CliProcess.RunAsync(start, "", timeout.Token);
+            var result = await CliProcess.RunAsync(provider, start, "", timeout.Token);
             if (result.ExitCode != 0)
             {
                 var diagnostic = diagnose?.Invoke(result.ExitCode) ??
-                    new CliDiagnostic(CliFailure.Unknown, result.ExitCode.ToString());
-                throw new InvalidDataException(CliDiagnostics.Failure(provider, diagnostic,
-                    $"Impossibile caricare il catalogo dei modelli {provider}"));
+                    new CliDiagnostic(CliFailure.Unknown, result.ExitCode);
+                throw new AppException(CliDiagnostics.Failure(provider, diagnostic, catalog: true));
             }
 
             List<CliModel> models;
             try { models = parse(result.Output); }
             catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException)
             {
-                throw new InvalidDataException($"Formato del catalogo {provider} non riconosciuto.", e);
+                throw new AppException(new("agents.catalogInvalid", ("provider", provider.ToString())), e);
             }
-            if (models.Count == 0) throw new InvalidDataException($"La CLI {provider} non ha restituito modelli selezionabili.");
+            if (models.Count == 0)
+                throw new AppException(new("agents.catalogEmpty", ("provider", provider.ToString())));
             return models;
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            throw new TimeoutException($"Tempo scaduto durante la lettura del catalogo {provider}.");
+            throw new AppException(new("agents.catalogTimeout", ("provider", provider.ToString())));
         }
         finally
         {

@@ -32,6 +32,17 @@ internal static class ProviderChecks
         var author = request with { Role = AgentRole.Author, Instructions = nameof(AgentRole.Author), OutputSchema = Schema };
         if ((await runner.RunAsync(author, default)).Session != null || File.Exists(page))
             throw new InvalidDataException("L’Autore ha lasciato una sessione o modificato la wiki.");
+        var translation = Path.Combine(root, "vista di traduzione");
+        var material = TranslationScenarios.Material(translation);
+        Directory.CreateDirectory(Path.GetDirectoryName(material)!);
+        File.WriteAllText(material, TranslationScenarios.Original);
+        File.WriteAllText(TranslationScenarios.ContextFile(translation), TranslationScenarios.Reference);
+        var translator = new AgentRequest(AgentRole.Translator, nameof(AgentRole.Translator), TranslationScenarios.Context,
+            TranslationScenarios.Schema, WorkspacePath: translation, TranslationFile: TranslationScenarios.Target);
+        var translated = await runner.RunAsync(translator, default);
+        if (translated.Session != null || translated.Output != TranslationScenarios.Response ||
+            File.ReadAllText(material) != TranslationScenarios.Original || File.Exists(page))
+            throw new InvalidDataException("La traduzione Codex deve restituire il testo senza modificare la vista o lasciare una sessione.");
         var curator = author with { Role = AgentRole.WikiCurator, Instructions = nameof(AgentRole.WikiCurator) };
         if ((await runner.RunAsync(curator, default)).Session != null || File.ReadAllText(page) != "prima vista")
             throw new InvalidDataException("La modifica del Curatore alla wiki non è disponibile o ha lasciato una sessione.");
@@ -68,17 +79,17 @@ internal static class ProviderChecks
         if (recoveredId is null || recoveredId == Missing || !File.ReadAllLines(attempts).SequenceEqual([Missing.ToString("D"), "nuova"]))
             throw new InvalidDataException("Sessione Codex mancante non sostituita con un solo tentativo.");
         File.Delete(attempts);
-        await DiagnosticsChecks.ExpectFailureAsync<InvalidOperationException>("ripresa Codex senza una nuova risposta",
-            "Codex ha terminato senza una risposta JSON valida. Riprova il messaggio.",
+        await DiagnosticsChecks.ExpectFailureAsync("ripresa Codex senza una nuova risposta",
+            new("agents.responseInvalidJson", ("provider", "Codex")),
             () => runner.RunAsync(ResumeRequest(StaleResponse, CheckStaleResponse), default));
         if (!File.ReadAllLines(attempts).SequenceEqual([StaleResponse.ToString("D"), "nuova"]))
             throw new InvalidDataException("Ripresa Codex con un numero di tentativi inatteso.");
         foreach (var id in new[] { OtherSession, WithSuffix, Conflicting, ChangedWiki, StdoutOnly, ArgumentConflict, firstId.Value })
         {
             File.Delete(attempts);
-            await DiagnosticsChecks.ExpectFailureAsync<InvalidOperationException>("ripresa Codex rifiutata",
-                id == ArgumentConflict ? "Codex non ha completato la richiesta (codice 2)." :
-                    "Codex non ha completato la richiesta (codice 1).", () => runner.RunAsync(ResumeRequest(id), default));
+            await DiagnosticsChecks.ExpectFailureAsync("ripresa Codex rifiutata",
+                new("agents.requestExit", ("provider", "Codex"), ("exitCode", id == ArgumentConflict ? 2 : 1)),
+                () => runner.RunAsync(ResumeRequest(id), default));
             if (!File.ReadAllLines(attempts).SequenceEqual([id.ToString("D")]))
                 throw new InvalidDataException("Tentativo Codex aggiuntivo dopo un errore di ripresa ambiguo.");
         }
@@ -86,29 +97,29 @@ internal static class ProviderChecks
         if ((await runner.RunAsync(foreign, default)).Session == first.Session)
             throw new InvalidDataException("Ripresa la sessione di un altro provider.");
         foreach (var (context, failure) in Failures)
-            await DiagnosticsChecks.ExpectFailureAsync<InvalidOperationException>(context,
-                $"Codex non ha completato la richiesta (codice {failure.ExitCode}).",
+            await DiagnosticsChecks.ExpectFailureAsync(context,
+                new("agents.requestExit", ("provider", "Codex"), ("exitCode", failure.ExitCode)),
                 () => runner.RunAsync(gm with { Conversation = new(first.Session, context) }, default));
-        await DiagnosticsChecks.ExpectFailureAsync<InvalidOperationException>("argomenti Codex non accettati",
-            "Codex non ha accettato gli argomenti di avvio.",
+        await DiagnosticsChecks.ExpectFailureAsync("argomenti Codex non accettati",
+            new("agents.invalidArguments", ("provider", "Codex")),
             () => runner.RunAsync(gm with { Conversation = new(first.Session, "argomenti senza diagnostica") }, default));
-        await DiagnosticsChecks.ExpectFailureAsync<InvalidOperationException>("risposta JSON locale Codex non valida",
-            "Codex ha terminato senza una risposta JSON valida. Riprova il messaggio.",
+        await DiagnosticsChecks.ExpectFailureAsync("risposta JSON locale Codex non valida",
+            new("agents.responseInvalidJson", ("provider", "Codex")),
             () => runner.RunAsync(author with { Context = "risposta JSON non valida" }, default));
-        await DiagnosticsChecks.ExpectFailureAsync<InvalidOperationException>("risposta Codex con sessione duplicata",
-            "Codex ha terminato senza una risposta JSON valida. Riprova il messaggio.",
+        await DiagnosticsChecks.ExpectFailureAsync("risposta Codex con sessione duplicata",
+            new("agents.responseInvalidJson", ("provider", "Codex")),
             () => runner.RunAsync(gm with { Context = "sessione duplicata" }, default));
-        await DiagnosticsChecks.ExpectFailureAsync<InvalidOperationException>("evento Codex con Unicode non valido",
-            "Codex ha terminato senza una risposta JSON valida. Riprova il messaggio.",
+        await DiagnosticsChecks.ExpectFailureAsync("evento Codex con Unicode non valido",
+            new("agents.responseInvalidJson", ("provider", "Codex")),
             () => runner.RunAsync(gm with { Context = "evento malformato" }, default));
-        await DiagnosticsChecks.ExpectFailureAsync<InvalidDataException>("identificatore Codex inatteso",
-            "Impossibile identificare la sessione del Game Master.",
+        await DiagnosticsChecks.ExpectFailureAsync("identificatore Codex inatteso",
+            new("agents.sessionUnknown"),
             () => runner.RunAsync(gm with { Conversation = new(first.Session, "sessione differente") }, default));
-        await DiagnosticsChecks.ExpectFailureAsync<InvalidOperationException>("risposta testuale Codex vuota",
-            "Codex ha terminato senza una risposta. Riprova il messaggio.",
+        await DiagnosticsChecks.ExpectFailureAsync("risposta testuale Codex vuota",
+            new("agents.responseMissing", ("provider", "Codex")),
             () => runner.RunAsync(request with { Context = "risposta vuota" }, default));
-        await DiagnosticsChecks.ExpectFailureAsync<TimeoutException>("scadenza Codex",
-            "Codex ha superato il limite di 1 secondo.",
+        await DiagnosticsChecks.ExpectFailureAsync("scadenza Codex",
+            new("agents.timeout", ("provider", "Codex"), ("count", 1)),
             () => CodexAgentRunner.RunAsync(profile with { TimeoutSeconds = 1 }, request with { Context = "attendi" }, default));
         var marker = Path.Combine(workspace, ".in-attesa");
         File.Delete(marker);

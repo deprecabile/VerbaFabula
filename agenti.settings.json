@@ -4,20 +4,22 @@
     "executable": "codex.exe",
     "timeoutSeconds": 300,
     "roles": {
-      "GameMaster": { "model": "gpt-6.2-astra", "reasoningEffort": "high" },
+      "GameMaster": { "model": "gpt-6.3-astra", "reasoningEffort": "high" },
       "Advisor": { "model": "gpt-6-luna", "reasoningEffort": "medium" },
-      "Author": { "model": "gpt-6.2-sol", "reasoningEffort": "high" },
-      "WikiCurator": { "model": "gpt-6.2-sol", "reasoningEffort": "high" }
+      "Author": { "model": "gpt-6.1-terra", "reasoningEffort": "high" },
+      "WikiCurator": { "model": "gpt-6.2-sol", "reasoningEffort": "high" },
+      "Translator": { "model": "gpt-6.1-terra", "reasoningEffort": "high" }
     }
   },
   "antigravity": {
     "executable": "agy.exe",
     "timeoutSeconds": 300,
     "roles": {
-      "GameMaster": {},
-      "Advisor": {},
-      "Author": {},
-      "WikiCurator": {}
+      "GameMaster": { "model": "gemini-4-neon", "reasoningEffort": "high" },
+      "Advisor": { "model": "gemini-4-hydrogen", "reasoningEffort": "medium" },
+      "Author": { "model": "gemini-4-neon", "reasoningEffort": "high" },
+      "WikiCurator": { "model": "gemini-4-hydrogen", "reasoningEffort": "high" },
+      "Translator": { "model": "gemini-4-hydrogen", "reasoningEffort": "medium" }
     }
   }
 }

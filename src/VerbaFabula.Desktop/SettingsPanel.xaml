@@ -1,0 +1,103 @@
+<UserControl x:Class="VerbaFabula.Desktop.SettingsPanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="clr-namespace:VerbaFabula.Desktop">
+    <Grid Margin="32,18,32,28">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/><RowDefinition/>
+        </Grid.RowDefinitions>
+        <DockPanel Margin="0,0,0,18">
+            <Button x:Name="Back" DockPanel.Dock="Right" Content="{local:Tr settings.back}" Click="BackClick"
+                    VerticalAlignment="Center"/>
+            <TextBlock Text="{local:Tr settings.title}" Style="{StaticResource Heading}" FontSize="36"/>
+        </DockPanel>
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="148"/><ColumnDefinition Width="16"/><ColumnDefinition/>
+            </Grid.ColumnDefinitions>
+            <Border BorderBrush="{StaticResource Rule}" BorderThickness="1" CornerRadius="6"
+                    Background="{StaticResource Inset}" Padding="6">
+                <ListBox x:Name="Sections" SelectionChanged="SectionChanged" BorderThickness="0" Background="Transparent"
+                         AutomationProperties.Name="{local:Tr settings.sections}">
+                    <ListBoxItem Content="{local:Tr settings.language}" Padding="12,10"/>
+                    <ListBoxItem x:Name="AiSection" Content="{local:Tr settings.ai}" Padding="12,10"/>
+                </ListBox>
+            </Border>
+            <Border Grid.Column="2" BorderBrush="{StaticResource Rule}" BorderThickness="1" CornerRadius="6"
+                    Background="{StaticResource Surface}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <Grid Margin="20,16">
+                        <StackPanel x:Name="LanguagePane">
+                            <TextBlock Text="{local:Tr settings.language}" Style="{StaticResource Heading}" Margin="0,0,0,12"/>
+                            <Label Content="{local:Tr settings.displayLanguage}" Target="{Binding ElementName=LanguageChoice}"
+                                   Padding="0,0,0,4"/>
+                            <ComboBox x:Name="LanguageChoice" DisplayMemberPath="Name" SelectedValuePath="Tag"
+                                      AutomationProperties.Name="{local:Tr settings.language}"
+                                      HorizontalAlignment="Left" MinWidth="190"/>
+                            <Label Content="{local:Tr settings.campaignLanguage}" Target="{Binding ElementName=CampaignLanguageChoice}"
+                                   Padding="0,14,0,4"/>
+                            <Label Content="{local:Tr settings.campaignLanguage.search}" Target="{Binding ElementName=CampaignLanguageSearch}"
+                                   Padding="0,0,0,4"/>
+                            <TextBox x:Name="CampaignLanguageSearch" TextChanged="CampaignLanguageSearchChanged"
+                                     PreviewKeyDown="CampaignLanguageSearchKeyDown"
+                                     AutomationProperties.Name="{local:Tr settings.campaignLanguage.search}"/>
+                            <ComboBox x:Name="CampaignLanguageChoice" DisplayMemberPath="Label" SelectedValuePath="Tag"
+                                      Margin="0,6,0,0" SelectionChanged="CampaignLanguageChanged"
+                                      AutomationProperties.Name="{local:Tr settings.campaignLanguage}"/>
+                            <StackPanel x:Name="CustomLanguagePane" Visibility="Collapsed">
+                                <Label Content="{local:Tr settings.campaignLanguage.customName}" Target="{Binding ElementName=CustomLanguage}"
+                                       Padding="0,6,0,4"/>
+                                <TextBox x:Name="CustomLanguage" MaxLength="100"
+                                         TextChanged="CustomLanguageChanged"
+                                         AutomationProperties.Name="{local:Tr settings.campaignLanguage.customName}"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                                <Button x:Name="SaveLanguage" Content="{local:Tr common.save}" Click="SaveLanguageClick"
+                                        Style="{StaticResource Primary}"/>
+                            </StackPanel>
+                            <TextBlock x:Name="LanguageStatus" TextWrapping="Wrap" Foreground="{StaticResource Accent}"
+                                       FontWeight="SemiBold" Margin="0,10,0,0" AutomationProperties.LiveSetting="Polite"/>
+                        </StackPanel>
+                        <StackPanel x:Name="AiPane" Visibility="Collapsed">
+                            <TextBlock Text="{local:Tr settings.ai}" Style="{StaticResource Heading}" Margin="0,0,0,14"/>
+                            <StackPanel x:Name="NoProviders" Visibility="Collapsed">
+                                <TextBlock Text="{local:Tr settings.ai.noCli}" Foreground="{StaticResource Accent}"
+                                           FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                <TextBlock Text="{local:Tr settings.ai.install}" TextWrapping="Wrap" Margin="0,10,0,0"/>
+                                <TextBlock x:Name="SupportedProviders" FontWeight="SemiBold" LineHeight="26" Margin="0,8"/>
+                                <TextBlock Text="{local:Tr settings.ai.path}" TextWrapping="Wrap"/>
+                                <TextBlock Text="{local:Tr settings.ai.reopen}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                            </StackPanel>
+                            <TextBlock x:Name="SelectionNotice" Visibility="Collapsed" TextWrapping="Wrap" Margin="0,0,0,12"
+                                       Foreground="{StaticResource Accent}" FontWeight="SemiBold"/>
+                            <DockPanel x:Name="ProviderControls">
+                                <Button Content="{local:Tr settings.ai.refresh}" Click="RefreshClick" DockPanel.Dock="Right"
+                                        VerticalAlignment="Center"/>
+                                <Label Content="{local:Tr settings.ai.active}" Target="{Binding ElementName=Provider}"
+                                       DockPanel.Dock="Left" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="Provider" DisplayMemberPath="Name" SelectedValuePath="Id"
+                                          HorizontalAlignment="Left" MinWidth="140" Margin="6,0" SelectionChanged="ProviderChanged"/>
+                            </DockPanel>
+                            <Grid x:Name="RolesGrid" Margin="0,16,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="112"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <TextBlock Text="{local:Tr settings.ai.agent}" FontWeight="SemiBold"/>
+                                <TextBlock Grid.Column="1" Text="{local:Tr settings.ai.model}" FontWeight="SemiBold"/>
+                                <TextBlock Grid.Column="2" Text="{local:Tr settings.ai.reasoning}" FontWeight="SemiBold"/>
+                            </Grid>
+                            <TextBlock x:Name="Status" TextWrapping="Wrap" Foreground="{StaticResource Accent}"
+                                       FontWeight="SemiBold" Margin="0,6" AutomationProperties.LiveSetting="Polite"/>
+                            <Button x:Name="SaveAi" Content="{local:Tr common.save}" Style="{StaticResource Primary}"
+                                    Click="SaveAiClick" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+                        </StackPanel>
+                    </Grid>
+                </ScrollViewer>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

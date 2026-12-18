@@ -1,0 +1,16 @@
+{
+  "formatVersion": 2,
+  "language": "tur",
+  "title": "Yedi Gelgit Diyarı",
+  "description": "Oria'da dokuz halk, dört büyük okyanusla çevrili üç kıtada yaşar. Hikâyeniz, Mare di Sal'ın gelgit sularının nehrin yukarısına ulaştığı Veyra sığ geçidinde başlar.",
+  "startLocation": "veyra",
+  "calendar": "gregorian",
+  "startYear": 6541,
+  "properNames": [
+    "Oria", "Veyra", "Meridia", "Leth", "Dorven", "Principato delle Scale", "Isole di Rame",
+    "Auren", "Sahen", "Tirava", "Mare di Sal", "Oceano d'Ambra", "Oceano dei Tuoni",
+    "Oceano del Vespro", "Oceano Boreale", "Talva", "Sera Olmi", "Oris", "Neme",
+    "Casa dell'Argine", "Molo della Corda", "Loggia dei Misuratori", "Taverna del Salice"
+  ],
+  "defaultCharacter": "Iria del Guado"
+}

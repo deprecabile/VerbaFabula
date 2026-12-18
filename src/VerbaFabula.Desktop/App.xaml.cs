@@ -11,7 +11,7 @@ public partial class App : System.Windows.Application
 {
     private SingleInstance? singleInstance;
 
-    // In una release autoestraente AppContext.BaseDirectory punta alla cache di .NET.
+    // I materiali distribuiti si trovano accanto all'eseguibile.
     private static string InstallDirectory => Path.GetDirectoryName(Environment.ProcessPath) ?? AppContext.BaseDirectory;
 
     protected override void OnStartup(StartupEventArgs e)
@@ -44,9 +44,7 @@ public partial class App : System.Windows.Application
                 RemoteServer.VerifyAssets();
                 RemoteAccessWindow.VerifyQrCode();
                 var prompts = new NarrativeInstructions(Path.Combine(root, "prompts"));
-                prompts.ReadCharacterCreation();
-                prompts.ReadIdeation();
-                foreach (var role in Enum.GetValues<AgentRole>()) prompts.Read(role);
+                prompts.ValidateInstallation(Loc.Languages);
                 var scratch = Directory.CreateTempSubdirectory("verbafabula-install-");
                 try
                 {
@@ -59,15 +57,16 @@ public partial class App : System.Windows.Application
                     foreach (var list in new[] { Array.Empty<CliDefinition>(), CliRegistry.All.ToArray() })
                     {
                         var selection = new CliSelection(defaults, list, null);
-                        var dialog = new AgentSettingsWindow(preferences, selection);
-                        dialog.ApplyTemplate();
-                        if ((dialog.NoProviders.Visibility == Visibility.Visible) != (list.Length == 0) ||
-                            dialog.Provider.Items.Count != list.Length)
+                        var panel = new SettingsPanel();
+                        panel.SetAi(preferences, selection, loadModels: false);
+                        panel.ApplyTemplate();
+                        if ((panel.NoProviders.Visibility == Visibility.Visible) != (list.Length == 0) ||
+                            panel.Provider.Items.Count != list.Length)
                             throw new InvalidDataException("Interfaccia IA incompleta.");
                     }
                 }
                 finally { scratch.Delete(recursive: true); }
-                var window = CreateMainWindow();
+                var window = CreateMainWindow(saveDetectedLanguage: false);
                 window.ApplyTemplate();
             }
             Shutdown(0);
@@ -95,12 +94,13 @@ public partial class App : System.Windows.Application
         target.Activate();
     }
 
-    private static MainWindow CreateMainWindow()
+    private static MainWindow CreateMainWindow(bool saveDetectedLanguage = true)
     {
         var root = FindContentRoot();
         var settings = Path.Combine(root, "ambientazioni");
         var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         var userDirectory = Path.Combine(local, "VerbaFabula");
+        Loc.Initialize(userDirectory, persist: saveDetectedLanguage);
         var store = new CampaignStore(settings, Path.Combine(userDirectory, "campagne"));
         var preferences = new AgentPreferencesStore(root, userDirectory);
         var prompts = new NarrativeInstructions(Path.Combine(root, "prompts"));

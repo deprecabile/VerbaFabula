@@ -7,6 +7,12 @@
     font: 100%/1.5 "Source Sans 3", "Segoe UI", system-ui, sans-serif;
     accent-color: var(--Accent);
 }
+html:lang(zh), html:lang(ja) {
+    line-break: strict;
+    line-height: 1.65;
+}
+html:lang(zh) { --serif: "Songti SC", SimSun, "Noto Serif CJK SC", serif; }
+html:lang(ja) { --serif: "Yu Mincho", "Hiragino Mincho ProN", "Noto Serif CJK JP", serif; }
 * { box-sizing: border-box; }
 [hidden], .symbols { display: none !important; }
 ::selection { background: var(--TextSelection); color: var(--TextSelectionInk); }
@@ -81,7 +87,7 @@ header {
     border-bottom: 1px solid var(--Rule);
     min-height: 3.8rem;
 }
-.brand { margin-right: auto; font: 1.65rem var(--serif); }
+.brand { margin-right: auto; flex-shrink: 0; white-space: nowrap; font: 1.65rem var(--serif); }
 .brand svg { color: var(--Accent); width: 2rem; height: 2rem; }
 #connection { gap: .4rem; color: var(--Muted); font-size: .9rem; }
 #connection::before {
@@ -136,6 +142,7 @@ header {
 #pairing { max-width: 61rem; align-items: center; align-content: safe center; }
 #pairing .map { display: block; margin: 0 auto 1.25rem; }
 #pairing p, #description, #saves p { margin: .75rem 0; color: var(--Muted); }
+#translationWarning { margin: .4rem 0; color: var(--Accent); }
 #pair, .columns section:last-child { background: var(--Surface); padding: clamp(1.25rem, 3vw, 2.5rem); border-radius: 8px; }
 #pairStatus:empty { display: none; }
 label, legend { display: block; font-weight: 600; }
@@ -194,7 +201,7 @@ article, #editor {
     scrollbar-color: var(--ScrollThumbBrush) transparent;
 }
 article:focus:not(:focus-visible), #editor:focus { outline: none; }
-article :is(ul,ol), #editor :is(ul,ol) { padding-left: 1.5rem; margin: .35rem 0; }
+article :is(ul,ol), #editor :is(ul,ol) { padding-inline-start: 1.5rem; margin: .35rem 0; }
 article :is(h3,h4) { color: var(--Accent); margin: 1.4rem 0 .6rem; }
 article h3:first-child { margin-top: 0; }
 #characterText section + section { margin-top: 1.4rem; }
@@ -254,8 +261,7 @@ nav button[aria-current=page] { color: var(--Accent); border-top-color: var(--Ac
     #weather { font-size: .86rem; }
     #act .message:not(.mine) { font-size: 1.15rem; }
     nav { gap: 0; }
-    nav button { min-height: 48px; padding-block: .25rem; font-size: .75rem; }
-    nav button[data-view=advise] { flex-grow: 1.35; }
+    nav button { flex-basis: auto; min-height: 48px; padding-block: .25rem; font-size: .75rem; }
     .compose { padding: .35rem .65rem; }
     .compose button, .tools button { min-width: 48px; min-height: 48px; }
     #sheet .tools { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
@@ -330,4 +336,15 @@ nav button[aria-current=page] { color: var(--Accent); border-top-color: var(--Ac
         max-height: 100dvh;
         padding-block: 0;
     }
+}
+
+@media (max-width: 23rem) {
+    .title { flex-wrap: wrap; gap: .25rem; }
+    .title h1 { font-size: 1.75rem; }
+    .title button { padding-inline: .5rem; }
+    #setting { padding-inline: .4rem; }
+}
+
+@media (max-width: 21rem) {
+    #catalog .columns section:last-child { padding-inline: .75rem; }
 }

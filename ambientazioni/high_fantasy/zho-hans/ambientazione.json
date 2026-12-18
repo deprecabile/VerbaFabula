@@ -1,0 +1,16 @@
+{
+  "formatVersion": 2,
+  "language": "zho-hans",
+  "title": "七潮之地",
+  "description": "在 Oria，九个族群生活在三块大陆上，四大洋环绕着这些大陆。你的故事始于 Veyra 渡口，Mare di Sal 的潮水在这里溯流而上。",
+  "startLocation": "veyra",
+  "calendar": "gregorian",
+  "startYear": 6541,
+  "properNames": [
+    "Oria", "Veyra", "Meridia", "Leth", "Dorven", "Principato delle Scale", "Isole di Rame",
+    "Auren", "Sahen", "Tirava", "Mare di Sal", "Oceano d'Ambra", "Oceano dei Tuoni",
+    "Oceano del Vespro", "Oceano Boreale", "Talva", "Sera Olmi", "Oris", "Neme",
+    "Casa dell'Argine", "Molo della Corda", "Loggia dei Misuratori", "Taverna del Salice"
+  ],
+  "defaultCharacter": "Iria del Guado"
+}

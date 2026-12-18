@@ -1,4 +1,5 @@
 using VerbaFabula.Agents;
+using VerbaFabula.Core;
 using static CatalogScenarios;
 
 internal static class CatalogChecks
@@ -9,22 +10,23 @@ internal static class CatalogChecks
         var previous = Environment.GetEnvironmentVariable(Scenario);
         try
         {
-            await CheckAsync(CodexAgentRunner.ReadModelsAsync, "arguments", "Codex non ha accettato gli argomenti di avvio.");
+            await CheckAsync(CodexAgentRunner.ReadModelsAsync, "arguments", new("agents.invalidArguments", ("provider", "Codex")));
             await CheckAsync(AntigravityAgentRunner.ReadModelsAsync, "arguments",
-                "Impossibile caricare il catalogo dei modelli Antigravity (codice 2).");
-            await CheckAsync(CodexAgentRunner.ReadModelsAsync, "unknown", "Impossibile caricare il catalogo dei modelli Codex (codice 1).");
+                new("agents.catalogExit", ("provider", "Antigravity"), ("exitCode", 2)));
+            await CheckAsync(CodexAgentRunner.ReadModelsAsync, "unknown",
+                new("agents.catalogExit", ("provider", "Codex"), ("exitCode", 1)));
             await CheckAsync(AntigravityAgentRunner.ReadModelsAsync, "unknown",
-                "Impossibile caricare il catalogo dei modelli Antigravity (codice 1).");
-            await CheckAsync(CodexAgentRunner.ReadModelsAsync, "empty", "La CLI Codex non ha restituito modelli selezionabili.");
-            await CheckAsync(AntigravityAgentRunner.ReadModelsAsync, "empty", "La CLI Antigravity non ha restituito modelli selezionabili.");
-            await CheckAsync(CodexAgentRunner.ReadModelsAsync, "malformed", "Formato del catalogo Codex non riconosciuto.");
+                new("agents.catalogExit", ("provider", "Antigravity"), ("exitCode", 1)));
+            await CheckAsync(CodexAgentRunner.ReadModelsAsync, "empty", new("agents.catalogEmpty", ("provider", "Codex")));
+            await CheckAsync(AntigravityAgentRunner.ReadModelsAsync, "empty", new("agents.catalogEmpty", ("provider", "Antigravity")));
+            await CheckAsync(CodexAgentRunner.ReadModelsAsync, "malformed", new("agents.catalogInvalid", ("provider", "Codex")));
         }
         finally { Environment.SetEnvironmentVariable(Scenario, previous); }
 
-        Task CheckAsync(Func<string, CancellationToken, Task<IReadOnlyList<CliModel>>> read, string scenario, string expected)
+        Task CheckAsync(Func<string, CancellationToken, Task<IReadOnlyList<CliModel>>> read, string scenario, AppMessage expected)
         {
             Environment.SetEnvironmentVariable(Scenario, scenario);
-            return DiagnosticsChecks.ExpectFailureAsync<InvalidDataException>("catalogo " + scenario, expected,
+            return DiagnosticsChecks.ExpectFailureAsync("catalogo " + scenario, expected,
                 () => read(executable, default));
         }
     }

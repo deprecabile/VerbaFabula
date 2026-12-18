@@ -68,14 +68,14 @@ internal sealed partial class RemoteNetwork(string dataDir) : IAsyncDisposable
     private static void Validate(RemoteAdapter adapter)
     {
         if (!Adapters().Contains(adapter))
-            throw new InvalidOperationException("La rete selezionata non è più disponibile come rete privata.");
+            throw new RemoteFailure("remote.gone");
     }
 
     internal async Task AdvertiseAsync()
     {
         var network = active;
         if (network?.Responder is null || network.Token.IsCancellationRequested)
-            throw new InvalidOperationException("Nome mDNS non disponibile.");
+            throw new RemoteFailure("remote.noMdns");
         try
         {
             await network.Responder.AnnounceAsync(network.Token);
@@ -83,7 +83,7 @@ internal sealed partial class RemoteNetwork(string dataDir) : IAsyncDisposable
         }
         catch (Exception ex) when (ex is SocketException or OperationCanceledException)
         {
-            throw new InvalidOperationException("Impossibile pubblicare il nome mDNS.", ex);
+            throw new RemoteFailure("remote.publish", ex);
         }
     }
 
@@ -157,7 +157,7 @@ internal sealed partial class RemoteNetwork(string dataDir) : IAsyncDisposable
         if (enabled == awake) return;
         const uint continuous = 0x80000000, systemRequired = 1;
         if (SetThreadExecutionState(enabled ? continuous | systemRequired : continuous) == 0 && enabled)
-            throw new InvalidOperationException("Impossibile bloccare la sospensione automatica.");
+            throw new RemoteFailure("remote.keepFailed");
         awake = enabled;
     }
 

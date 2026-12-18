@@ -5,11 +5,24 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="../../localization/iso.json" LogicalName="LanguageCodes.json" />
+    <EmbeddedResource Include="../../prompts/ita/terms.json" LogicalName="NarrativeTerms.ita.json" />
     <InternalsVisibleTo Include="VerbaFabula.Checks" />
     <InternalsVisibleTo Include="VerbaFabula.SyncBenchmark" />
-    <Content Include="../../prompts/comuni.md;../../prompts/wiki.md;../../prompts/creazione-personaggio.md;../../prompts/game-master.md;../../prompts/ideazione.md;../../prompts/autore.md;../../prompts/consulente.md;../../prompts/curatore.md"
-             Link="prompts/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../prompts/traduttore.md" Link="prompts/traduttore.md"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../gioco.settings.json" Link="gioco.settings.json"
              CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+  <Target Name="IncludeNarrativeInstructions" BeforeTargets="AssignTargetPaths" Outputs="%(NarrativeLanguage.Identity)">
+    <PropertyGroup>
+      <PromptRoot>prompts/%(NarrativeLanguage.Identity)</PromptRoot>
+    </PropertyGroup>
+    <ItemGroup>
+      <PromptFile Include="comuni.md;wiki.md;creazione-personaggio.md;game-master.md;ideazione.md;autore.md;consulente.md;curatore.md;terms.json" />
+      <Content Include="@(PromptFile->'../../$(PromptRoot)/%(Identity)')"
+               Link="$(PromptRoot)/%(Filename)%(Extension)"
+               CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
 </Project>

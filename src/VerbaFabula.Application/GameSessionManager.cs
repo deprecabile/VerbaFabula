@@ -39,15 +39,33 @@ public sealed partial class GameSessionManager : IGameSessionHost
     public event Action<GameSessionState>? StateChanged;
 
     // Only the desktop host configures the shared session, before play or while settings are open.
-    public void SetAgentAvailability(bool available, string? notice = null)
+    public void SetAgentAvailability(bool available, AppMessage? notice = null)
     {
         lock (gate)
         {
-            if (!state.Idle) throw new InvalidOperationException("Impossibile cambiare le impostazioni IA durante un’operazione.");
-            if (notice != null && notice.IndexOfAny(['/', '\\']) >= 0)
-                notice = "Controlla le impostazioni IA sul PC.";
+            if (!state.Idle) throw new AppException(new("session.agentsBusy"));
             if (state.AgentsAvailable != available || state.AgentNotice != notice)
                 Publish(state with { AgentsAvailable = available, AgentNotice = notice });
+        }
+    }
+
+    public void SetLanguages(string uiLanguage, CampaignLanguage? campaignLanguage)
+    {
+        uiLanguage = LanguageCode.Normalize(uiLanguage);
+        var effective = campaignLanguage ?? new CampaignLanguage(uiLanguage);
+        if (!effective.IsValid) throw new ArgumentException(nameof(campaignLanguage));
+        lock (gate)
+        {
+            if (state.Stopping || state.UiLanguage == uiLanguage && state.CampaignLanguage == effective) return;
+            var catalog = state.Catalog;
+            var status = state.Status;
+            if (state.CampaignLanguage != effective)
+            {
+                catalog = catalog with { Settings = PreviewLanguageChange(effective) };
+                if (state.InMenu && !catalog.Settings.IsEmpty && status?.HasCode("session.settingsReadFailed") == true)
+                    status = null;
+            }
+            Publish(state with { UiLanguage = uiLanguage, CampaignLanguage = effective, Catalog = catalog, Status = status });
         }
     }
 
@@ -85,9 +103,9 @@ public sealed partial class GameSessionManager : IGameSessionHost
     }
 
     private static Task<CommandResult> Reject() =>
-        Task.FromResult(new CommandResult(CommandOutcome.Rejected, "Comando non disponibile. Controlla lo stato della partita."));
+        Task.FromResult(new CommandResult(CommandOutcome.Rejected, new("session.commandUnavailable")));
 
-    private Task<CommandResult> Start(long? expectedOperationId, GameOperation operation, string status, Func<GameSessionState, bool> allowed,
+    private Task<CommandResult> Start(long? expectedOperationId, GameOperation operation, AppMessage status, Func<GameSessionState, bool> allowed,
         Func<CancellationToken, Task<CommandResult>> execute)
     {
         lock (gate)
@@ -145,7 +163,7 @@ public sealed partial class GameSessionManager : IGameSessionHost
 
     private void RequestCancellation()
     {
-        Publish(state with { Cancelling = true, Status = "Annullamento in corso…" });
+        Publish(state with { Cancelling = true, Status = new("session.cancelling") });
         cancellationCallbacks = cancellation!.CancelAsync();
     }
 
@@ -157,13 +175,14 @@ public sealed partial class GameSessionManager : IGameSessionHost
             if (state.CanCancel) RequestCancellation();
             var pending = running;
             bool pendingOperationBlocksShutdown = state.Operation is GameOperation.Leave or GameOperation.Delete;
-            Publish(state with { Stopping = true, Status = "Chiusura della campagna in corso…" });
+            Publish(state with { Stopping = true, Status = new("session.leaving") });
             return shutdown = Task.Run(async () =>
             {
                 CommandResult result;
                 try
                 {
                     var previous = pending is null ? null : await pending;
+                    await translationCheck.ConfigureAwait(false);
                     if (previous is { Outcome: CommandOutcome.Failed or CommandOutcome.Cancelled } &&
                         pendingOperationBlocksShutdown)
                         result = previous;
@@ -188,12 +207,6 @@ public sealed partial class GameSessionManager : IGameSessionHost
     }
 
     private static CommandResult Failure(Exception error) => error is OperationCanceledException
-        ? new(CommandOutcome.Cancelled, "Operazione annullata.")
-        : new(CommandOutcome.Failed, DisplayMessage(error.Message));
-
-    // Local paths in IO diagnostics belong to the host, not to a shared view.
-    private static string DisplayMessage(string message) =>
-        message.Contains(":\\") || message.Contains(":/") || message.Contains("\\\\")
-            ? "Impossibile completare l’operazione. Controlla i file locali e i permessi sul PC."
-            : message;
+        ? new(CommandOutcome.Cancelled, new("session.cancelled"))
+        : new(CommandOutcome.Failed, AppMessage.FromException(error));
 }

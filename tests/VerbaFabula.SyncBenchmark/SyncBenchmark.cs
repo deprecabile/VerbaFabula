@@ -22,7 +22,7 @@ internal static class SyncBenchmark
             {
                 CampaignFileSync.BenchmarkConcurrency.Value = 4;
                 var store = new CampaignStore(settingsRoot, Path.Combine(root, "campagne"));
-                var data = store.Create(store.ListSettings().Single(setting => setting.Id == "fantasy"), null);
+                var data = store.Create(store.ListSettings().Single(setting => setting.Id == "high_fantasy"), null);
                 var wiki = new Dictionary<string, string>(data.Wiki);
                 for (int i = 0; wiki.Count < pages; i++) wiki.Add(Page(i), Body(i, 0));
                 data = store.Save(data with { Wiki = wiki });

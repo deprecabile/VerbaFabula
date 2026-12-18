@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using VerbaFabula.Core;
 
 namespace VerbaFabula.Web;
 
@@ -27,12 +28,12 @@ public sealed partial class RemoteServer
     {
         using var ca = X509CertificateLoader.LoadCertificate(publicCa);
         if (!ca.Extensions.OfType<X509BasicConstraintsExtension>().Any(c => c.CertificateAuthority))
-            throw new InvalidDataException("Certificato CA non valido.");
+            throw new AppException(new AppMessage("web.server.invalidCa"));
         var bytes = ca.RawData;
         await lifecycle.WaitAsync();
         try
         {
-            var target = endpoint ?? throw new InvalidOperationException("Avvia prima il server.");
+            var target = endpoint ?? throw new AppException(new AppMessage("web.server.notRunning"));
             int port = testPort ?? SetupPortFor(target.Port);
             // BeginPairing initiates shutdown of any previous guide under gate.
             var code = BeginPairing();
@@ -60,7 +61,7 @@ public sealed partial class RemoteServer
                 var request = ctx.Request;
                 var headers = ctx.Response.Headers;
                 headers.CacheControl = "no-store";
-                headers.ContentSecurityPolicy = "default-src 'none'; style-src 'self'; script-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
+                headers.ContentSecurityPolicy = "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
                 headers.XContentTypeOptions = "nosniff";
                 headers["Referrer-Policy"] = "no-referrer";
                 headers["Cross-Origin-Resource-Policy"] = "same-origin";
@@ -92,13 +93,17 @@ public sealed partial class RemoteServer
                 {
                     string host = request.Host == ipName ? target.Address.ToString() : target.Host;
                     var origin = new UriBuilder(Uri.UriSchemeHttps, host, target.Port).Uri.GetLeftPart(UriPartial.Authority);
-                    var page = Encoding.UTF8.GetString(Assets.Value["/setup.html"].Bytes)
-                        .Replace("{{HTTPS_ADDRESS}}", WebUtility.HtmlEncode(origin), StringComparison.Ordinal);
+                    var page = Localization.Render(Encoding.UTF8.GetString(Assets.Value["/setup.html"].Bytes), origin);
                     ctx.Response.ContentType = "text/html; charset=utf-8";
                     await ctx.Response.WriteAsync(page, ctx.RequestAborted);
                     return;
                 }
-                if (name is "setup.css" or "palette.css" or "setup.js")
+                if (name == "locale")
+                {
+                    await Results.Json(Localization.BrowserText(request.Query["since"], setup: true)).ExecuteAsync(ctx);
+                    return;
+                }
+                if (name is "setup.css" or "palette.css" or "setup.js" or "locale.js")
                 {
                     var asset = Assets.Value["/" + name];
                     ctx.Response.ContentType = asset.Type;
@@ -119,14 +124,14 @@ public sealed partial class RemoteServer
                         return pairing = code with { SetupPort = port, SetupPath = path };
                     }
                 }
-                throw new InvalidOperationException("Associazione interrotta.");
+                throw new AppException(new AppMessage("web.server.pairInterrupted"));
             }
             catch (Exception ex) when (ex is IOException or SocketException)
             {
                 // A port conflict must not prevent direct HTTPS pairing with manual certificate transfer.
                 await DisposeSetupAsync(web.DisposeAsync);
                 lock (gate)
-                    if (pairing != code) throw new InvalidOperationException("Associazione interrotta.");
+                    if (pairing != code) throw new AppException(new AppMessage("web.server.pairInterrupted"));
                 return code;
             }
             catch

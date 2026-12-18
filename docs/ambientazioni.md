@@ -1,14 +1,36 @@
 # Ambientazioni
 
-Le ambientazioni definiscono il mondo iniziale e le fonti che gli agenti possono consultare. Nel repository si trovano sotto `ambientazioni/`. Nel pacchetto sono incluse nella cartella `ambientazioni` accanto all'eseguibile. Ogni campagna riceve una copia indipendente del pacchetto, che può poi evolvere nella propria wiki.
+Le ambientazioni definiscono il mondo iniziale e le fonti che gli agenti possono consultare. Nel repository si trovano sotto `ambientazioni/`. Nel pacchetto sono incluse nella cartella `ambientazioni` accanto all'eseguibile. Ogni campagna riceve una copia indipendente della sola edizione scelta o tradotta. La wiki della campagna può poi evolvere durante il gioco.
 
 ## Struttura di un pacchetto
 
-Un'ambientazione v2 contiene `ambientazione.json`, `personaggio.md` e una wiki Markdown UTF-8 organizzata in `wiki/pubblica/` e `wiki/privata/`. Il gioco distingue le informazioni pubbliche dai segreti in base alla cartella che contiene ciascuna pagina. Il manifesto descrive il mondo iniziale.
+Il catalogo presenta una voce per cartella di ambientazione. Dentro ogni cartella crea una sottocartella per lingua, anche per un mondo disponibile in una sola lingua. Per esempio, un pacchetto italiano e inglese ha questa struttura.
+
+```text
+ambientazioni/
+  porto-lunare/
+    ita/
+      ambientazione.json
+      personaggio.md
+      wiki/
+        pubblica/indice.md
+        privata/indice.md
+    eng/
+      ambientazione.json
+      personaggio.md
+      wiki/
+        pubblica/indice.md
+        privata/indice.md
+```
+
+Usa il codice normalizzato in minuscolo sia nel nome della sottocartella sia in `language`. La cartella dello scenario contiene solo le varianti linguistiche. Un manifesto alla radice, lingue duplicate, percorsi collegati o codici discordanti rendono il pacchetto non valido.
+
+Ogni variante v2 contiene `ambientazione.json`, `personaggio.md` e una wiki Markdown UTF-8 organizzata in `wiki/pubblica/` e `wiki/privata/`. Il gioco distingue le informazioni pubbliche dai segreti in base alla cartella che contiene ciascuna pagina. Il manifesto descrive il mondo iniziale.
 
 ```json
 {
   "formatVersion": 2,
+  "language": "ita",
   "title": "Città orbitale",
   "description": "Un porto artificiale sull'orlo dello sciopero.",
   "startLocation": "porto-orbitale",
@@ -18,7 +40,24 @@ Un'ambientazione v2 contiene `ambientazione.json`, `personaggio.md` e una wiki M
 }
 ```
 
-`startLocation` usa lettere ASCII minuscole, numeri e trattini. `calendar` e `startYear` sono facoltativi. Il calendario `gregorian` applica i nomi dei mesi italiani e gli anni bisestili. `startYear` specifica l'anno della scena iniziale. Il nome di `defaultCharacter` deve corrispondere al profilo in `personaggio.md`.
+`language` è il codice linguistico ISO a tre lettere (per esempio `ita`, `eng`, `por`, `vie`), con eventuale suffisso per una variante come `por-br`. Identifica la lingua dei testi del manifesto, del profilo predefinito e delle pagine iniziali. Il campo è obbligatorio. `properNames` è un elenco facoltativo di nomi da preservare nella traduzione. Il gioco cerca la lingua esatta della campagna, compreso l'eventuale suffisso. Se manca, usa come sorgente `eng` oppure, in assenza dell'inglese, il primo codice in ordine alfabetico. Per esempio, fra `ita` e `fra` sceglie `fra` per una campagna in polacco. Usa una traduzione valida in cache se disponibile, altrimenti traduce anche il titolo e la descrizione del manifesto. Il pacchetto originale resta invariato. Il caricamento di una campagna esistente usa i materiali già salvati e non avvia traduzioni né migrazioni.
+
+`startLocation` usa lettere ASCII minuscole, numeri e trattini. `calendar` e `startYear` sono facoltativi. Il calendario `gregorian` usa numeri da 1 a 12 per i mesi e tiene conto degli anni bisestili. `startYear` specifica l'anno della scena iniziale. Il nome di `defaultCharacter` deve corrispondere al profilo in `personaggio.md`.
+
+## Anteprime delle ambientazioni ufficiali
+
+L’identificatore è il nome della cartella. Per un’ambientazione ufficiale chiamata `porto-lunare`, aggiungi queste due voci a ciascun catalogo UI in `localization/`, nella lingua corrispondente.
+
+```json
+{
+  "setting.porto-lunare.title": "Il porto lunare",
+  "setting.porto-lunare.description": "Una stazione sospesa sul lato oscuro della Luna."
+}
+```
+
+Desktop e Web mostrano le anteprime nella lingua dell’interfaccia. Ogni campo mancante conserva il valore originale di `ambientazione.json`. La lingua della campagna e i titoli dei salvataggi restano indipendenti. Per un’ambientazione personale scegli un identificatore distinto dagli identificatori ufficiali.
+
+Per includere una nuova ambientazione nella distribuzione pubblica, aggiungi un elemento `<OfficialSetting Include="porto-lunare" />` al gruppo delle ambientazioni in `src/VerbaFabula.Desktop/VerbaFabula.Desktop.csproj`. Usa lettere minuscole ASCII e numeri, con `-` o `_` come separatore tra parole. Abilita la cartella nel file `.gitignore` accanto a `high_fantasy`. Prepara tutte le varianti elencate in `localization/languages.json` e allinea titoli e descrizioni alle rispettive anteprime. Conserva gli stessi percorsi delle pagine, i nomi propri e i collegamenti in ogni edizione. Il comando `./build_release.ps1 --publicOnly` verifica che il pacchetto contenga esattamente le ambientazioni registrate.
 
 ## Scrivere la wiki iniziale
 

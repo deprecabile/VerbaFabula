@@ -35,7 +35,8 @@ internal static class SwitchingCli
         var resume = Option(agy ? "--conversation" : "resume");
         var text = await Console.In.ReadToEndAsync();
         var view = Directory.GetCurrentDirectory();
-        bool writer = role is AgentRole.GameMaster or AgentRole.WikiCurator;
+        var translator = role == AgentRole.Translator;
+        var writer = role is AgentRole.GameMaster or AgentRole.WikiCurator;
         var schemaPath = Option(agy ? "--json-schema" : "--output-schema");
         Require(role == AgentRole.Advisor ? schemaPath == null :
             File.Exists(schemaPath) && Path.GetDirectoryName(schemaPath) != view, "Schema non isolato dai dati.");
@@ -57,15 +58,38 @@ internal static class SwitchingCli
                 deny.Contains("command(*)") && deny.Contains("write_file(*)") != writer &&
                 !config.RootElement.GetProperty("allowNonWorkspaceAccess").GetBoolean() &&
                 !args.Contains("--dangerously-skip-permissions"), "Permessi del ruolo errati.");
+            if (translator)
+            {
+                var customizations = Path.Combine(view, ".agents");
+                Require(permissions.GetProperty("allow").GetArrayLength() == 0 &&
+                    deny.Contains($"read_file({customizations})"), "Permessi di sola lettura del Traduttore in Antigravity.");
+            }
             const string separator = "\n\nContesto della richiesta\n\n";
             Require(text.Contains(separator), "Istruzioni del ruolo assenti.");
             text = text.Split(separator, 2)[1];
         }
         else
         {
+            var filesystem = args.Single(arg => arg.StartsWith("permissions.verbafabula.filesystem=", StringComparison.Ordinal));
             Require(args.Contains($"model_reasoning_effort=\"{Effort(role)}\"") && Option("--cd") == view &&
-                args.Single(arg => arg.StartsWith("permissions.verbafabula.filesystem=")).Contains("=\"write\"") == writer &&
+                filesystem.Contains("=\"write\"") == writer &&
                 (role == AgentRole.GameMaster || args.Contains("--ephemeral")), "Opzioni di Codex errate.");
+            if (translator)
+            {
+                var policy = "permissions.verbafabula.filesystem={\":minimal\"=\"read\", " +
+                    JsonSerializer.Serialize(view) + "=\"read\"}";
+                Require(filesystem == policy, "Permessi di sola lettura del Traduttore in Codex.");
+            }
+        }
+        if (translator)
+        {
+            Require(resume is null && !args.Contains("--add-dir") && !Directory.Exists(Path.Combine(view, "wiki")) &&
+                !File.Exists(Path.Combine(view, "note.rtf")), "Traduttore fuori dalla vista isolata.");
+            Require(File.ReadAllText(schemaPath!) == TranslationScenarios.Schema, "Schema dei documenti del Traduttore.");
+            TranslationScenarios.CheckRequest(view, text);
+            if (agy) Console.WriteLine("{\"status\":\"SUCCESS\",\"structured_output\":" + TranslationScenarios.Response + "}");
+            else File.WriteAllText(Option("--output-last-message")!, TranslationScenarios.Response);
+            return true;
         }
         Require(!args.Contains("--add-dir") && Directory.Exists(Path.Combine(view, "wiki", "privata")) == (role != AgentRole.Advisor) &&
             File.Exists(Path.Combine(view, "fonti", "elenco-file.md")), "Vista di campagna non filtrata.");
@@ -239,7 +263,7 @@ internal static class SwitchingCli
             File.WriteAllText(page, "Turno " + (turn + 1));
             response = new { clarify = false, narration = "Biblioteca", characterName = "Ada",
                 scene = new { locationId = context.GetProperty("locationId").GetString(), locationName = "Biblioteca",
-                    day = 1, month = "gennaio", year = 6541, time = $"08:{turn:D2}", temperatureC = 15, weather = "Sereno" },
+                    day = 1, month = "1", year = 6541, time = $"08:{turn:D2}", temperatureC = 15, weather = "Sereno" },
                 importantLocation = false,
                 journalEntry = "", removePages = Array.Empty<string>(), plotUpdates = Array.Empty<object>() };
         }

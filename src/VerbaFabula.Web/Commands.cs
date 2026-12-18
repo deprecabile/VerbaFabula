@@ -20,11 +20,11 @@ public sealed partial class RemoteServer
             var key = (device, id);
             if (requests.ContainsKey(key)) return Accepted();
             if (paused || !authorized())
-                return Error(409, "Operazione sospesa. Controlla il PC.");
+                return Error(409, "web.error.commandPaused");
             if (requests.Count >= 512)
             {
                 if (!completed.TryDequeue(out var oldest))
-                    return Error(429, "Troppe operazioni in corso. Riprova tra poco.");
+                    return Error(429, "web.error.commandLimit");
                 requests.Remove(oldest);
             }
             requests.Add(key, null);
@@ -54,7 +54,7 @@ public sealed partial class RemoteServer
                 var device = Device(ctx);
                 if (cmd.RequestId == Guid.Empty || cmd.OperationId is null || cmd.Message?.Length > 64000 ||
                     cmd.Character?.Length > 64000 || cmd.SettingId?.Length > 256)
-                    return Error(400, "Richiesta incompleta o troppo lunga.");
+                    return Error(400, "web.error.badCommand");
                 return Submit(device.Id, cmd.RequestId, () => Authorized(device), () => execute(cmd));
             });
         }
@@ -71,7 +71,7 @@ public sealed partial class RemoteServer
             lock (gate)
                 return !paused && Authorized(Device(ctx)) &&
                     c.OperationId is long id && session.CancelCurrentOperation(id)
-                        ? Results.Json(new { }) : Error(409, "Operazione non più annullabile.");
+                        ? Results.Json(new { }) : Error(409, "web.error.cancelUnavailable");
         });
     }
 
@@ -80,17 +80,18 @@ public sealed partial class RemoteServer
         lock (gate)
         {
             if (!requests.TryGetValue((device, id), out var result))
-                return Error(404, "Esito non disponibile. Controlla lo storico prima di riprovare.");
+                return Error(404, "web.error.resultUnavailable");
             if (result is null) return Accepted();
-            string? message = result.Outcome switch
+            string? messageCode = result.Outcome switch
             {
-                CommandOutcome.Cancelled => "Operazione annullata.",
-                CommandOutcome.Rejected => "La partita è cambiata. Controlla lo stato prima di riprovare.",
-                CommandOutcome.Failed => "Operazione non completata. Controlla il PC.",
-                _ when result.Message != null => "Consulta il messaggio sul PC.",
+                CommandOutcome.Cancelled => "web.command.cancelled",
+                CommandOutcome.Rejected => "web.command.rejected",
+                CommandOutcome.Failed => "web.command.failed",
+                _ when result.Message != null => "web.command.seePc",
                 _ => null
             };
-            return Results.Json(new { Outcome = result.Outcome.ToString(), message, result.MessageRecorded });
+            return Results.Json(new { Outcome = result.Outcome.ToString(),
+                message = messageCode is null ? null : Localization.Text(messageCode), messageCode, result.MessageRecorded });
         }
     }
 }

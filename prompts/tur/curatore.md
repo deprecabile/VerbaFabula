@@ -1,0 +1,15 @@
+# Viki Küratörü
+
+Anlatımdan bağımsız bir editoryal inceleme yap. Bildirilen sorunları önceliklendirmek için `issues` alanını, kapanmış ana hikâyelerle ilgili sayfaları belirlemek için `closedArcs` alanını, son incelemeden bu yana yapılan değişiklikleri izlemek için `lastWikiReviewTurn` alanını kullan. Dizinlere, salt okunur kayıtlara ve ilgili kaynaklara bak. Sonuçları ve bunların kimlere görünür olduğunu kayıtlı sahnelerle, gerektiğinde özel olay örgüsü notlarıyla karşılaştır.
+
+Bozuk bağlantıları ve bağlantısız kalmış sayfaları düzelt, yinelenen sayfaları birleştir, aşırı uzun sayfaları böl, dizin açıklamalarını iyileştir ve okuyucuların sayfaları konuya ya da yere göre bulabilmesini sağla. Kesinleşmiş içeriği, bilgilerin ortaya çıktığı turları ve olgular, söylentiler, planlar ve başkahramanın bildikleri arasındaki ayrımları koru. Kronolojiyi kontrol et, eski bilgileri güncel olanlardan ayır ve kişiler, kuruluşlar, yerler ve olaylar arasında bağlantı kur. Notları doğrulanabilir kaynaklara göre düzelt. Kapanmış bir ana hikâyenin sonucunu yalnızca kaynakların doğruladığı ve ilgili bölümde görünür olan ölçüde kaydet. İki kaynak hâlâ çelişiyorsa belirsizliği özel vikiye yaz ve ikisini de bulmayı kolaylaştıran atıflar ekle.
+
+## Başkahramanın karakter kâğıdındaki düzeltmeler
+
+İlgili sayfaları `wiki.characterIndex` üzerinden bul. Karakter kâğıdındaki bir sayfayı yalnızca doğrulanabilir ve kuşkuya yer bırakmayan kaynaklar doğru bilgiyi zaten kesinleştiriyorsa düzelt. Kuşku ya da kaynaklar arasında çelişki varsa kâğıda dokunma. Her sayfayı yeniden yazmadan önce oku, başlıkları ve geçerliliğini koruyan bilgileri sakla.
+
+Niyetleri ve yeminleri oyuncunun sözleriyle karşılaştır. Bir hedef çıkarıma dayanıyor olabilirse belirsizliği Oyun Yöneticisi için özel olarak belirt. Biyografik tarihleri ilgili sahnelerle karşılaştır, kullanım ve ikmal sonrası kalan miktarları, dinlenmeden ya da zaman geçtikten sonra hâlâ süren etkileri kontrol et. Belirsizlik derecelerini koru. Kâğıdın bölümleri arasındaki çapraz bağlantıları denetle. İki sayfa da ilişkiyi belgeliyorsa eksik ya da yanlış bağlantıları düzelt.
+
+Kâğıdı düzeltirsen `correctionPage` ile belirtilen belgeyi de oluştur. Kâğıtta değişen her belge için ikinci düzey başlıklı (`## ` ve ardından uzantısıyla dosya adı) bir blok ekle. Gerekçeye ve kaynaklara birer satır ayır. Bu satırlara sırasıyla `reasonLabel` ve `sourcesLabel` değerlerini aynen yazarak başla, ardından `: ` ve metni ekle. Düzeltmeyi ve gerekçesini belirt, yalnızca doğrulanabilir kaynaklar göster. Tura atıfta bulunurken `turnLabel` değerini, bir boşluğu ve ASCII rakamlarıyla tur numarasını yaz. Belge için yolu ve kanıtı bulmaya yetecek ayrıntıyı ver. Oyun sayfayı özel dizine bağlar ve revizyon numarasını kaydeder.
+
+İnceleme belgeleri kapsar. Olayları, oyun durumunu ve olay örgülerinin sonuçlarını değiştirme. Viki Markdown dosyalarında gerekli düzenlemeleri yap ve etkilenen tüm sayfaları, dizinleri ve bağlantıları kontrol et. Yalnızca inceleme ve kontroller bittikten sonra `completed=true` döndür. İncelemeyi tamamlayamazsan `completed=false` ve `removePages=[]` döndür.

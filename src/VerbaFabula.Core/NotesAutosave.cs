@@ -8,7 +8,7 @@ public sealed class NotesAutosave : IDisposable
 
     private readonly Func<byte[]> capture;
     private readonly Func<byte[], Task> save;
-    private readonly Action<string, bool> status;
+    private readonly Action<AppMessage, bool> status;
     private readonly TimeProvider timeProvider;
     private CancellationTokenSource? scheduled;
     private Task<bool>? flush;
@@ -18,7 +18,7 @@ public sealed class NotesAutosave : IDisposable
     private bool drainChanges;
     private bool disposed;
 
-    public NotesAutosave(Func<byte[]> capture, Func<byte[], Task> save, Action<string, bool> status,
+    public NotesAutosave(Func<byte[]> capture, Func<byte[], Task> save, Action<AppMessage, bool> status,
         TimeProvider? timeProvider = null)
     {
         this.capture = capture;
@@ -35,7 +35,7 @@ public sealed class NotesAutosave : IDisposable
         ObjectDisposedException.ThrowIf(disposed, this);
         revision++;
         if (LastError is null)
-            status("Modifiche non salvate", false);
+            status(new AppMessage("notes.dirty"), false);
         if (drainChanges)
             return;
         if (flush is not null || LastError is null)
@@ -83,7 +83,7 @@ public sealed class NotesAutosave : IDisposable
     {
         try
         {
-            status("Salvataggio…", false);
+            status(new AppMessage("notes.saving"), false);
             do
             {
                 var capturedRevision = revision;
@@ -93,13 +93,13 @@ public sealed class NotesAutosave : IDisposable
             }
             while (!disposed && drainChanges && HasPendingChanges);
             if (!disposed)
-                status(HasPendingChanges ? "Modifiche non salvate" : "Note salvate", false);
+                status(HasPendingChanges ? new AppMessage("notes.dirty") : new AppMessage("notes.saved"), false);
         }
         catch (Exception error)
         {
             LastError = error;
             if (!disposed)
-                status("Errore durante il salvataggio", true);
+                status(new AppMessage("notes.failed"), true);
         }
         finally
         {

@@ -1,6 +1,7 @@
 <UserControl x:Class="VerbaFabula.Desktop.NotesPanel"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="clr-namespace:VerbaFabula.Desktop">
     <UserControl.Resources>
         <Style x:Key="FormatButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
             <Setter Property="Width" Value="32"/>
@@ -18,26 +19,26 @@
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        <WrapPanel Margin="0,0,0,6" AutomationProperties.Name="Formattazione degli appunti">
-            <Button Content="G" FontWeight="Bold" Style="{StaticResource FormatButton}"
-                    AutomationProperties.Name="Grassetto" ToolTip="Grassetto (Ctrl+B)"
+        <WrapPanel Margin="0,0,0,6" AutomationProperties.Name="{local:Tr desktop.notes.formatting}">
+            <Button Content="{local:Tr desktop.notes.boldLetter}" FontWeight="Bold" Style="{StaticResource FormatButton}"
+                    AutomationProperties.Name="{local:Tr desktop.notes.bold}" ToolTip="{local:Tr desktop.notes.boldTip}"
                     Command="EditingCommands.ToggleBold" CommandTarget="{Binding ElementName=NotesEditor}"/>
-            <Button Content="C" FontStyle="Italic" Style="{StaticResource FormatButton}"
-                    AutomationProperties.Name="Corsivo" ToolTip="Corsivo (Ctrl+I)"
+            <Button Content="{local:Tr desktop.notes.italicLetter}" FontStyle="Italic" Style="{StaticResource FormatButton}"
+                    AutomationProperties.Name="{local:Tr desktop.notes.italic}" ToolTip="{local:Tr desktop.notes.italicTip}"
                     Command="EditingCommands.ToggleItalic" CommandTarget="{Binding ElementName=NotesEditor}"/>
             <Button Style="{StaticResource FormatButton}"
-                    AutomationProperties.Name="Sottolineato" ToolTip="Sottolineato (Ctrl+U)"
+                    AutomationProperties.Name="{local:Tr desktop.notes.underline}" ToolTip="{local:Tr desktop.notes.underlineTip}"
                     Command="EditingCommands.ToggleUnderline" CommandTarget="{Binding ElementName=NotesEditor}">
-                <TextBlock Text="S" TextDecorations="Underline"/>
+                <TextBlock Text="{local:Tr desktop.notes.underlineLetter}" TextDecorations="Underline"/>
             </Button>
             <Button Content="• ≡" Style="{StaticResource FormatButton}"
-                    AutomationProperties.Name="Elenco puntato" ToolTip="Elenco puntato (Ctrl+Maiusc+8)"
+                    AutomationProperties.Name="{local:Tr desktop.notes.bullets}" ToolTip="{local:Tr desktop.notes.bulletsTip}"
                     Command="EditingCommands.ToggleBullets" CommandTarget="{Binding ElementName=NotesEditor}"/>
             <Button Content="1. ≡" Style="{StaticResource FormatButton}"
-                    AutomationProperties.Name="Elenco numerato" ToolTip="Elenco numerato (Ctrl+Maiusc+7)"
+                    AutomationProperties.Name="{local:Tr desktop.notes.numbered}" ToolTip="{local:Tr desktop.notes.numberedTip}"
                     Command="EditingCommands.ToggleNumbering" CommandTarget="{Binding ElementName=NotesEditor}"/>
         </WrapPanel>
-        <RichTextBox x:Name="NotesEditor" Grid.Row="1" AutomationProperties.Name="Appunti della campagna"
+        <RichTextBox x:Name="NotesEditor" Grid.Row="1" AutomationProperties.Name="{local:Tr desktop.notes.editor}"
                      FontFamily="{StaticResource Sans}" FontSize="15" AllowDrop="False"
                      Background="{StaticResource Inset}" Foreground="{StaticResource Ink}"
                      BorderBrush="{StaticResource ControlBorder}" BorderThickness="1" Padding="8,6"

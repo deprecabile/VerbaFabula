@@ -42,6 +42,26 @@ internal static class SwitchingChecks
             .Add(CliProvider.Codex, new(executable, 17, codex.ToImmutableDictionary()))
             .Add(CliProvider.Antigravity, new(executable, 15, agy.ToImmutableDictionary()))));
         var configured = store.Load();
+        foreach (var provider in new[] { CliProvider.Antigravity, CliProvider.Codex })
+        {
+            store.Save(configured with { Active = provider });
+            var translator = new ConfiguredAgentRunner(store);
+            var view = Path.Combine(root, $"traduzione-{provider}");
+            var material = TranslationScenarios.Material(view);
+            Directory.CreateDirectory(Path.GetDirectoryName(material)!);
+            File.WriteAllText(material, TranslationScenarios.Original);
+            var reference = TranslationScenarios.ContextFile(view);
+            File.WriteAllText(reference, TranslationScenarios.Reference);
+            var request = new AgentRequest(AgentRole.Translator, "Traduci", TranslationScenarios.Context,
+                TranslationScenarios.Schema, WorkspacePath: view, TranslationFile: TranslationScenarios.Target);
+            var translated = await translator.RunAsync(request, default);
+            using var response = JsonDocument.Parse(translated.Output);
+            Require(translated.Session is null &&
+                response.RootElement.GetProperty("documents").GetProperty("t1").GetString() == TranslationScenarios.Translated &&
+                File.ReadAllText(material) == TranslationScenarios.Original &&
+                File.ReadAllText(reference) == TranslationScenarios.Reference &&
+                !Directory.Exists(Path.Combine(view, ".agents")), "Vista isolata o risposta strutturata del Traduttore.");
+        }
         await CampaignIsolationChecks.RunAsync(root, store);
         Require(configured.Profile(CliProvider.Codex).Roles[AgentRole.WikiCurator] == codex[AgentRole.WikiCurator] &&
             configured.Profile(CliProvider.Antigravity).Roles[AgentRole.WikiCurator] == agy[AgentRole.WikiCurator],
@@ -73,9 +93,9 @@ internal static class SwitchingChecks
         File.WriteAllText(engineSettingsPath, """{"wikiReviewIntervalTurns":1}""");
         var campaigns = Open();
         var engine = new GameEngine(campaigns, new ConfiguredAgentRunner(store), settingsPath: engineSettingsPath);
-        var setting = campaigns.ListSettings().Single(s => s.Id == "fantasy");
+        var setting = campaigns.ListSettings().Single(s => s.Id == "high_fantasy");
         var game = await engine.CreateAsync(setting, "Ada", default);
-        Require(game.Turn == 1, game.Notice ?? "Scena iniziale assente.");
+        Require(game.Turn == 1, game.Notice?.Code ?? "Scena iniziale assente.");
         var path = game.Info.Path;
         string GameView(CampaignData data) => Path.Combine(Directory.EnumerateDirectories(
             Path.Combine(root, "workspace"), $"{data.CampaignId:N}-*").Single(), "game-master");
@@ -102,30 +122,30 @@ internal static class SwitchingChecks
             if (provider == CliProvider.Antigravity && CliSession.Resume(provider, previous, gameView) == null)
             {
                 var before = campaigns.Read(path);
-                await DiagnosticsChecks.ExpectFailureAsync<InvalidOperationException>("errore Antigravity con uscita zero",
-                    "Antigravity non ha completato la richiesta.", () => engine.ActAsync(path, "errore", default));
+                await DiagnosticsChecks.ExpectFailureAsync("errore Antigravity con uscita zero",
+                    new("agents.requestFailed", ("provider", "Antigravity")), () => engine.ActAsync(path, "errore", default));
                 CheckUnchanged(before, campaigns.Read(path));
-                await DiagnosticsChecks.ExpectFailureAsync<InvalidOperationException>("accesso Antigravity",
-                    "Antigravity richiede l’accesso. Avvia agy nel terminale, accedi e riprova.",
+                await DiagnosticsChecks.ExpectFailureAsync("accesso Antigravity",
+                    new("agents.antigravityAuthentication", ("provider", "Antigravity")),
                     () => engine.ActAsync(path, "accesso", default));
                 CheckUnchanged(before, campaigns.Read(path));
-                await DiagnosticsChecks.ExpectFailureAsync<InvalidOperationException>("argomenti Antigravity",
-                    "Antigravity non ha accettato gli argomenti di avvio.",
+                await DiagnosticsChecks.ExpectFailureAsync("argomenti Antigravity",
+                    new("agents.invalidArguments", ("provider", "Antigravity")),
                     () => engine.ActAsync(path, "argomenti", default));
                 CheckUnchanged(before, campaigns.Read(path));
-                await DiagnosticsChecks.ExpectFailureAsync<InvalidDataException>("risposta Antigravity non valida",
-                    "Antigravity ha restituito una risposta di gioco non valida.",
+                await DiagnosticsChecks.ExpectFailureAsync("risposta Antigravity non valida",
+                    new("agents.responseInvalid", ("provider", "Antigravity")),
                     () => engine.ActAsync(path, "JSON non valido", default));
                 CheckUnchanged(before, campaigns.Read(path));
-                await DiagnosticsChecks.ExpectFailureAsync<InvalidDataException>("risposta Antigravity con stato duplicato",
-                    "Antigravity ha restituito una risposta di gioco non valida.",
+                await DiagnosticsChecks.ExpectFailureAsync("risposta Antigravity con stato duplicato",
+                    new("agents.responseInvalid", ("provider", "Antigravity")),
                     () => engine.ActAsync(path, "JSON duplicato", default));
-                await DiagnosticsChecks.ExpectFailureAsync<InvalidDataException>("stato Antigravity con Unicode non valido",
-                    "Antigravity ha restituito una risposta di gioco non valida.",
+                await DiagnosticsChecks.ExpectFailureAsync("stato Antigravity con Unicode non valido",
+                    new("agents.responseInvalid", ("provider", "Antigravity")),
                     () => engine.ActAsync(path, "stato Unicode non valido", default));
                 CheckUnchanged(before, campaigns.Read(path));
-                try { await engine.ActAsync(path, "incompleta", default); throw new Exception("Risposta incompleta accettata."); }
-                catch (InvalidDataException e) when (e.Message.Contains("incompleta")) { }
+                await DiagnosticsChecks.ExpectFailureAsync("risposta di gioco incompleta", new("engine.response"),
+                    () => engine.ActAsync(path, "incompleta", default));
                 using var cancel = new CancellationTokenSource(250);
                 try { await engine.ActAsync(path, "attendi", cancel.Token); throw new InvalidDataException("Annullamento ignorato."); }
                 catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
@@ -134,8 +154,8 @@ internal static class SwitchingChecks
             if (reopen)
             {
                 var before = campaigns.Read(path);
-                await DiagnosticsChecks.ExpectFailureAsync<InvalidOperationException>("errore in consulenza",
-                    $"{provider} non ha completato la richiesta (codice 7).",
+                await DiagnosticsChecks.ExpectFailureAsync("errore in consulenza",
+                    new("agents.requestExit", ("provider", provider.ToString()), ("exitCode", 7)),
                     () => engine.AdviseAsync(path, "Errore di consulenza", default));
                 CheckUnchanged(before, campaigns.Read(path));
             }
@@ -152,7 +172,7 @@ internal static class SwitchingChecks
         }
         store.Save(store.Load() with { Active = CliProvider.Antigravity });
         var newGame = await engine.CreateAsync(setting, null, default);
-        Require(newGame.Turn == 1, newGame.Notice ?? "Creazione con il profilo predefinito Antigravity fallita.");
+        Require(newGame.Turn == 1, newGame.Notice?.Code ?? "Creazione con il profilo predefinito Antigravity fallita.");
         Require(campaigns.Read(newGame.Info.Path) is { GameMasterSession: null, PreparationSession: null },
             "La sessione di preparazione Antigravity viene rimossa dopo l’apertura.");
         var firstAction = await engine.ActAsync(newGame.Info.Path, "Cerco il libro.", default);
@@ -165,8 +185,8 @@ internal static class SwitchingChecks
         {
             var timed = preferences.Profile(CliProvider.Antigravity) with { TimeoutSeconds = 1 };
             store.Save(preferences.WithProfile(CliProvider.Antigravity, timed));
-            await DiagnosticsChecks.ExpectFailureAsync<TimeoutException>("scadenza Antigravity",
-                "Antigravity ha superato il limite di 1 secondo.",
+            await DiagnosticsChecks.ExpectFailureAsync("scadenza Antigravity",
+                new("agents.timeout", ("provider", "Antigravity"), ("count", 1)),
                 () => engine.ActAsync(newGame.Info.Path, "attendi", default));
             CheckUnchanged(saved, campaigns.Read(newGame.Info.Path));
         }
@@ -182,33 +202,33 @@ internal static class SwitchingChecks
                 GameMasterSession = CliSession.Create(CliProvider.Antigravity, Guid.Parse(id), nextView)
             });
         }
-        const string genericFailure = "Antigravity non ha completato la richiesta (codice 1).";
-        (string Id, string Expected)[] rejected =
+        AppMessage genericFailure = new("agents.requestExit", ("provider", "Antigravity"), ("exitCode", 1));
+        (string Id, AppMessage Expected)[] rejected =
         [
             (OtherSession, genericFailure),
             (WithSuffix, genericFailure),
             (Conflicting, genericFailure),
-            (WithCanceledStatus, "Antigravity ha annullato la richiesta."),
+            (WithCanceledStatus, new("agents.canceled", ("provider", "Antigravity"))),
             (WithInvalidStatus, genericFailure),
             (WithChangedWiki, genericFailure),
             (StdoutOnly, genericFailure),
-            (ArgumentConflict, "Antigravity non ha completato la richiesta (codice 2)."),
-            (WithAuth, "Antigravity richiede l’accesso. Avvia agy nel terminale, accedi e riprova."),
+            (ArgumentConflict, new("agents.requestExit", ("provider", "Antigravity"), ("exitCode", 2))),
+            (WithAuth, new("agents.antigravityAuthentication", ("provider", "Antigravity"))),
             (savedId!.Value.ToString("D"), genericFailure)
         ];
         foreach (var (id, expected) in rejected)
         {
             File.Delete(attempts);
             var before = await SetUpResumeAsync(id);
-            await DiagnosticsChecks.ExpectFailureAsync<InvalidOperationException>("ripresa Antigravity rifiutata", expected,
+            await DiagnosticsChecks.ExpectFailureAsync("ripresa Antigravity rifiutata", expected,
                 () => engine.ActAsync(newGame.Info.Path, CheckResume, default));
             Require(File.ReadAllLines(attempts).SequenceEqual([id]), "Tentativo Antigravity aggiuntivo dopo un errore di ripresa ambiguo.");
             CheckUnchanged(before, campaigns.Read(newGame.Info.Path));
         }
         File.Delete(attempts);
         var beforeMismatch = await SetUpResumeAsync(DifferentId);
-        await DiagnosticsChecks.ExpectFailureAsync<InvalidDataException>("identificatore Antigravity inatteso",
-            "Antigravity ha restituito una risposta di gioco non valida.",
+        await DiagnosticsChecks.ExpectFailureAsync("identificatore Antigravity inatteso",
+            new("agents.responseInvalid", ("provider", "Antigravity")),
             () => engine.ActAsync(newGame.Info.Path, CheckResume, default));
         CheckUnchanged(beforeMismatch, campaigns.Read(newGame.Info.Path));
         Require(File.ReadAllLines(attempts).SequenceEqual([DifferentId]), "Ripresa con identificatore diverso ripetuta.");

@@ -8,9 +8,9 @@ internal static class CharacterFixture
 
     internal static string Page(string workspace, string path) => Path.Combine(workspace, "wiki", path);
 
-    internal static void Write(string workspace, string name, bool incomplete = false)
+    internal static void Write(string workspace, string name, bool incomplete = false, string nameLabel = "Nome")
     {
-        Append(workspace, ProtagonistWiki.Prefix + "anagrafica.md", $"Nome: {name}");
+        Append(workspace, ProtagonistWiki.Prefix + "anagrafica.md", $"{nameLabel}: {name}");
         Append(workspace, ProtagonistWiki.Prefix + "aspetto.md", "Occhi scuri e capelli corti.");
         Append(workspace, ProtagonistWiki.Prefix + "biografia.md", "Ha imparato il mestiere al porto.");
         if (!incomplete)

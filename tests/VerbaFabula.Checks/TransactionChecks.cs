@@ -111,9 +111,9 @@ internal static class TransactionChecks
                 File.Exists(manifest), "registro estraneo o non valido conservato senza applicazioni parziali");
         }
         File.WriteAllText(manifest, "{");
-        List<string> errors = [];
+        List<AppMessage> errors = [];
         Check(catalog.ListCampaigns(errors.Add).Count == 0 && errors.Count == 1 &&
-            errors[0].Contains("transazione", StringComparison.OrdinalIgnoreCase), "registro danneggiato segnalato nel catalogo");
+            errors[0].HasCode("save.transaction"), "registro danneggiato segnalato nel catalogo");
         File.WriteAllText(manifest, json);
         var payload = Directory.EnumerateFiles(payloads).First();
         var bytes = File.ReadAllBytes(payload);

@@ -14,6 +14,12 @@ internal static class WebChecks
     internal static async Task RunAsync(string root, string settings)
     {
         SessionUpdateChecks.Run();
+        var english = WebLocalization.For("eng");
+        Check(WebLocalization.For("vie") == english, "lingua del browser predefinita per cataloghi mancanti");
+        Check(StateUpdates.Progress(english, new AppMessage("engine.translating", ("current", 2), ("total", 8))) ==
+            "Translating the campaign… 2/8" &&
+            StateUpdates.Progress(english, new AppMessage("engine.translating", ("current", "PRIVATO"), ("total", 8))) ==
+            english.Text("web.client.busy"), "avanzamento traduzione con soli contatori pubblici");
         var store = new CampaignStore(settings, Path.Combine(root, "web-saves"));
         var runner = new ScriptedRunner();
         var session = new GameSessionManager(store, runner);
@@ -54,9 +60,47 @@ internal static class WebChecks
         }
         using var tab = Client();
         using var other = Client();
-        Check((await tab.GetAsync("/api/state")).StatusCode == HttpStatusCode.Unauthorized, "stato protetto");
-        Check((await tab.GetStringAsync("/")).Contains("VerbaFabula") &&
+        using (var unpaired = await tab.GetAsync("/api/state"))
+        {
+            var error = await unpaired.Content.ReadFromJsonAsync<JsonElement>();
+            Check(unpaired.StatusCode == HttpStatusCode.Unauthorized &&
+                error.GetProperty("messageCode").GetString() == "web.error.pairRequired" &&
+                error.GetProperty("message").GetString() == "Pair this device on the PC.", "stato protetto");
+        }
+        var index = await tab.GetStringAsync("/");
+        Check(index.Contains("VerbaFabula") && index.Contains("<html lang=\"en\">") &&
+            index.Contains("Pair your device") && !index.Contains("{{") &&
             (await tab.GetStringAsync("/palette.css")).Contains("--Ground: var(--NearBlack)"), "risorse embedded");
+        var locale = await JsonAsync(await tab.GetAsync("/api/pairing/locale"));
+        var chrome = locale.GetProperty("text");
+        Check(locale.GetProperty("uiLanguage").GetString() == "en" &&
+            chrome.GetProperty("web.ui.pairTitle").GetString() == "Pair your device" &&
+            !chrome.TryGetProperty("engine.opening", out _) && !chrome.TryGetProperty("web.setup.heading", out _) &&
+            !locale.GetRawText().Contains("Associa il dispositivo"), "solo testi browser della lingua PC");
+        Check((await tab.GetAsync("/localization/spa.json")).StatusCode == HttpStatusCode.NotFound,
+            "cataloghi i18n interni");
+        Check((await tab.GetAsync("/languages/names.json")).StatusCode == HttpStatusCode.NotFound,
+            "elenco delle lingue disponibile solo sul PC");
+        Check((await JsonAsync(await tab.GetAsync("/api/pairing/locale?since=en"))).GetProperty("text").ValueKind ==
+            JsonValueKind.Null, "testi non ritrasmessi a lingua invariata");
+        Check((await JsonAsync(await tab.GetAsync("/manifest.webmanifest"))).GetProperty("lang").GetString() == "en",
+            "lingua del manifest");
+        foreach (var (code, tag) in new[] { ("fra", "fr"), ("deu", "de"), ("tur", "tr"), ("zho-hans", "zh-Hans"), ("jpn", "ja") })
+        {
+            session.SetLanguages(code, null);
+            var current = session.Current;
+            Check(current.UiLanguage == code && current.CampaignLanguage.Code == code,
+                "codici interni della sessione " + code);
+            var localizedPage = await tab.GetStringAsync("/");
+            var active = await JsonAsync(await tab.GetAsync("/api/pairing/locale"));
+            var heading = active.GetProperty("text").GetProperty("web.ui.pairTitle").GetString()!;
+            var manifest = await JsonAsync(await tab.GetAsync("/manifest.webmanifest"));
+            Check(localizedPage.Contains($"<html lang=\"{tag}\">") && !localizedPage.Contains("{{") &&
+                WebUtility.HtmlDecode(localizedPage).Contains(heading) && heading != "Pair your device" &&
+                active.GetProperty("uiLanguage").GetString() == tag && manifest.GetProperty("lang").GetString() == tag &&
+                !active.GetProperty("text").TryGetProperty("remote.network", out _), "lingua web " + tag);
+        }
+        session.SetLanguages("eng", null);
         allowed = false;
         Check((await tab.GetAsync("/")).StatusCode == HttpStatusCode.Forbidden, "rete non ammessa");
         allowed = true;
@@ -94,7 +138,19 @@ internal static class WebChecks
             "QR temporaneo");
         var page = await setup.GetStringAsync(url);
         Check(page.Contains(uri.AbsoluteUri) && !page.Contains(guide.Id) && !page.Contains("<input") &&
-            page.Contains("VerbaFabula-CA.crt") && page.Contains("SHA-256"), "guida senza credenziali");
+            page.Contains("VerbaFabula-CA.crt") && page.Contains("SHA-256") &&
+            page.Contains("Connect your device to the PC"), "guida senza credenziali");
+        session.SetLanguages("spa", new("ita"));
+        page = await setup.GetStringAsync(url);
+        var guideLocale = await JsonAsync(await setup.GetAsync(new Uri(url, "locale")));
+        Check(page.Contains("<html lang=\"es\">") && page.Contains("Conecta tu dispositivo al PC") &&
+            guideLocale.GetProperty("uiLanguage").GetString() == "es" &&
+            guideLocale.GetProperty("text").EnumerateObject().All(entry => entry.Name.StartsWith("web.setup.")) &&
+            !guideLocale.GetRawText().Contains(guide.Id), "lingua PC sulla stessa guida HTTP");
+        Check((await tab.GetStringAsync("/")).Contains("Vincula tu dispositivo") &&
+            (await JsonAsync(await tab.GetAsync("/manifest.webmanifest"))).GetProperty("lang").GetString() == "es",
+            "lingua PC prima dell’associazione HTTPS");
+        session.SetLanguages("ita", new("ita"));
         var download = new Uri(url, "VerbaFabula-CA.crt");
         using (var response = await setup.GetAsync(download))
         {
@@ -154,18 +210,19 @@ internal static class WebChecks
         await AuthorizeAsync(other);
         foreach (var path in new[] { "/api/campaigns/delete", "/wiki/privata/", "/prompts/comuni.md", "/api/settings" })
             Check((await tab.PostAsJsonAsync(path, new { })).StatusCode == HttpStatusCode.NotFound, "route esclusa " + path);
-        var create = new { requestId = Guid.NewGuid(), operationId = session.Current.OperationId, settingId = "fantasy" };
+        var create = new { requestId = Guid.NewGuid(), operationId = session.Current.OperationId, settingId = "high_fantasy" };
         server.Paused = true;
         Check((await tab.PostAsJsonAsync("/api/campaigns/create", create)).StatusCode == HttpStatusCode.Conflict, "dialogo WPF");
         server.Paused = false;
-        session.SetAgentAvailability(false, @"CLI non disponibile in C:\Utenti\Riservato\bin\codex.exe");
+        session.SetAgentAvailability(false, new AppMessage("agents.providerFallback",
+            ("preferred", "OpenAI Codex"), ("selected", @"C:\Utenti\Riservato\bin\codex.exe")));
         var privateNotice = await JsonAsync(await tab.GetAsync("/api/state"));
         Check(privateNotice.GetProperty("agentNotice").GetString() == "Controlla le impostazioni IA sul PC." &&
             !privateNotice.GetRawText().Contains("Riservato"), "nessun percorso locale nell’avviso IA");
-        session.SetAgentAvailability(false, "Nessuna CLI IA disponibile");
+        session.SetAgentAvailability(false, new AppMessage("test.agentsUnavailable"));
         var disabled = await JsonAsync(await tab.GetAsync("/api/state"));
         Check(!disabled.GetProperty("canCreate").GetBoolean() && !disabled.GetProperty("agentsAvailable").GetBoolean() &&
-            disabled.GetProperty("agentNotice").GetString() == "Nessuna CLI IA disponibile", "avviso IA nel catalogo");
+            disabled.GetProperty("agentNoticeCode").GetString() == "web.status.agentSettings", "avviso IA nel catalogo");
         var blocked = create with { requestId = Guid.NewGuid() };
         await tab.PostAsJsonAsync("/api/campaigns/create", blocked);
         await WaitAsync(tab, blocked.requestId, "Rejected");
@@ -174,11 +231,44 @@ internal static class WebChecks
         var enabled = await JsonAsync(await tab.GetAsync("/api/state?since=" + disabled.GetProperty("content").GetGuid()));
         Check(enabled.GetProperty("canCreate").GetBoolean() && enabled.GetProperty("agentsAvailable").GetBoolean() &&
             enabled.GetProperty("agentNotice").ValueKind == JsonValueKind.Null, "ripristino IA incrementale");
+        var fantasy = enabled.GetProperty("content").GetGuid();
+        session.SetLanguages("ita", new("ara"));
+        var narrative = await JsonAsync(await tab.GetAsync("/api/state?since=" + fantasy));
+        var narrativeCatalog = narrative.GetProperty("catalog");
+        Check(!narrative.TryGetProperty("uiLanguage", out _) &&
+            narrativeCatalog.GetProperty("campaignLanguage").GetString() == "arabo" &&
+            narrativeCatalog.GetProperty("settings").EnumerateArray().Single(a =>
+                a.GetProperty("id").GetString() == "high_fantasy").GetProperty("translationNeeded").GetBoolean(),
+            "scelta narrativa del PC e avviso di traduzione");
+        session.SetLanguages("eng", new("ara"));
+        var translated = await JsonAsync(await tab.GetAsync("/api/state?since=" + narrative.GetProperty("content").GetGuid()));
+        Check(translated.GetProperty("uiLanguage").GetString() == "en" &&
+            translated.GetProperty("catalog").GetProperty("campaignLanguage").GetString() == "Arabic" &&
+            translated.GetProperty("catalog").GetProperty("settings").EnumerateArray().Single(a =>
+                a.GetProperty("id").GetString() == "high_fantasy").GetProperty("description").GetString() ==
+                WebLocalization.For("eng").Text("setting.high_fantasy.description") &&
+            !translated.GetProperty("catalog").TryGetProperty("campaigns", out _), "anteprima ambientazione localizzata via delta");
+        session.SetLanguages("ita", new("fra"));
+        var french = await JsonAsync(await tab.GetAsync("/api/state"));
+        var edition = french.GetProperty("catalog").GetProperty("settings").EnumerateArray()
+            .Single(a => a.GetProperty("id").GetString() == "high_fantasy");
+        Check(edition.GetProperty("title").GetString() == WebLocalization.For("ita").Text("setting.high_fantasy.title") &&
+            !edition.GetProperty("translationNeeded").GetBoolean() &&
+            session.Current.Catalog.Settings.Single(a => a.Id == "high_fantasy").Language == "fra",
+            "anteprima italiana e campagna francese già disponibile");
+        session.SetLanguages("ita", new("ita"));
         await tab.PostAsJsonAsync("/api/campaigns/create", create);
         await WaitAsync(tab, create.requestId, "Completed");
         var id = session.Current.Campaign!.SessionId;
         var state = await tab.GetStringAsync("/api/state");
-        var content = JsonSerializer.Deserialize<JsonElement>(state).GetProperty("content").GetGuid();
+        var fullState = JsonSerializer.Deserialize<JsonElement>(state);
+        var fullCatalog = fullState.GetProperty("catalog");
+        Check(fullCatalog.GetProperty("campaignLanguage").GetString() == "italiano" &&
+            !fullCatalog.GetProperty("settings").EnumerateArray().Single(a =>
+                a.GetProperty("id").GetString() == "high_fantasy").GetProperty("translationNeeded").GetBoolean() &&
+            fullState.GetProperty("campaign").GetProperty("scene").GetProperty("month").GetString() == "gennaio",
+            "lingua del salvataggio e data gregoriana");
+        var content = fullState.GetProperty("content").GetGuid();
         var desktop = session.ReadUpdate();
         Check(desktop.Cursor == content && desktop.IsFull, "cursore comune fra desktop e browser");
         var unchanged = await JsonAsync(await tab.GetAsync("/api/state?since=" + content));
@@ -206,6 +296,7 @@ internal static class WebChecks
         var progress = await JsonAsync(await other.GetAsync("/api/state?since=" + content));
         Check(progress.GetProperty("baseContent").GetGuid() == content &&
             progress.GetProperty("operation").GetString() == "Act" &&
+            progress.GetProperty("status").ValueKind == JsonValueKind.String &&
             !progress.TryGetProperty("campaign", out _) && !progress.TryGetProperty("catalog", out _),
             "avanzamento senza storico e catalogo");
         Check((await session.AdviseAsync(id, "domanda")).Outcome == CommandOutcome.Rejected, "invio contemporaneo");
@@ -227,6 +318,9 @@ internal static class WebChecks
             appended.GetProperty("items").GetArrayLength() == 2 && !turn.TryGetProperty("gameChat", out _) &&
             !turn.TryGetProperty("advisorChat", out _) && !updated.TryGetProperty("catalog", out _),
             "ripresa e corrispondenza della variazione tra sessione e API");
+        var line = appended.GetProperty("items").EnumerateArray().First();
+        Check(line.GetProperty("speaker").GetString() == "player" && line.GetProperty("text").GetString() == "Osservo",
+            "ruolo stabile e contenuto originale");
         var second = await JsonAsync(await other.GetAsync("/api/state?since=" + progress.GetProperty("content").GetGuid()));
         Check(second.GetProperty("content").GetGuid() == delta.Cursor &&
             second.GetProperty("operation").ValueKind == JsonValueKind.Null &&
@@ -265,6 +359,24 @@ internal static class WebChecks
         var open = new { sessionId = id, editorId = Guid.NewGuid() };
         var article = await JsonAsync(await tab.PostAsJsonAsync("/api/notes/open", open));
         Check(article.GetProperty("editing").GetBoolean(), "editor");
+        var notesContent = session.ReadUpdate().Cursor;
+        using (var languageStream = await tab.GetStreamAsync("/api/events"))
+        using (var languageReader = new StreamReader(languageStream))
+        {
+            Check((await languageReader.ReadLineAsync())?.StartsWith("data: ") == true, "versione prima della lingua");
+            await languageReader.ReadLineAsync();
+            session.SetLanguages("spa", new("ita"));
+            Check((await languageReader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)))?.StartsWith("data: ") == true,
+                "notifica SSE della nuova lingua");
+        }
+        var notesLocale = await JsonAsync(await tab.GetAsync("/api/state?since=" + notesContent));
+        var localizedScene = notesLocale.GetProperty("campaign");
+        Check(notesLocale.GetProperty("uiLanguage").GetString() == "es" &&
+            notesLocale.GetProperty("notes").GetProperty("statusCode").GetString() == "notes.personal" &&
+            !notesLocale.GetProperty("notes").TryGetProperty("revision", out _) &&
+            localizedScene.EnumerateObject().Count() == 1 &&
+            localizedScene.GetProperty("scene").GetProperty("month").GetString() == "enero",
+            "lingua delle note e data gregoriana senza cambiare revisione o cronologia");
         Check(!(await JsonAsync(await other.PostAsJsonAsync("/api/notes/open", open))).GetProperty("editing").GetBoolean(), "esclusiva");
         var update = new { open.sessionId, open.editorId, leaseId = article.GetProperty("leaseId").GetGuid(), sequence = 1,
             document = new[] { new NoteParagraph("bullet", [new("APPUNTO-RISERVATO", true)]) } };
@@ -298,6 +410,9 @@ internal static class WebChecks
         var leave = new { sessionId = id, requestId = Guid.NewGuid(), operationId = session.Current.OperationId };
         await other.PostAsJsonAsync("/api/campaigns/leave", leave);
         await WaitAsync(other, leave.requestId, "Completed");
+        var savedCatalog = (await JsonAsync(await other.GetAsync("/api/state"))).GetProperty("catalog");
+        Check(savedCatalog.GetProperty("campaigns").EnumerateArray().Single().GetProperty("language").GetString() == "italiano",
+            "lingua del salvataggio dopo il ritorno al catalogo");
         var load = new { selection = session.Current.Catalog.Campaigns.Single().Selection, requestId = Guid.NewGuid(),
             operationId = session.Current.OperationId };
         await other.PostAsJsonAsync("/api/campaigns/load", load);
@@ -426,7 +541,7 @@ internal static class WebChecks
         public void Replace(NoteParagraph[] document) { Document = document; Changed?.Invoke(this, EventArgs.Empty); }
         public void LoadDocument(byte[]? rtf) => Document = rtf == null ? [] : JsonSerializer.Deserialize<NoteParagraph[]>(rtf)!;
         public byte[] CaptureDocument() => JsonSerializer.SerializeToUtf8Bytes(Document);
-        public NotesDecision ResolveSaveError(string? details) => NotesDecision.Stay;
+        public NotesDecision ResolveSaveError(AppMessage? details) => NotesDecision.Stay;
     }
 
     private static void Check(bool ok, string test)

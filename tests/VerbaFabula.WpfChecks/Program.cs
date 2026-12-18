@@ -1,8 +1,14 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
+using System.Text.Json;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Documents;
+using System.Windows.Data;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using VerbaFabula.Agents;
 using VerbaFabula.Application;
@@ -36,10 +42,11 @@ internal static class Program
 
     private static async Task RunAsync(string temp, bool longCampaign)
     {
+        CheckLanguagePreference(temp);
         await RemoteNetworkChecks.RunAsync(temp);
         RemoteNoteChecks.Run();
         var settings = RepositoryPaths.Current.Settings;
-        var store = new CampaignStore(settings, temp);
+        var store = new CampaignStore(settings, Path.Combine(temp, "campagne"));
         var runner = new DelayedRunner();
         var session = new GameSessionManager(store, runner);
         await RemoteAccessChecks.RunAsync(temp, session);
@@ -48,7 +55,7 @@ internal static class Program
         foreach (var cli in CliRegistry.All)
             profiles = profiles.WithProfile(cli.Id, profiles.Profile(cli.Id) with { Executable = Path.Combine(temp, cli.Executable) });
         preferences.Save(profiles with { Active = CliProvider.Antigravity });
-        var window = new MainWindow(settings, session, preferences)
+        var window = new MainWindow(settings, session, preferences, temp)
             { ShowInTaskbar = false, ShowActivated = false, Opacity = 0 };
         try
         {
@@ -56,6 +63,41 @@ internal static class Program
             await ExerciseWindowAsync(window, session, runner, longCampaign);
         }
         finally { await session.ShutdownAsync(); }
+    }
+
+    private static void CheckLanguagePreference(string temp)
+    {
+        foreach (var (display, expected) in new[]
+        {
+            ("it-IT", "ita"), ("en-US", "eng"), ("es-MX", "spa"), ("de-AT", "deu"), ("fr-CA", "fra"),
+            ("tr-TR", "tur"), ("zh-CN", "zho-hans"), ("zh-SG", "zho-hans"), ("ja-JP", "jpn"), ("vi-VN", "eng")
+        })
+        {
+            string path = Path.Combine(temp, display);
+            Loc.Initialize(path, CultureInfo.GetCultureInfo(display));
+            using var preference = JsonDocument.Parse(File.ReadAllText(Path.Combine(path, "lingua.json")));
+            if (Loc.Language != expected || Loc.PreferredCampaignLanguage is not null ||
+                preference.RootElement.GetProperty("language").GetString() != expected)
+                throw new InvalidOperationException($"Lingua predefinita non valida per {display}.");
+            Loc.Initialize(path, CultureInfo.GetCultureInfo("fr-FR"));
+            if (Loc.Language != expected) throw new InvalidOperationException("Lingua salvata non ripristinata.");
+        }
+        var oldPreference = Path.Combine(temp, "lingua.json");
+        File.WriteAllText(oldPreference, """{"language":"it"}""");
+        Loc.Initialize(temp, CultureInfo.GetCultureInfo("en-US"));
+        if (Loc.Language != "ita" || Loc.PreferredCampaignLanguage is not null)
+            throw new InvalidOperationException("La vecchia preferenza deve seguire la lingua dell’interfaccia.");
+        File.WriteAllText(oldPreference, """{"language":"it","campaignLanguage":{"code":"pt-BR"}}""");
+        Loc.Initialize(temp, CultureInfo.GetCultureInfo("en-US"));
+        if (Loc.Language != "ita" || Loc.PreferredCampaignLanguage?.Code != "por-br")
+            throw new InvalidOperationException("La vecchia preferenza narrativa deve conservare la variante della lingua.");
+        var language = new CampaignLanguage("und", "لسان البحر");
+        Loc.Save(temp, "ita", language);
+        Loc.Initialize(temp, CultureInfo.GetCultureInfo("en-US"));
+        if (Loc.Language != "ita" || Loc.PreferredCampaignLanguage != language)
+            throw new InvalidOperationException("Lingua personalizzata non ripristinata.");
+        Loc.Save(temp, "ita", null);
+        Loc.Initialize(temp, CultureInfo.GetCultureInfo("it-IT"));
     }
 
     private static async Task CheckAvailabilityAsync(MainWindow window, IGameSession session, AgentPreferencesStore preferences, string temp)
@@ -68,14 +110,158 @@ internal static class Program
         if (window.CreateButton.IsEnabled || !window.AgentBanner.IsVisible || !window.BannerText.Text.Contains("PATH") ||
             window.CreateButton.TranslatePoint(new Point(0, window.CreateButton.ActualHeight), window).Y > window.ActualHeight)
             throw new InvalidOperationException("Avviso IA assente o creazione disponibile senza CLI.");
-        var empty = new AgentSettingsWindow(preferences, preferences.Discover())
-            { ShowActivated = false, Opacity = 0, ShowInTaskbar = false };
-        empty.Show();
-        if (empty.ProviderControls.IsVisible || empty.RolesGrid.IsVisible || empty.Save.IsVisible ||
-            !empty.NoProviders.IsVisible || empty.Cancel.Content.ToString() != "Chiudi" ||
-            CliRegistry.All.Any(c => !empty.SupportedProviders.Text.Contains(c.Executable)))
-            throw new InvalidOperationException("Impostazioni IA senza CLI errate.");
-        empty.Close();
+        var panel = window.SettingsArea;
+        CheckCampaignGroups(window);
+        Click(window.BannerSettings);
+        await Dispatcher.Yield(DispatcherPriority.Background);
+        if (panel.Sections.SelectedIndex != 1 || panel.ProviderControls.IsVisible || panel.RolesGrid.IsVisible ||
+            panel.SaveAi.IsVisible || !panel.NoProviders.IsVisible ||
+            CliRegistry.All.Any(c => !panel.SupportedProviders.Text.Contains(c.Executable)))
+            throw new InvalidOperationException(
+                $"Impostazioni IA senza CLI errate ({panel.Sections.SelectedIndex}, {panel.ProviderControls.IsVisible}, " +
+                $"{panel.RolesGrid.IsVisible}, {panel.SaveAi.IsVisible}, {panel.NoProviders.IsVisible}).");
+        Click(panel.Back);
+
+        var screenshots = Environment.GetEnvironmentVariable("VERBAFABULA_SCREENSHOTS");
+        if (!string.IsNullOrWhiteSpace(screenshots))
+        {
+            window.Width = 1180;
+            window.Height = 790;
+        }
+        Click(window.SettingsButton);
+        foreach (var tag in Loc.Languages.OrderBy(code => code == "ita"))
+        {
+            using var catalog = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryPaths.Current.Root,
+                "localization", tag + ".json")));
+            string Text(string key) => catalog.RootElement.GetProperty(key).GetString()!;
+            var text = Text("desktop.nav.settings");
+            var actionName = Text("settings.language");
+            var settingTitle = Text("setting.high_fantasy.title");
+            panel.LanguageChoice.SelectedValue = tag;
+            Click(panel.SaveLanguage);
+            await UntilAsync(() => Equals(window.SettingsButton.Content, text));
+            void CheckName(FrameworkElement element, string key)
+            {
+                if (AutomationProperties.GetName(element) != Text(key))
+                    throw new InvalidOperationException($"Nome accessibile errato per {element.Name} ({tag}).");
+            }
+            CheckName(panel.CampaignLanguageSearch, "settings.campaignLanguage.search");
+            CheckName(panel.CampaignLanguageChoice, "settings.campaignLanguage");
+            CheckName(panel.CustomLanguage, "settings.campaignLanguage.customName");
+            CheckName(window.GameMaster.DraftBox, "desktop.chat.gm.input");
+            CheckName(window.Advisor.DraftBox, "desktop.chat.advisor.input");
+            CheckName(window.CharacterBox, "desktop.catalog.characterDescription");
+            CheckAdvisorDpi(window, tag);
+            using var preference = JsonDocument.Parse(File.ReadAllText(Path.Combine(temp, "lingua.json")));
+            if (session.Current.UiLanguage != tag || session.Current.CampaignLanguage.Code != tag ||
+                preference.RootElement.GetProperty("language").GetString() != tag ||
+                panel.Sections.SelectedIndex != 0 || !panel.LanguagePane.IsVisible || window.MenuArea.IsVisible ||
+                !window.BannerText.Text.Contains("PATH") ||
+                !AutomationProperties.GetName(panel.LanguageChoice).Contains(actionName, StringComparison.Ordinal))
+                throw new InvalidOperationException($"Cambio istantaneo della lingua non riuscito per {tag}.");
+            var setting = window.SettingsList.Items.OfType<SettingEntry>().Single(x => x.Id == "high_fantasy");
+            if (setting.Title != settingTitle || setting.Language != tag || setting.TranslationNeeded)
+                throw new InvalidOperationException("Anteprima dell’ambientazione non tradotta.");
+            var date = new DateTimeOffset(2026, 12, 21, 17, 8, 0, TimeSpan.Zero);
+            var locale = LanguageCode.Locale(tag);
+            if (window.Language.IetfLanguageTag != locale.ToLowerInvariant() ||
+                Loc.T("desktop.catalog.updatedAt", ("date", date)) != date.ToString("g", CultureInfo.GetCultureInfo(locale)))
+                throw new InvalidOperationException("Data visualizzata con le impostazioni internazionali errate.");
+            if (tag == "tur")
+            {
+                var search = new ChatPanel();
+                search.Configure("gm");
+                search.ShowHistory([new("gm", "İzmir"), new("gm", "Isparta")]);
+                search.SearchBox.Text = "i";
+                if (search.History.Items.Count != 1 || ((ChatLine)search.History.Items[0]).Text != "İzmir")
+                    throw new InvalidOperationException("Ricerca turca non sensibile alla distinzione tra I e İ.");
+            }
+            if (tag is "jpn" or "zho-hans")
+            {
+                var chat = new ChatPanel();
+                chat.Configure("gm");
+                chat.AllowSending(true);
+                bool sent = false;
+                chat.Submitted += (_, _) => sent = true;
+                var composition = tag == "jpn" ? "城に向かう" : "前往城堡";
+                chat.DraftBox.Text = composition;
+                var key = new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
+                    PresentationSource.FromVisual(window), Environment.TickCount, System.Windows.Input.Key.ImeProcessed)
+                {
+                    RoutedEvent = System.Windows.Input.Keyboard.PreviewKeyDownEvent
+                };
+                chat.DraftBox.RaiseEvent(key);
+                if (sent || key.Handled || chat.Draft != composition)
+                    throw new InvalidOperationException("Composizione IME inviata prima della conferma.");
+            }
+            if (!string.IsNullOrWhiteSpace(screenshots))
+            {
+                CaptureSettings(window, screenshots, tag);
+                window.Width = window.MinWidth;
+                window.Height = window.MinHeight;
+                await Dispatcher.Yield(DispatcherPriority.Background);
+                CaptureSettings(window, screenshots, tag + "-small");
+                CaptureSettings(window, screenshots, tag + "-small-144", 144);
+                var dialog = new NotesSaveErrorWindow(null)
+                    { Owner = window, ShowActivated = false, Opacity = 0 };
+                try
+                {
+                    dialog.Show();
+                    if (dialog.Title != Text("desktop.notes.personal"))
+                        throw new InvalidOperationException($"Titolo del dialogo note errato ({tag}).");
+                    CaptureSettings(dialog, screenshots, tag + "-notes");
+                }
+                finally { dialog.Close(); }
+                Click(panel.Back);
+                await Dispatcher.Yield(DispatcherPriority.Background);
+                CaptureSettings(window, screenshots, tag + "-catalog");
+                Click(window.SettingsButton);
+                window.Width = 1180;
+                window.Height = 790;
+                await Dispatcher.Yield(DispatcherPriority.Background);
+            }
+        }
+        int unfiltered = panel.CampaignLanguageChoice.Items.Count;
+        foreach (var query in new[] { "por-br", "pt-BR" })
+        {
+            panel.CampaignLanguageSearch.Text = query;
+            panel.CampaignLanguageChoice.SelectedValue = "por-br";
+            if (!Equals(panel.CampaignLanguageChoice.SelectedValue, "por-br") ||
+                panel.CampaignLanguageChoice.Text != "portoghese brasiliano · português (Brasil)")
+                throw new InvalidOperationException("Variante della lingua narrativa o nome visualizzato errato.");
+        }
+        Click(panel.SaveLanguage);
+        if (session.Current.CampaignLanguage.Code != "por-br")
+            throw new InvalidOperationException("Variante della lingua narrativa persa al salvataggio.");
+        foreach (var query in new[] { "ara", "arabo", "العربية" })
+        {
+            panel.CampaignLanguageSearch.Text = query;
+            panel.CampaignLanguageChoice.SelectedValue = "ara";
+            if (!Equals(panel.CampaignLanguageChoice.SelectedValue, "ara") || panel.CampaignLanguageChoice.Items.Count >= unfiltered ||
+                panel.CampaignLanguageChoice.Text != "arabo · العربية")
+                throw new InvalidOperationException("Ricerca della lingua per codice, nome localizzato o nome nativo.");
+        }
+        Click(panel.SaveLanguage);
+        if (session.Current.CampaignLanguage.Code != "ara" || window.TranslationWarning.Visibility != Visibility.Visible ||
+            !window.NewCampaignLanguage.Text.Contains("arabo"))
+            throw new InvalidOperationException("Riepilogo della lingua narrativa o avviso di traduzione assente.");
+        panel.CampaignLanguageSearch.Text = "vietnamita";
+        panel.CampaignLanguageSearch.Clear();
+        if (!Equals(panel.CampaignLanguageChoice.SelectedValue, "ara"))
+            throw new InvalidOperationException("Lingua selezionata persa durante la ricerca.");
+        panel.CampaignLanguageChoice.SelectedValue = "und";
+        if (!string.IsNullOrEmpty(panel.LanguageStatus.Text))
+            throw new InvalidOperationException("Conferma di salvataggio non aggiornata.");
+        panel.CustomLanguage.Text = "لسان البحر";
+        Click(panel.SaveLanguage);
+        if (session.Current.CampaignLanguage != new CampaignLanguage("und", "لسان البحر") ||
+            panel.CustomLanguage.FlowDirection != FlowDirection.RightToLeft)
+            throw new InvalidOperationException("Scelta della lingua personalizzata o direzione errata.");
+        panel.CampaignLanguageChoice.SelectedValue = "";
+        Click(panel.SaveLanguage);
+        if (session.Current.CampaignLanguage.Code != "ita" || window.TranslationWarning.Visibility != Visibility.Collapsed)
+            throw new InvalidOperationException("Ripristino della lingua dell’interfaccia per le nuove campagne.");
+        Click(panel.Back);
 
         // A non-executable fixture exercises catalog failure without invoking any real provider.
         var executable = Path.Combine(temp, "codex.exe");
@@ -83,21 +269,13 @@ internal static class Program
         Click(window.RefreshButton);
         await UntilAsync(() => session.Current.InMenu && window.BannerSettings.IsEnabled);
         if (session.Current.CanCreate) throw new InvalidOperationException("Rilevamento durante l’aggiornamento del catalogo.");
-        var inspected = window.Dispatcher.InvokeAsync(async () =>
-        {
-            var dialog = window.OwnedWindows.OfType<AgentSettingsWindow>().Single();
-            dialog.Opacity = 0;
-            try
-            {
-                await UntilAsync(() => dialog.Status.Text.Contains("Catalogo dei modelli non disponibile"));
-                if (dialog.Provider.Items.Count != 1 || !Equals(dialog.Provider.SelectedValue, CliProvider.Codex) ||
-                    !dialog.RolesGrid.IsVisible || !dialog.Save.IsVisible)
-                    throw new InvalidOperationException("Selezione della sola CLI disponibile.");
-            }
-            finally { dialog.Close(); }
-        }, DispatcherPriority.ApplicationIdle);
         Click(window.BannerSettings);
-        await inspected.Task.Unwrap();
+        await UntilAsync(() => panel.Status.Text.Contains("Catalogo dei modelli non disponibile"));
+        if (panel.Provider.Items.Count != 1 || !Equals(panel.Provider.SelectedValue, CliProvider.Codex) ||
+            !panel.RolesGrid.IsVisible || !panel.SaveAi.IsVisible ||
+            panel.RolesGrid.RowDefinitions.Count != Enum.GetValues<AgentRole>().Length + 1)
+            throw new InvalidOperationException("Selezione della sola CLI disponibile.");
+        Click(panel.Back);
         await UntilAsync(() => window.CreateButton.IsEnabled);
         if (!window.AgentBanner.IsVisible || !window.BannerText.Text.Contains("OpenAI Codex") ||
             preferences.Load().Active != CliProvider.Antigravity)
@@ -105,13 +283,10 @@ internal static class Program
 
         void OpenSettings(bool save)
         {
-            window.Dispatcher.InvokeAsync(() =>
-            {
-                var dialog = window.OwnedWindows.OfType<AgentSettingsWindow>().Single();
-                if (save) Click(dialog.Save);
-                else dialog.Close();
-            }, DispatcherPriority.ApplicationIdle);
-            Click(window.AgentSettingsButton);
+            Click(window.SettingsButton);
+            window.SettingsArea.Sections.SelectedIndex = 1;
+            if (save) Click(panel.SaveAi);
+            Click(panel.Back);
         }
         OpenSettings(false);
         if (!window.DismissAgentNotice.IsVisible) throw new InvalidOperationException("Avviso perso dopo Annulla.");
@@ -124,7 +299,61 @@ internal static class Program
         File.Delete(executable);
         window.Width = 1180;
         window.Height = 790;
-        Console.WriteLine("OK WPF: avviso IA, catalogo assente, selezione automatica e rilevamento su apertura.");
+        Console.WriteLine("OK WPF: lingua, avviso IA, catalogo assente, selezione automatica e rilevamento su apertura.");
+    }
+
+    private static void CheckAdvisorDpi(MainWindow window, string tag)
+    {
+        var advisor = new ChatPanel
+        {
+            FontFamily = window.FontFamily, FontSize = window.FontSize, Language = window.Language
+        };
+        advisor.Configure("advisor");
+        advisor.ClearChatButton.Visibility = Visibility.Visible;
+        var size = new Size(300, 300);
+        foreach (double scale in new[] { 1, 1.25, 1.5, 2 })
+        {
+            VisualTreeHelper.SetRootDpi(advisor, new DpiScale(scale, scale));
+            advisor.Measure(size);
+            advisor.Arrange(new Rect(size));
+            advisor.UpdateLayout();
+            if (VisualTreeHelper.GetDpi(advisor.SearchBox).DpiScaleX != scale ||
+                advisor.History.ActualHeight < 48 || advisor.SearchBox.ActualWidth < 80)
+                throw new InvalidOperationException($"Layout consulente {tag} a {scale:P0}, storico {advisor.History.ActualHeight}, ricerca {advisor.SearchBox.ActualWidth}.");
+        }
+    }
+
+    private static void CheckCampaignGroups(MainWindow window)
+    {
+        var group = ((ListCollectionView)window.SavesList.ItemsSource).GroupDescriptions.Single();
+        var first = new CampaignEntry(Guid.NewGuid(), "high_fantasy", "Le Terre delle Sette Maree", 1,
+            "Iria", DateTimeOffset.UtcNow, new("ita"));
+        CampaignEntry[] saves =
+        [
+            first,
+            first with { Selection = Guid.NewGuid(), Number = 2, SettingTitle = "The Lands of the Seven Tides", Language = new("eng") },
+            first with { Selection = Guid.NewGuid(), Number = 3 }
+        ];
+        var view = new ListCollectionView(saves);
+        view.GroupDescriptions.Add(group);
+        var groups = view.Groups!.Cast<CollectionViewGroup>().ToArray();
+        if (groups.Length != 2 || groups[0].ItemCount != 2 || !Equals(groups[1].Items.Single(), saves[1]))
+            throw new InvalidOperationException("Campagne con titoli in lingue diverse raggruppate sotto lo stesso titolo.");
+    }
+
+    private static void CaptureSettings(Window window, string outputDirectory, string tag, int dpi = 96)
+    {
+        window.UpdateLayout();
+        var content = (FrameworkElement)VisualTreeHelper.GetChild(window, 0);
+        int Pixels(double size) => (int)Math.Ceiling(size * dpi / 96);
+        var image = new RenderTargetBitmap(Pixels(content.ActualWidth), Pixels(content.ActualHeight),
+            dpi, dpi, PixelFormats.Pbgra32);
+        image.Render(content);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(image));
+        Directory.CreateDirectory(outputDirectory);
+        using var output = File.Create(Path.Combine(outputDirectory, $"settings-{tag}.png"));
+        encoder.Save(output);
     }
 
     private static async Task ExerciseWindowAsync(MainWindow window, IGameSession session, DelayedRunner runner, bool longCampaign)
@@ -141,7 +370,7 @@ internal static class Program
         var sidebar = Find<ChatPanel>("Advisor");
         await UntilAsync(() => session.Current.CanCreate && Find<Button>("CreateButton").IsEnabled);
         var list = Find<ComboBox>("SettingsList");
-        list.SelectedItem = list.Items.OfType<SettingEntry>().Single(x => x.Id == "fantasy");
+        list.SelectedItem = list.Items.OfType<SettingEntry>().Single(x => x.Id == "high_fantasy");
         Click(Find<Button>("CreateButton"));
         await UntilAsync(() => session.Current.CanPrepare && window.RetryButton.IsVisible);
         if (!window.AgentBanner.IsVisible || !window.BannerTitle.Text.Contains("interrotta") || !window.BannerText.Text.Contains("Partita salvata"))
@@ -150,6 +379,58 @@ internal static class Program
         await UntilAsync(() => session.Current.CanAct && !draft.IsReadOnly);
         var id = session.Current.Campaign!.SessionId;
         await CheckIncrementalRenderingAsync(window, session, id);
+        draft.Text = "مرحبا";
+        if (draft.FlowDirection != FlowDirection.RightToLeft)
+            throw new InvalidOperationException("Direzione della bozza in arabo.");
+        draft.Text = "Bozza da conservare";
+        sidebar.DraftBox.Text = "Domanda da conservare";
+        tabs.SelectedIndex = 1;
+        await UntilAsync(() => notes.IsVisible && !notes.IsReadOnly);
+        var notesDocument = notes.Document;
+        var chatSource = history.ItemsSource;
+        Click(window.SettingsButton);
+        window.SettingsArea.LanguageChoice.SelectedValue = "spa";
+        Click(window.SettingsArea.SaveLanguage);
+        Click(window.SettingsArea.Back);
+        if (!notes.IsVisible || notes.IsReadOnly || notes.Document != notesDocument ||
+            draft.Text != "Bozza da conservare" || sidebar.DraftBox.Text != "Domanda da conservare" ||
+            chatSource != history.ItemsSource || session.Current.Campaign?.SessionId != id ||
+            session.Current.Campaign?.Language.Code != "ita" || session.Current.CampaignLanguage.Code != "spa" ||
+            !window.TurnHeader.Text.StartsWith("Campaña", StringComparison.Ordinal))
+            throw new InvalidOperationException("Vista, note o bozze perse cambiando lingua.");
+        Click(journal);
+        Click(window.SettingsButton);
+        window.SettingsArea.LanguageChoice.SelectedValue = "ita";
+        Click(window.SettingsArea.SaveLanguage);
+        Click(window.SettingsArea.Back);
+        if (!window.JournalArea.IsVisible || !window.TurnHeader.Text.StartsWith("Campagna", StringComparison.Ordinal))
+            throw new InvalidOperationException("Il cambio della lingua non deve ricreare la vista del diario.");
+        Click(play);
+        window.Width = window.MinWidth;
+        window.Height = window.MinHeight;
+        tabs.SelectedIndex = 0;
+        draft.Text = "城に向かう";
+        sidebar.DraftBox.Text = "前往城堡";
+        foreach (var tag in Loc.Languages.OrderBy(code => code == "ita"))
+        {
+            Click(window.SettingsButton);
+            window.SettingsArea.LanguageChoice.SelectedValue = tag;
+            Click(window.SettingsArea.SaveLanguage);
+            Click(window.SettingsArea.Back);
+            await Dispatcher.Yield(DispatcherPriority.Background);
+            if (gm.History.ActualHeight < 48 || sidebar.History.ActualHeight < 48)
+                throw new InvalidOperationException($"Storico non leggibile ({tag}) GM {gm.History.ActualHeight}, consulente {sidebar.History.ActualHeight}.");
+            if (Loc.Language != tag || !gm.IsVisible || !sidebar.IsVisible ||
+                draft.Text != "城に向かう" || sidebar.DraftBox.Text != "前往城堡" ||
+                session.Current.Campaign?.SessionId != id || session.Current.Campaign?.Language.Code != "ita")
+                throw new InvalidOperationException($"Bozze o campagna alterate dopo il cambio lingua ({tag}).");
+            if (Environment.GetEnvironmentVariable("VERBAFABULA_SCREENSHOTS") is { Length: > 0 } output)
+                CaptureSettings(window, output, tag + "-play");
+        }
+        window.Width = 1180;
+        window.Height = 790;
+        draft.Clear();
+        sidebar.ClearDraft();
         var timings = new Dictionary<string, List<double>>();
         string expected = "";
 
@@ -227,6 +508,10 @@ internal static class Program
                 try
                 {
                     await InputAsync("blocco invio", () => { }, () => draft.IsReadOnly && Find<Button>("CancelButton").IsEnabled);
+                    await InputAsync("impostazioni durante il turno", () => Click(window.SettingsButton),
+                        () => window.SettingsArea.LanguagePane.IsVisible && !window.SettingsArea.AiSection.IsEnabled);
+                    await InputAsync("ritorno al turno", () => Click(window.SettingsArea.Back),
+                        () => gm.IsVisible && draft.IsReadOnly);
                     await ExerciseAsync(role == AgentRole.GameMaster ? "Game Master" : "Consulente", 20);
                     if (action.IsCompleted) throw new InvalidOperationException("Agente terminato durante la prova.");
                 }
@@ -242,6 +527,28 @@ internal static class Program
         search.Text = "porto";
         Click(Find<Button>("MenuNav"));
         await UntilAsync(() => session.Current.CanLoad && Find<Button>("LoadButton").IsEnabled);
+        window.Width = window.MinWidth;
+        window.Height = window.MinHeight;
+        foreach (var tag in Loc.Languages.OrderBy(code => code == "ita"))
+        {
+            Click(window.SettingsButton);
+            window.SettingsArea.LanguageChoice.SelectedValue = tag;
+            Click(window.SettingsArea.SaveLanguage);
+            Click(window.SettingsArea.Back);
+            await Dispatcher.Yield(DispatcherPriority.Background);
+            window.UpdateLayout();
+            var delete = FindDeleteButton(window.SavesList) ?? throw new InvalidOperationException("Pulsante di eliminazione assente.");
+            Click(delete);
+            if (!window.DeleteOverlay.IsVisible || window.MenuArea.IsEnabled ||
+                window.DeleteHeading.Text != Loc.T("desktop.delete.title") ||
+                !Equals(window.CancelDeleteButton.Content, Loc.T("common.cancel")))
+                throw new InvalidOperationException($"Dialogo di eliminazione errato ({tag}).");
+            if (Environment.GetEnvironmentVariable("VERBAFABULA_SCREENSHOTS") is { Length: > 0 } output)
+                CaptureSettings(window, output, tag + "-delete");
+            Click(window.CancelDeleteButton);
+        }
+        window.Width = 1180;
+        window.Height = 790;
         Click(Find<Button>("LoadButton"));
         await UntilAsync(() => session.Current.CanAct && !draft.IsReadOnly);
         if (draft.Text.Length != 0 || search.Text.Length != 0 || history.Items.Count != session.Current.Campaign!.GameChat.Length)
@@ -260,6 +567,14 @@ internal static class Program
             if (samples.Count >= 20 && (p95 > 100 || samples[^1] > 500)) slow = true;
         }
         if (slow) throw new InvalidOperationException("Reattività da verificare (p95 oltre 100 ms o picco oltre 500 ms).");
+    }
+
+    private static Button? FindDeleteButton(DependencyObject root)
+    {
+        if (root is Button { Name: "DeleteCampaignButton" } button) return button;
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+            if (FindDeleteButton(VisualTreeHelper.GetChild(root, i)) is { } result) return result;
+        return null;
     }
 
     private static async Task CheckIncrementalRenderingAsync(MainWindow window, IGameSession session, Guid id)
@@ -284,7 +599,7 @@ internal static class Program
         async Task TurnAsync(string text)
         {
             var result = await session.ActAsync(id, text);
-            if (result.Outcome != CommandOutcome.Completed) throw new InvalidOperationException(result.Message);
+            if (result.Outcome != CommandOutcome.Completed) throw new InvalidOperationException(Loc.Text(result.Message));
             await UntilAsync(() => !chat.DraftBox.IsReadOnly && window.TurnHeader.Text.EndsWith($"Turno {session.Current.Campaign!.Turn}"));
             count++;
             if (history.ItemsSource != source || window.Advisor.History.ItemsSource != advisor ||

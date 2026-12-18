@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
+using VerbaFabula.Core;
 
 namespace VerbaFabula.Agents;
 
@@ -42,14 +43,14 @@ internal static class CliProcess
         };
     }
 
-    internal static async Task<CliOutput> RunAsync(ProcessStartInfo start, string context, CancellationToken ct)
+    internal static async Task<CliOutput> RunAsync(CliProvider provider, ProcessStartInfo start, string context, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         using var process = new Process { StartInfo = start };
         try { process.Start(); }
         catch (Win32Exception error)
         {
-            throw new InvalidOperationException($"Impossibile avviare {Path.GetFileName(start.FileName)}. Verifica l’installazione della CLI e il percorso dell’eseguibile.", error);
+            throw new AppException(new("agents.startFailed", ("provider", provider.ToString())), error);
         }
         void Stop()
         {

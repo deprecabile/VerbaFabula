@@ -12,15 +12,25 @@ internal static class GameSessionChecks
         IGameSessionHost session = new GameSessionManager(store, runner);
         var changes = new ConcurrentQueue<GameSessionState>();
         session.StateChanged += changes.Enqueue;
+        var initial = session.ReadUpdate();
+        Check(initial.State is { UiLanguage: "eng", CampaignLanguage.Code: "eng" }, "lingua iniziale");
+        session.SetLanguages("es", new("it"));
+        var localized = session.ReadUpdate(initial.Cursor);
+        session.SetLanguages("spa", new("ita"));
+        Check(localized.State is { UiLanguage: "spa", CampaignLanguage.Code: "ita" } &&
+            localized.ChangedFields.SetEquals([SessionField.UiLanguage, SessionField.CampaignLanguage]) &&
+            session.ReadUpdate().Cursor == localized.Cursor, "delta della lingua pubblicato una sola volta per codici equivalenti");
         await session.RefreshCatalogAsync();
         Check(session.Current is { CanCreate: true, CanLoad: false } &&
-            (await session.CreateCampaignAsync("fantasy", " ")).Outcome == CommandOutcome.Rejected, "catalogo e scelta personaggio");
-        session.SetAgentAvailability(false, "Nessuna CLI IA disponibile");
-        Check(!session.Current.CanCreate &&
-            (await session.CreateCampaignAsync("fantasy", null)).Outcome == CommandOutcome.Rejected &&
+            (await session.CreateCampaignAsync("high_fantasy", " ")).Outcome == CommandOutcome.Rejected, "catalogo e scelta personaggio");
+        var unavailable = new AppMessage("agents.providerUnavailable", ("provider", "OpenAI Codex"));
+        session.SetAgentAvailability(false, unavailable);
+        Check(!session.Current.CanCreate && session.Current.AgentNotice == unavailable &&
+            (await session.CreateCampaignAsync("high_fantasy", null)) is
+                { Outcome: CommandOutcome.Rejected, Message.Code: "session.commandUnavailable" } &&
             store.ListCampaigns().Count == 0 && session.Current.InMenu, "creazione senza CLI bloccata prima della scrittura");
         session.SetAgentAvailability(true);
-        var created = await session.CreateCampaignAsync("fantasy", null);
+        var created = await session.CreateCampaignAsync("high_fantasy", null);
         Check(created.Outcome == CommandOutcome.Completed &&
             session.Current is { CanAct: true, CanAdvise: false, Campaign.Phase: CampaignPhase.AwaitingAnswer },
             "chiarimento iniziale");
@@ -44,7 +54,7 @@ internal static class GameSessionChecks
             store.DeleteCampaign(selected);
             throw new InvalidOperationException("Campagna aperta eliminata.");
         }
-        catch (InvalidOperationException ex) when (ex.Message.Contains("in uso")) { }
+        catch (InvalidOperationException ex) when (AppMessage.FromException(ex).Code == "save.inUse") { }
 
         var first = new TaskCompletionSource<GameSessionState>(TaskCreationOptions.RunContinuationsAsynchronously);
         var second = new TaskCompletionSource<GameSessionState>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -131,7 +141,7 @@ internal static class GameSessionChecks
             (await session.DeleteCampaignAsync(current)).Outcome == CommandOutcome.Completed &&
             !session.Current.CanLoad, "selezione obsoleta e rilascio del blocco");
 
-        await session.CreateCampaignAsync("fantasy", null);
+        await session.CreateCampaignAsync("high_fantasy", null);
         Task<CommandResult>? shutdown = null;
         runner.AfterWikiEditOnce = () => shutdown = session.ShutdownAsync();
         var pending = await session.ActAsync(session.Current.Campaign!.SessionId, "chiusura");

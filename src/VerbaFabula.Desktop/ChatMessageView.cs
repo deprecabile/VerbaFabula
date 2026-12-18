@@ -25,9 +25,12 @@ public sealed partial class ChatMessageView : RichTextBox
         Document.Blocks.Clear();
         if (message is null) return;
 
-        if (message.Speaker == "Giocatore")
+        if (message.Speaker == "player")
         {
-            Document.Blocks.Add(new Paragraph(new Run(message.Text)) { Margin = new Thickness(0) });
+            Document.Blocks.Add(new Paragraph(new Run(message.Text))
+            {
+                Margin = new Thickness(0), FlowDirection = NarrativeText.Direction(message.Text)
+            });
             return;
         }
 
@@ -37,17 +40,19 @@ public sealed partial class ChatMessageView : RichTextBox
             var trimmed = line.TrimStart();
             if (trimmed.Length >= 2 && trimmed[0] is '-' or '*' or '+' or '•' && char.IsWhiteSpace(trimmed[1]))
             {
+                var paragraph = FormatLine(trimmed[1..].TrimStart());
                 if (list is null)
                 {
                     list = new List
                     {
                         MarkerStyle = TextMarkerStyle.Disc,
                         Margin = new Thickness(0),
-                        Padding = new Thickness(26, 0, 0, 0)
+                        Padding = new Thickness(26, 0, 0, 0),
+                        FlowDirection = paragraph.FlowDirection
                     };
                     Document.Blocks.Add(list);
                 }
-                list.ListItems.Add(new ListItem(FormatLine(trimmed[1..].TrimStart())));
+                list.ListItems.Add(new ListItem(paragraph));
             }
             else
             {
@@ -59,7 +64,7 @@ public sealed partial class ChatMessageView : RichTextBox
 
     private static Paragraph FormatLine(string text)
     {
-        var paragraph = new Paragraph { Margin = new Thickness(0) };
+        var paragraph = new Paragraph { Margin = new Thickness(0), FlowDirection = NarrativeText.Direction(text) };
         int position = 0;
         foreach (Match match in BoldSpans().Matches(text))
         {

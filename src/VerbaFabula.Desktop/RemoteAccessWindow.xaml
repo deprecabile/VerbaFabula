@@ -1,7 +1,8 @@
 <Window x:Class="VerbaFabula.Desktop.RemoteAccessWindow" x:ClassModifier="internal"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:local="clr-namespace:VerbaFabula.Desktop"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="Accesso remoto" Icon="{StaticResource BookIcon}" Width="650" MinWidth="540" SizeToContent="Height"
+    Title="{local:Tr remote.title}" Icon="{StaticResource BookIcon}" Width="650" MinWidth="540" SizeToContent="Height"
     MinHeight="320" WindowStartupLocation="CenterOwner" ShowInTaskbar="False" UseLayoutRounding="True"
     Background="{StaticResource Ground}" Foreground="{StaticResource Ink}" FontFamily="{StaticResource Sans}" FontSize="15">
     <Window.Resources>
@@ -61,7 +62,7 @@
         </Grid.RowDefinitions>
         <DockPanel Margin="24,18,24,16">
             <TextBlock x:Name="ServerState" DockPanel.Dock="Right" FontWeight="SemiBold" VerticalAlignment="Center"/>
-            <TextBlock Text="Accesso remoto" Style="{StaticResource Heading}"/>
+            <TextBlock Text="{local:Tr remote.title}" Style="{StaticResource Heading}"/>
         </DockPanel>
         <ScrollViewer x:Name="Body" Grid.Row="1" Padding="24,0,18,12" VerticalScrollBarVisibility="Auto"
                       HorizontalScrollBarVisibility="Disabled" Focusable="False">
@@ -72,41 +73,41 @@
                     <Border x:Name="Addresses" Background="{StaticResource Surface}" CornerRadius="5"
                             Padding="12,8" Margin="0,10,0,0" Visibility="Collapsed">
                         <DockPanel>
-                            <Button Content="Copia" DockPanel.Dock="Right" Tag="{Binding ElementName=HostUrl}" Click="CopyClick"
-                                    MinHeight="30" Padding="12,4" AutomationProperties.Name="Copia indirizzo del gioco"/>
+                            <Button Content="{local:Tr remote.copy}" DockPanel.Dock="Right" Tag="{Binding ElementName=HostUrl}" Click="CopyClick"
+                                    MinHeight="30" Padding="12,4" AutomationProperties.Name="{local:Tr remote.copyGame}"/>
                             <TextBlock x:Name="HostUrl" Foreground="{StaticResource Cool}" VerticalAlignment="Center" FontSize="17"/>
                         </DockPanel>
                     </Border>
                     <StackPanel x:Name="Actions" Orientation="Horizontal" Margin="0,18,0,8">
-                        <Button x:Name="Pair" Click="PairClick" AutomationProperties.Name="Associa con QR" Padding="18,11" Margin="0,0,10,0">
+                        <Button x:Name="Pair" Click="PairClick" AutomationProperties.Name="{local:Tr remote.pair}" Padding="18,11" Margin="0,0,10,0">
                             <StackPanel Orientation="Horizontal">
                                 <Path Data="M0,0 H7 V7 H0 Z M2,2 V5 H5 V2 Z M10,0 H17 V7 H10 Z M12,2 V5 H15 V2 Z M0,10 H7 V17 H0 Z M2,12 V15 H5 V12 Z M10,10 H13 V13 H10 Z M14,13 H17 V17 H14 Z M10,15 H12 V17 H10 Z M15,9 H17 V11 H15 Z"
                                       Fill="{Binding Foreground, ElementName=Pair}" Margin="0,0,9,0" VerticalAlignment="Center"/>
-                                <AccessText Text="_Associa con QR"/>
+                                <AccessText Text="{local:Tr remote.pairKey}"/>
                             </StackPanel>
                         </Button>
                         <Button x:Name="Toggle" Click="ToggleClick" Padding="18,11" Margin="0,0,10,0"/>
                     </StackPanel>
                     <DockPanel x:Name="NetworkSummary">
-                        <Button x:Name="ChangeNetwork" DockPanel.Dock="Right" Content="Cambia rete" Click="ChangeNetworkClick"
+                        <Button x:Name="ChangeNetwork" DockPanel.Dock="Right" Content="{local:Tr remote.networkChange}" Click="ChangeNetworkClick"
                                 Style="{StaticResource NavButton}" Foreground="{StaticResource Cool}"/>
                         <TextBlock x:Name="NetworkName" VerticalAlignment="Center" Style="{StaticResource Hint}"/>
                     </DockPanel>
                     <StackPanel x:Name="NetworkOptions" Visibility="Collapsed" Margin="0,4,0,4">
-                        <Label Content="Rete _privata" Target="{Binding ElementName=Adapters}" Padding="0,0,0,4"/>
+                        <Label Content="{local:Tr remote.network}" Target="{Binding ElementName=Adapters}" Padding="0,0,0,4"/>
                         <DockPanel>
-                            <Button Content="Aggiorna reti" DockPanel.Dock="Right" Click="RefreshClick" Margin="10,0,0,0"/>
+                            <Button Content="{local:Tr remote.refresh}" DockPanel.Dock="Right" Click="RefreshClick" Margin="10,0,0,0"/>
                             <ComboBox x:Name="Adapters" DisplayMemberPath="Label" Height="42" SelectionChanged="EndpointChanged"/>
                         </DockPanel>
                     </StackPanel>
                     <StackPanel x:Name="Authorized" Visibility="Collapsed" Margin="0,14,0,6">
-                        <TextBlock Text="Dispositivi autorizzati" Style="{StaticResource Section}"/>
+                        <TextBlock Text="{local:Tr remote.devices}" Style="{StaticResource Section}"/>
                         <ItemsControl x:Name="Devices">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <DockPanel Margin="0,6,0,4">
-                                        <Button DockPanel.Dock="Right" Content="Revoca" VerticalAlignment="Center" Click="RevokeClick"
-                                                AutomationProperties.Name="{Binding Name, StringFormat=Revoca accesso a {0}}" Margin="12,0,0,0"/>
+                                        <Button DockPanel.Dock="Right" Content="{local:Tr remote.revoke}" VerticalAlignment="Center" Click="RevokeClick"
+                                                AutomationProperties.Name="{Binding RevokeLabel}" Margin="12,0,0,0"/>
                                         <StackPanel>
                                             <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
                                             <TextBlock Text="{Binding Detail}" Style="{StaticResource Hint}"/>
@@ -118,47 +119,47 @@
                     </StackPanel>
                     <Border BorderBrush="{StaticResource Rule}" BorderThickness="0,1,0,0" Margin="0,10,0,0" Padding="0,6,0,0">
                         <StackPanel>
-                            <Expander x:Name="Help" Header="Il collegamento non si apre?" Visibility="Collapsed">
+                            <Expander x:Name="Help" Header="{local:Tr remote.help}" Visibility="Collapsed">
                                 <StackPanel>
-                                    <TextBlock Style="{StaticResource Hint}" Text="Controlla che i dispositivi siano sulla stessa rete e verifica il firewall nelle opzioni avanzate."/>
+                                    <TextBlock Style="{StaticResource Hint}" Text="{local:Tr remote.helpText}"/>
                                     <DockPanel x:Name="IpRow" Margin="0,8,0,0">
-                                        <Button Content="Copia" DockPanel.Dock="Right" Tag="{Binding ElementName=IpUrl}" Click="CopyClick"
-                                                AutomationProperties.Name="Copia indirizzo IP"/>
+                                        <Button Content="{local:Tr remote.copy}" DockPanel.Dock="Right" Tag="{Binding ElementName=IpUrl}" Click="CopyClick"
+                                                AutomationProperties.Name="{local:Tr remote.copyIP}"/>
                                         <StackPanel>
                                             <TextBlock x:Name="IpUrl"/>
-                                            <TextBlock Style="{StaticResource Hint}" Text="Questo indirizzo può richiedere una nuova associazione."/>
+                                            <TextBlock Style="{StaticResource Hint}" Text="{local:Tr remote.pairAgain}"/>
                                         </StackPanel>
                                     </DockPanel>
                                 </StackPanel>
                             </Expander>
-                            <Expander x:Name="Advanced" Header="Opzioni avanzate">
+                            <Expander x:Name="Advanced" Header="{local:Tr remote.advanced}">
                                 <StackPanel>
                                     <DockPanel>
-                                        <Button x:Name="RefreshAdvanced" Content="Aggiorna reti" Click="RefreshClick" DockPanel.Dock="Right"/>
-                                        <Label Content="Porta _HTTPS" Target="{Binding ElementName=Port}" Padding="0,0,12,0" VerticalAlignment="Center"/>
+                                        <Button x:Name="RefreshAdvanced" Content="{local:Tr remote.refresh}" Click="RefreshClick" DockPanel.Dock="Right"/>
+                                        <Label Content="{local:Tr remote.port}" Target="{Binding ElementName=Port}" Padding="0,0,12,0" VerticalAlignment="Center"/>
                                         <TextBox x:Name="Port" Width="92" Height="38" MaxLength="5" VerticalContentAlignment="Center"
                                                  HorizontalAlignment="Left" TextChanged="EndpointChanged"/>
                                     </DockPanel>
                                     <TextBlock x:Name="EndpointHint" Style="{StaticResource Hint}" Margin="0,5,0,5"/>
                                     <CheckBox x:Name="Awake" Click="AwakeClick">
-                                        <TextBlock Text="Impedisci la sospensione automatica del PC con il server attivo"/>
+                                        <TextBlock Text="{local:Tr remote.sleep}"/>
                                     </CheckBox>
-                                    <TextBlock Text="Certificato" FontWeight="SemiBold" Margin="0,14,0,6"/>
+                                    <TextBlock Text="{local:Tr remote.certificate}" FontWeight="SemiBold" Margin="0,14,0,6"/>
                                     <WrapPanel>
-                                        <Button Content="Esporta _certificato CA…" Click="ExportClick" Margin="0,0,8,4"/>
-                                        <Button x:Name="DirectHttps" Content="QR diretto HTTPS" Click="PairClick" Margin="0,0,0,4"/>
+                                        <Button Content="{local:Tr remote.export}" Click="ExportClick" Margin="0,0,8,4"/>
+                                        <Button x:Name="DirectHttps" Content="{local:Tr remote.direct}" Click="PairClick" Margin="0,0,0,4"/>
                                     </WrapPanel>
-                                    <TextBlock Style="{StaticResource Hint}" Text="Il QR diretto salta la guida. Usalo se hai già installato il certificato di questo PC."/>
+                                    <TextBlock Style="{StaticResource Hint}" Text="{local:Tr remote.directHelp}"/>
                                     <StackPanel x:Name="Certificate" Visibility="Collapsed" Margin="0,8,0,0">
-                                        <TextBlock Text="Impronta SHA-256" Style="{StaticResource Hint}"/>
+                                        <TextBlock Text="{local:Tr remote.fingerprint}" Style="{StaticResource Hint}"/>
                                         <TextBox x:Name="Fingerprint" IsReadOnly="True" FontFamily="Consolas" FontSize="14" TextWrapping="Wrap"
-                                                 AutomationProperties.Name="Impronta SHA-256 del certificato CA"/>
+                                                 AutomationProperties.Name="{local:Tr remote.fingerprintCA}"/>
                                     </StackPanel>
-                                    <TextBlock Text="Firewall di Windows" FontWeight="SemiBold" Margin="0,14,0,6"/>
+                                    <TextBlock Text="{local:Tr remote.firewall}" FontWeight="SemiBold" Margin="0,14,0,6"/>
                                     <TextBlock x:Name="FirewallHint" Style="{StaticResource Hint}" Margin="0,0,0,8"/>
                                     <WrapPanel>
-                                        <Button x:Name="ConfigureFirewall" Content="Configura _firewall…" Click="FirewallClick" Margin="0,0,8,4"/>
-                                        <Button x:Name="RemoveFirewall" Content="Rimuovi regole…" Click="FirewallClick" Margin="0,0,0,4"/>
+                                        <Button x:Name="ConfigureFirewall" Content="{local:Tr remote.configure}" Click="FirewallClick" Margin="0,0,8,4"/>
+                                        <Button x:Name="RemoveFirewall" Content="{local:Tr remote.remove}" Click="FirewallClick" Margin="0,0,0,4"/>
                                     </WrapPanel>
                                 </StackPanel>
                             </Expander>
@@ -166,63 +167,63 @@
                     </Border>
                 </StackPanel>
                 <StackPanel x:Name="Permission" Visibility="Collapsed">
-                    <TextBlock Text="Consenti il collegamento sulla rete di casa" Style="{StaticResource Section}"/>
+                    <TextBlock Text="{local:Tr remote.home}" Style="{StaticResource Section}"/>
                     <TextBlock x:Name="PermissionReason" Margin="0,6"/>
-                    <TextBlock Text="Configura il firewall per consentire a VerbaFabula di ricevere connessioni su questa rete privata. Windows potrebbe chiederti la conferma di un amministratore."
+                    <TextBlock Text="{local:Tr remote.homeHelp}"
                                Style="{StaticResource Hint}"/>
                     <WrapPanel Margin="0,18,0,8">
-                        <Button x:Name="Configure" Content="_Configura" Style="{StaticResource Primary}" Click="ContinueClick" Margin="0,0,10,4"/>
-                        <Button x:Name="Skip" Content="Continua _senza modifiche" Click="ContinueClick" Margin="0,0,0,4"/>
+                        <Button x:Name="Configure" Content="{local:Tr remote.set}" Style="{StaticResource Primary}" Click="ContinueClick" Margin="0,0,10,4"/>
+                        <Button x:Name="Skip" Content="{local:Tr remote.skip}" Click="ContinueClick" Margin="0,0,0,4"/>
                     </WrapPanel>
                 </StackPanel>
                 <StackPanel x:Name="Pairing" Visibility="Collapsed">
-                    <TextBlock Text="Inquadra il QR con la fotocamera" Style="{StaticResource Section}"/>
+                    <TextBlock Text="{local:Tr remote.scan}" Style="{StaticResource Section}"/>
                     <TextBlock x:Name="PairInstructions" Style="{StaticResource Hint}" Margin="0,0,0,16"/>
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
                         <Image x:Name="Qr" Width="216" Height="216" RenderOptions.BitmapScalingMode="NearestNeighbor"
-                               AutomationProperties.Name="QR di associazione"/>
+                               AutomationProperties.Name="{local:Tr remote.qr}"/>
                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="20,0,0,0">
                             <TextBlock x:Name="Expiration" FontWeight="SemiBold" Margin="0,0,0,10"/>
                             <TextBlock x:Name="Link" Foreground="{StaticResource Cool}" Margin="0,0,0,4"/>
-                            <TextBlock Text="Inserisci il codice solo se l’indirizzo HTTPS coincide. Se il browser mostra un avviso di sicurezza, fermati."
+                            <TextBlock Text="{local:Tr remote.verify}"
                                        Style="{StaticResource Hint}" Margin="0,0,0,10"/>
-                            <Button x:Name="ShowPin" Content="_Mostra codice" HorizontalAlignment="Left" Click="ShowPinClick"/>
+                            <Button x:Name="ShowPin" Content="{local:Tr remote.show}" HorizontalAlignment="Left" Click="ShowPinClick"/>
                             <TextBlock x:Name="Pin" FontSize="36" FontWeight="SemiBold" Foreground="{StaticResource Accent}"
                                        Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
                         </StackPanel>
                     </Grid>
-                    <TextBlock Text="Impronta SHA-256 del certificato pubblico" FontWeight="SemiBold" Margin="0,16,0,4"/>
+                    <TextBlock Text="{local:Tr remote.public}" FontWeight="SemiBold" Margin="0,16,0,4"/>
                     <TextBox x:Name="PairFingerprint" IsReadOnly="True" FontFamily="Consolas" FontSize="14" TextWrapping="Wrap"
-                             AutomationProperties.Name="Impronta SHA-256 da confrontare sul dispositivo"/>
-                    <TextBlock Text="Confronta l’impronta del file sul dispositivo prima di installarlo. Se non puoi verificarla, usa l’esportazione manuale e il trasferimento via USB. Una CA attendibile può certificare anche altri siti."
+                             AutomationProperties.Name="{local:Tr remote.compare}"/>
+                    <TextBlock Text="{local:Tr remote.compareHelp}"
                                Style="{StaticResource Hint}" Margin="0,6,0,0"/>
-                    <Button x:Name="ExportUsb" Content="Esporta certificato CA per _USB…" Click="ExportClick" HorizontalAlignment="Left" Margin="0,8,0,6"/>
-                    <Expander x:Name="QrHelp" Header="Il QR non si apre?">
+                    <Button x:Name="ExportUsb" Content="{local:Tr remote.usb}" Click="ExportClick" HorizontalAlignment="Left" Margin="0,8,0,6"/>
+                    <Expander x:Name="QrHelp" Header="{local:Tr remote.qrHelp}">
                         <StackPanel>
-                            <TextBlock Text="Verifica che i dispositivi siano sulla stessa rete. Puoi anche aprire l’indirizzo HTTPS nel browser e inserire l’ID manualmente."
+                            <TextBlock Text="{local:Tr remote.manual}"
                                        Style="{StaticResource Hint}"/>
                             <TextBlock x:Name="Identifier" Margin="0,4,0,0"/>
-                            <CheckBox x:Name="UseIp" Content="Usa l’indirizzo IP nel QR" Click="UseIpClick" Margin="0,6,0,0"/>
+                            <CheckBox x:Name="UseIp" Content="{local:Tr remote.useIP}" Click="UseIpClick" Margin="0,6,0,0"/>
                         </StackPanel>
                     </Expander>
                 </StackPanel>
                 <StackPanel x:Name="Confirmation" Visibility="Collapsed">
-                    <TextBlock Text="Autorizzare questo dispositivo?" Style="{StaticResource Section}"/>
+                    <TextBlock Text="{local:Tr remote.authorize}" Style="{StaticResource Section}"/>
                     <TextBlock x:Name="DeviceName" Foreground="{StaticResource Cool}" FontSize="20" Margin="0,6"/>
-                    <TextBlock Text="Potrà aprire e creare campagne, giocare, leggere e modificare le tue note. Conferma solo se hai avviato tu la richiesta."
+                    <TextBlock Text="{local:Tr remote.authorizeHelp}"
                                Style="{StaticResource Hint}"/>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
-                        <Button x:Name="Reject" Content="_Rifiuta" Click="DecideClick" Margin="0,0,10,0"/>
-                        <Button x:Name="Approve" Content="_Autorizza" Style="{StaticResource Primary}" Click="DecideClick"/>
+                        <Button x:Name="Reject" Content="{local:Tr remote.deny}" Click="DecideClick" Margin="0,0,10,0"/>
+                        <Button x:Name="Approve" Content="{local:Tr remote.accept}" Style="{StaticResource Primary}" Click="DecideClick"/>
                     </StackPanel>
                 </StackPanel>
             </Grid>
         </ScrollViewer>
         <Border Grid.Row="2" Background="{StaticResource Surface}" Padding="24,12">
             <DockPanel>
-                <Button x:Name="DismissButton" Content="Chiudi" Click="DismissClick" DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center"/>
-                <Button x:Name="Alternative" Content="Usa _8443" DockPanel.Dock="Right" Visibility="Collapsed"
+                <Button x:Name="DismissButton" Content="{local:Tr remote.close}" Click="DismissClick" DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center"/>
+                <Button x:Name="Alternative" Content="{local:Tr remote.usePort}" DockPanel.Dock="Right" Visibility="Collapsed"
                         Click="AlternativeClick" Margin="12,0,0,0" VerticalAlignment="Center"/>
                 <TextBlock x:Name="Message" Style="{StaticResource Hint}" AutomationProperties.LiveSetting="Polite" VerticalAlignment="Center"/>
             </DockPanel>

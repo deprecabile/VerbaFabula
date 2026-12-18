@@ -19,7 +19,10 @@ internal partial class RemoteAccessWindow : Window
     private enum Page { Home, Firewall, Scan, Confirm }
     private enum Intent { Start, Pair, Direct }
     private sealed record Launch(Intent Intent, RemoteAdapter Adapter, RemotePreferences Options);
-    private sealed record Device(string Id, string Name, string Detail);
+    private sealed record Device(string Id, string Name, string Detail)
+    {
+        public string RevokeLabel => Loc.T("remote.revoke") + " " + Name;
+    }
 
     private readonly IRemoteAccess access;
     private readonly Func<IPAddress, int, bool> portAvailable;
@@ -98,7 +101,7 @@ internal partial class RemoteAccessWindow : Window
         bool cancelPairing = pairing is not null;
         EndPairing();
         Navigate(Page.Home);
-        if (cancelPairing && access.Running) Notify("Associazione annullata. Il server è ancora attivo.");
+        if (cancelPairing && access.Running) Notify(Loc.T("remote.pairCancel"));
         else ShowStatus();
     }
 
@@ -154,7 +157,7 @@ internal partial class RemoteAccessWindow : Window
     {
         bool active = access.Running;
         bool selected = Adapters.SelectedItem is RemoteAdapter;
-        ServerState.Text = Busy ? "In corso…" : active ? "●  Attivo" : "Spento";
+        ServerState.Text = Busy ? Loc.T("remote.busy") : active ? Loc.T("remote.on") : Loc.T("remote.off");
         ServerState.Foreground = (Brush)FindResource(active ? "Cool" : "Muted");
         Body.IsEnabled = DismissButton.IsEnabled = Alternative.IsEnabled = !Busy;
         Options.Visibility = page == Page.Home ? Visibility.Visible : Visibility.Collapsed;
@@ -164,14 +167,14 @@ internal partial class RemoteAccessWindow : Window
         DismissButton.Visibility = page == Page.Confirm ? Visibility.Collapsed : Visibility.Visible;
         DismissButton.Content = page switch
         {
-            Page.Home => "Chiudi",
-            Page.Firewall => "Annulla",
-            _ => "Annulla associazione"
+            Page.Home => Loc.T("remote.close"),
+            Page.Firewall => Loc.T("remote.cancel"),
+            _ => Loc.T("remote.cancelPair")
         };
         NetworkOptions.IsEnabled = Port.IsEnabled = RefreshAdvanced.IsEnabled = !active;
         ChangeNetwork.Visibility = active ? Visibility.Collapsed : Visibility.Visible;
         NetworkSummary.Visibility = NetworkOptions.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
-        Toggle.Content = active ? "A_rresta server" : "A_vvia server";
+        Toggle.Content = active ? Loc.T("remote.stop") : Loc.T("remote.start");
         Toggle.IsEnabled = Pair.IsEnabled = DirectHttps.IsEnabled = active || selected;
         ConfigureFirewall.IsEnabled = selected;
         Addresses.Visibility = Help.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
@@ -183,8 +186,8 @@ internal partial class RemoteAccessWindow : Window
 
     private void UpdateDevices()
     {
-        var devices = access.Devices.Select(d => new Device(d.Id, d.Name, d.Connected ? "Connesso" :
-            $"Ultimo accesso {d.LastAccess.LocalDateTime:dd/MM/yyyy HH:mm}")).ToArray();
+        var devices = access.Devices.Select(d => new Device(d.Id, d.Name, d.Connected ? Loc.T("remote.connected") :
+            Loc.T("remote.last", ("date", d.LastAccess.LocalDateTime)))).ToArray();
         if (Devices.ItemsSource is not Device[] current || !devices.SequenceEqual(current)) Devices.ItemsSource = devices;
         bool known = devices.Length > 0;
         bool startFirst = !access.Running && known;
@@ -197,20 +200,20 @@ internal partial class RemoteAccessWindow : Window
         Pair.Style = startFirst ? (Style)FindResource(typeof(Button)) : (Style)FindResource("Primary");
         Toggle.Style = access.Running ? (Style)FindResource("DangerButton") :
             startFirst ? (Style)FindResource("Primary") : (Style)FindResource(typeof(Button));
-        Headline.Text = access.Running ? "Apri VerbaFabula sul tuo dispositivo" :
-            known ? "Torna a giocare dal tuo dispositivo" : "Gioca da un altro dispositivo";
+        Headline.Text = access.Running ? Loc.T("remote.open") :
+            known ? Loc.T("remote.resume") : Loc.T("remote.play");
         Intro.Text = access.Running
-            ? "Apri questo indirizzo nel browser. Per collegare un nuovo dispositivo scegli «Associa con QR»."
-            : known ? "Avvia il server e riapri VerbaFabula nel browser che hai già autorizzato."
-            : "Collega il dispositivo alla stessa rete del PC. «Associa con QR» avvia il server e ti guida nella prima connessione.";
+            ? Loc.T("remote.openHelp")
+            : known ? Loc.T("remote.resumeHelp")
+            : Loc.T("remote.playHelp");
     }
 
     private void ShowStatus()
     {
         if (!access.Running && !Busy && Adapters.SelectedItem is null)
             Notify(Adapters.Items.Count == 0
-                ? "Nessuna rete privata disponibile. Controlla la connessione in Windows e scegli «Aggiorna reti»."
-                : "Scegli la rete privata a cui è collegato il dispositivo.", true);
+                ? Loc.T("remote.noNetworks")
+                : Loc.T("remote.select"), true);
         else Notify(access.Status);
     }
 
@@ -224,14 +227,14 @@ internal partial class RemoteAccessWindow : Window
     {
         if (FirewallHint is null) return;
         var adapter = Adapters.SelectedItem as RemoteAdapter;
-        NetworkName.Text = adapter is null ? "" : $"Rete privata · {adapter.NetworkName}";
+        NetworkName.Text = adapter is null ? "" : Loc.T("remote.selected", ("name", adapter.NetworkName));
         EndpointHint.Text = adapter?.Label;
         bool selected = adapter is not null;
         if (!access.Running)
             Toggle.IsEnabled = Pair.IsEnabled = DirectHttps.IsEnabled = ConfigureFirewall.IsEnabled = selected;
         FirewallHint.Text = int.TryParse(Port.Text, out int port) && RemoteNetwork.ValidPort(port)
-            ? $"Consenti HTTPS, mDNS e la guida HTTP temporanea (porta {RemoteServer.SetupPortFor(port)}) sulla rete privata."
-            : "Scegli la porta 443 oppure una porta tra 1024 e 65535.";
+            ? Loc.T("remote.allow", ("port", RemoteServer.SetupPortFor(port)))
+            : Loc.T("remote.portRange");
         Alternative.Visibility = Visibility.Collapsed;
         if (!Busy && page == Page.Home) ShowStatus();
     }
@@ -249,7 +252,7 @@ internal partial class RemoteAccessWindow : Window
         }
         if (!int.TryParse(Port.Text, out int port) || !RemoteNetwork.ValidPort(port))
         {
-            EditPort("Scegli la porta 443 oppure una porta tra 1024 e 65535.");
+            EditPort(Loc.T("remote.portRange"));
             return false;
         }
         options = new(adapter.Id, port, Awake.IsChecked == true);
@@ -276,11 +279,11 @@ internal partial class RemoteAccessWindow : Window
         if (port == RemoteNetwork.DefaultPort && portAvailable(adapter.Address, RemoteNetwork.AlternativePort))
         {
             Alternative.Visibility = Visibility.Visible;
-            Notify("La porta 443 è occupata. Puoi usare la 8443 oppure scegliere un’altra porta nelle opzioni avanzate.", true);
+            Notify(Loc.T("remote.busyPort"), true);
         }
         else EditPort(port == RemoteNetwork.DefaultPort
-            ? "Le porte 443 e 8443 non sono disponibili. Scegli un’altra porta HTTPS."
-            : $"La porta {port} non è disponibile. Scegli un’altra porta HTTPS.");
+            ? Loc.T("remote.unavailable")
+            : Loc.T("remote.otherPort", ("port", port)));
         return false;
     }
 
@@ -288,7 +291,7 @@ internal partial class RemoteAccessWindow : Window
     {
         Port.Text = RemoteNetwork.AlternativePort.ToString();
         Body.ScrollToTop();
-        Notify("Porta 8443 selezionata. Scegli «Avvia server» o «Associa con QR» per continuare.");
+        Notify(Loc.T("remote.chosen"));
     }
 
     private async void ToggleClick(object sender, RoutedEventArgs e)
@@ -306,7 +309,7 @@ internal partial class RemoteAccessWindow : Window
         working = true;
         Render();
         try { await operation(); }
-        catch (Exception ex) { Notify(ex.Message, true); }
+        catch (Exception ex) { Notify(RemoteFailure.Describe(ex), true); }
         finally
         {
             working = false;
@@ -323,7 +326,7 @@ internal partial class RemoteAccessWindow : Window
         }
         if (!TrySelection(out var adapter, out var options)) return;
         var launch = new Launch(intent, adapter, options);
-        Notify("Verifica della rete in corso…");
+        Notify(Loc.T("remote.checking"));
         var state = await access.CheckFirewallAsync(adapter, options.Port);
         if (state == FirewallState.Ready)
         {
@@ -332,10 +335,10 @@ internal partial class RemoteAccessWindow : Window
         }
         pending = launch;
         PermissionReason.Text = state == FirewallState.Unknown
-            ? $"Non è stato possibile verificare le autorizzazioni per «{adapter.NetworkName}»."
-            : $"Mancano alcune autorizzazioni per la rete «{adapter.NetworkName}».";
+            ? Loc.T("remote.checkFailed", ("name", adapter.NetworkName))
+            : Loc.T("remote.permissions", ("name", adapter.NetworkName));
         Navigate(Page.Firewall);
-        Notify("Se continui senza modifiche, il dispositivo potrebbe non riuscire a collegarsi.");
+        Notify(Loc.T("remote.skipWarning"));
     }
 
     private async void ContinueClick(object sender, RoutedEventArgs e)
@@ -346,11 +349,11 @@ internal partial class RemoteAccessWindow : Window
             if (sender == Configure)
             {
                 if (!CheckLaunch(launch)) return;
-                Notify("Attendo la conferma di Windows…");
+                Notify(Loc.T("remote.waitWindows"));
                 try { await access.ConfigureFirewallAsync(launch.Adapter, launch.Options); }
                 catch (Exception ex)
                 {
-                    Notify($"{ex.Message} Riprova o continua senza modifiche.", true);
+                    Notify(Loc.T("remote.retry", ("reason", RemoteFailure.Describe(ex))), true);
                     return;
                 }
             }
@@ -364,7 +367,7 @@ internal partial class RemoteAccessWindow : Window
         {
             LoadNetworks();
             Navigate(Page.Home);
-            Notify("La rete è cambiata. Controlla la rete privata e riprova.", true);
+            Notify(Loc.T("remote.changed"), true);
             return false;
         }
         return CheckPort(launch.Adapter, launch.Options.Port);
@@ -390,12 +393,12 @@ internal partial class RemoteAccessWindow : Window
         try
         {
             access.SetKeepAwake(Awake.IsChecked == true);
-            Notify("Preferenza di sospensione salvata.");
+            Notify(Loc.T("remote.saved"));
         }
         catch (Exception ex)
         {
             Awake.IsChecked = access.Preferences.KeepAwake;
-            Notify(ex.Message, true);
+            Notify(RemoteFailure.Describe(ex), true);
         }
     }
 
@@ -403,8 +406,8 @@ internal partial class RemoteAccessWindow : Window
     {
         var dialog = new SaveFileDialog
         {
-            Title = "Esporta il certificato pubblico della CA di VerbaFabula",
-            FileName = "VerbaFabula-CA.crt", DefaultExt = ".crt", Filter = "Certificato pubblico (*.crt)|*.crt"
+            Title = Loc.T("remote.exportTitle"),
+            FileName = "VerbaFabula-CA.crt", DefaultExt = ".crt", Filter = Loc.T("remote.exportFilter")
         };
         if (dialog.ShowDialog(this) != true) return;
         try
@@ -413,9 +416,9 @@ internal partial class RemoteAccessWindow : Window
             File.WriteAllBytes(dialog.FileName, ca);
             Fingerprint.Text = Convert.ToHexString(SHA256.HashData(ca));
             Certificate.Visibility = Visibility.Visible;
-            Notify("Certificato pubblico esportato. Installalo solo sui tuoi dispositivi. Una CA attendibile può certificare anche altri siti.");
+            Notify(Loc.T("remote.exported"));
         }
-        catch (Exception ex) { Notify($"Esportazione non riuscita. {ex.Message}", true); }
+        catch (Exception ex) { Notify(Loc.T("remote.exportError", ("reason", RemoteFailure.Describe(ex))), true); }
     }
 
     private async void FirewallClick(object sender, RoutedEventArgs e)
@@ -425,10 +428,10 @@ internal partial class RemoteAccessWindow : Window
             RemoteAdapter? adapter = null;
             var options = access.Preferences;
             if (sender != RemoveFirewall && !TrySelection(out adapter, out options)) return;
-            Notify("Attendo la conferma di Windows…");
+            Notify(Loc.T("remote.waitWindows"));
             await access.ConfigureFirewallAsync(adapter, options);
-            Notify(adapter is null ? "Regole del firewall di VerbaFabula rimosse." :
-                "Regole del firewall configurate per la rete scelta.");
+            Notify(adapter is null ? Loc.T("remote.removed") :
+                Loc.T("remote.configured"));
         });
     }
 
@@ -438,29 +441,29 @@ internal partial class RemoteAccessWindow : Window
         try
         {
             Clipboard.SetText(link.Text);
-            Notify("Indirizzo copiato.");
+            Notify(Loc.T("remote.copied"));
         }
-        catch (Exception) { Notify("Appunti non disponibili. Riprova tra poco.", true); }
+        catch (Exception) { Notify(Loc.T("remote.clipboard"), true); }
     }
 
     private void RevokeClick(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { DataContext: Device device }) return;
-        if (MessageBox.Show(this, $"Revocare l’accesso di «{device.Name}»? Per ricollegarlo servirà una nuova associazione.",
-            "Revoca accesso", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+        if (MessageBox.Show(this, Loc.T("remote.revokeConfirm", ("name", device.Name)),
+            Loc.T("remote.revokeTitle"), MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
             return;
         try
         {
             access.Revoke(device.Id);
             UpdateDevices();
-            Notify("Accesso revocato.");
+            Notify(Loc.T("remote.revoked"));
         }
-        catch (Exception ex) { Notify($"Revoca non riuscita. {ex.Message}", true); }
+        catch (Exception ex) { Notify(Loc.T("remote.revokeError", ("reason", RemoteFailure.Describe(ex))), true); }
     }
 
     private async Task OpenPairingAsync(Intent intent)
     {
-        Notify("Preparazione del QR…");
+        Notify(Loc.T("remote.preparing"));
         try
         {
             var ca = access.PublicCa();
@@ -475,22 +478,22 @@ internal partial class RemoteAccessWindow : Window
             UseIp.IsChecked = access.LocalAddress is null;
             UseIp.IsEnabled = access.LocalAddress is not null;
             PairFingerprint.Text = Convert.ToHexString(SHA256.HashData(ca));
-            Identifier.Text = $"ID manuale  {pairing.Id}";
+            Identifier.Text = Loc.T("remote.id", ("id", pairing.Id));
             PairInstructions.Text = pairing.Guided
-                ? "Apri il link nel browser e segui la guida. Se installi il certificato, torna alla stessa scheda e scegli «Continua in HTTPS»."
+                ? Loc.T("remote.instructions")
                 : intent == Intent.Direct
-                    ? "Apri il link nel browser del dispositivo su cui hai già installato il certificato di questo PC."
-                    : "La guida non è disponibile. Se ti serve il certificato, esportalo qui sotto e trasferiscilo via USB prima di aprire questo QR.";
+                    ? Loc.T("remote.installed")
+                    : Loc.T("remote.noGuide");
             RefreshQr();
             Navigate(Page.Scan);
-            Notify("Lascia aperta questa finestra. In attesa della richiesta dal dispositivo…");
+            Notify(Loc.T("remote.waiting"));
             Tick(null, EventArgs.Empty);
         }
         catch (Exception ex)
         {
             EndPairing();
             Navigate(Page.Home);
-            Notify($"Impossibile preparare l’associazione. {ex.Message}", true);
+            Notify(Loc.T("remote.pairingError", ("reason", RemoteFailure.Describe(ex))), true);
         }
     }
 
@@ -507,7 +510,7 @@ internal partial class RemoteAccessWindow : Window
     private void RefreshQr()
     {
         var address = (UseIp.IsChecked == true ? access.IpAddress : access.LocalAddress)
-            ?? throw new InvalidOperationException("Indirizzo HTTPS non disponibile.");
+            ?? throw new RemoteFailure("remote.noAddress");
         Link.Text = address;
         Pin.Text = "";
         Pin.Visibility = Visibility.Collapsed;
@@ -542,7 +545,7 @@ internal partial class RemoteAccessWindow : Window
         request = value;
         DeviceName.Text = value.Name;
         Navigate(Page.Confirm);
-        Notify("Verifica il nome del dispositivo prima di autorizzarlo.");
+        Notify(Loc.T("remote.verifyName"));
     });
 
     private void DecideClick(object sender, RoutedEventArgs e)
@@ -552,7 +555,7 @@ internal partial class RemoteAccessWindow : Window
         access.Decide(request.Ticket, accepted);
         EndPairing();
         Navigate(Page.Home);
-        Notify(accepted ? "Richiesta autorizzata. Attendi la conferma sul dispositivo." : "Associazione rifiutata o scaduta.");
+        Notify(accepted ? Loc.T("remote.authorized") : Loc.T("remote.rejected"));
     }
 
     private void EndPairing()
@@ -571,12 +574,12 @@ internal partial class RemoteAccessWindow : Window
         {
             EndPairing();
             Navigate(Page.Home);
-            Notify("Codice scaduto o troppi tentativi. Scegli «Associa con QR» per riprovare.", true);
+            Notify(Loc.T("remote.expired"), true);
         }
         else
         {
             var left = pairing.Expires - DateTimeOffset.UtcNow;
-            Expiration.Text = $"Scade tra {left.Minutes} min {left.Seconds:00} s";
+            Expiration.Text = Loc.T("remote.expires", ("min", left.Minutes), ("sec", left.Seconds));
         }
     }
 }

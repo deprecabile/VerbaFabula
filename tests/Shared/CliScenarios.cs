@@ -1,8 +1,36 @@
+using System.Text.Json;
 using VerbaFabula.Core;
 
 internal static class CatalogScenarios
 {
     internal const string Scenario = "VERBAFABULA_CHECK_CATALOG";
+}
+
+internal static class TranslationScenarios
+{
+    internal const string Schema = """{"type":"object","properties":{"documents":{"type":"object","properties":{"t1":{"type":"string"}},"required":["t1"],"additionalProperties":false}},"required":["documents"],"additionalProperties":false}""";
+    internal const string Response = """{"documents":{"t1":"# The trail"}}""";
+    internal const string Context = """{"file":"materiali/ambientazione/sentiero.md","targetLanguage":{"code":"eng"},"documents":[{"id":"t1","text":"# Il sentiero"}]}""";
+    internal const string Original = "# Il sentiero";
+    internal const string Translated = "# The trail";
+    internal const string Target = "materiali/ambientazione/sentiero.md";
+    internal const string Reference = "Riferimento dei materiali";
+
+    internal static string Material(string workspace) => Path.GetFullPath(Target, workspace);
+    internal static string ContextFile(string workspace) => Path.Combine(workspace, "materiali", "riferimento.md");
+
+    internal static void CheckRequest(string workspace, string context)
+    {
+        using var request = JsonDocument.Parse(context);
+        var root = request.RootElement;
+        var document = root.GetProperty("documents").EnumerateArray().Single();
+        if (root.GetProperty("file").GetString() != Target ||
+            root.GetProperty("targetLanguage").GetProperty("code").GetString() != "eng" ||
+            document.GetProperty("id").GetString() != "t1" ||
+            document.GetProperty("text").GetString() != Original ||
+            File.ReadAllText(Material(workspace)) != Original || File.ReadAllText(ContextFile(workspace)) != Reference)
+            throw new InvalidDataException("Destinazione, materiale originale o contesto del Traduttore errato.");
+    }
 }
 
 internal static class SwitchingScenarios

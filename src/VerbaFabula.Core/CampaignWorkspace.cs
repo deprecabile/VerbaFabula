@@ -111,7 +111,7 @@ internal sealed class CampaignWorkspace(DirectoryInfo root, string lease) : IDis
     {
         var pages = CampaignWiki.Read(WikiRoot);
         if (data.Wiki.Keys.Any(page => !pages.ContainsKey(page)))
-            throw new InvalidDataException("Una pagina è scomparsa dalla wiki di lavoro. Riprova l’operazione.");
+            throw AppMessage.Invalid("wiki.missing");
         if (removePages.Length == 0) return pages;
 
         // Apply requested deletions to the snapshot in memory, never to arbitrary paths on disk.
@@ -119,12 +119,12 @@ internal sealed class CampaignWorkspace(DirectoryInfo root, string lease) : IDis
         foreach (var path in removePages)
         {
             if (path == null || !path.StartsWith("wiki/", StringComparison.Ordinal))
-                throw new InvalidDataException("Percorso di rimozione della wiki non valido.");
+                throw AppMessage.Invalid("wiki.path");
             var page = path["wiki/".Length..];
             if (CampaignWiki.IsRegister(page) || CampaignWiki.IsCorrectionReport(page) ||
                 ProtagonistWiki.IsProtected(page) || page is "pubblica/indice.md" or "privata/indice.md" ||
                 !result.Remove(page))
-                throw new InvalidDataException("Impossibile rimuovere una pagina protetta o inesistente.");
+                throw AppMessage.Invalid("wiki.protected");
         }
         return result;
     }

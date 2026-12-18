@@ -1,4 +1,5 @@
 using System.Windows;
+using VerbaFabula.Core;
 
 namespace VerbaFabula.Desktop;
 
@@ -7,10 +8,10 @@ public partial class NotesSaveErrorWindow : Window
     public bool Retry { get; private set; }
     public bool Discard { get; private set; }
 
-    public NotesSaveErrorWindow(string? details)
+    public NotesSaveErrorWindow(AppMessage? details)
     {
         InitializeComponent();
-        Details.Text = details;
+        Details.Text = Loc.Text(details);
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -27,8 +28,8 @@ public partial class NotesSaveErrorWindow : Window
 
     private void DiscardClick(object sender, RoutedEventArgs e)
     {
-        if (MessageBox.Show(this, "Vuoi perdere tutte le modifiche alle note dall’ultimo salvataggio?",
-            "Scartare le modifiche?", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No)
+        if (MessageBox.Show(this, Loc.T("desktop.notes.discardConfirm"),
+            Loc.T("desktop.notes.discardTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No)
             != MessageBoxResult.Yes) return;
         Discard = true;
         Close();

@@ -17,21 +17,25 @@ Per creare la release Windows x64 con le sole ambientazioni ufficiali usa lo scr
 .\build_release.ps1 --publicOnly
 ```
 
-Lo script crea la cartella giocabile `release\verba_fabula\` e l'archivio `release\verba_fabula.zip`. Il runtime .NET e le librerie del gioco sono incorporati in `VerbaFabula.exe`. Accanto all'eseguibile trovi le cartelle `ambientazioni\` e `prompts\`, i file `agenti.settings.json` e `gioco.settings.json`, il manuale `MANUALE.md` e la licenza `LICENSE`. Estrai l'intero ZIP per avviare il gioco con questi contenuti.
+Lo script crea la cartella giocabile `release\verba_fabula\` e l'archivio `release\verba_fabula.zip`. Il pacchetto include il runtime .NET. Accanto a `VerbaFabula.exe` trovi tre DLL di supporto per WPF, le cartelle `ambientazioni\` e `prompts\`, i file `agenti.settings.json` e `gioco.settings.json`, il manuale `MANUALE.md` e la licenza `LICENSE`. Estrai l'intero ZIP per avviare il gioco con questi contenuti.
 
-Per caricare `DirectWriteForwarder.dll` di WPF, la pubblicazione usa `IncludeAllContentForSelfExtract`. Al primo avvio .NET estrae le librerie nella propria cache, di norma sotto `%TEMP%\.net`. Il gioco cerca i contenuti modificabili nella cartella dell'eseguibile.
+Con `IncludeNativeLibrariesForSelfExtract` il runtime carica in memoria gli assembly gestiti incorporati ed estrae nella cache solo le librerie native incluse nel pacchetto eseguibile. Windows deve caricare da disco il componente misto `DirectWriteForwarder.dll` insieme a `ijwhost.dll` e `vcruntime140_cor3.dll`. Il progetto Desktop pubblica questi tre file accanto all’eseguibile e lo script ne verifica la presenza.
 
 Il progetto Web usa il framework condiviso `Microsoft.AspNetCore.App`, incluso nella pubblicazione autonoma. HTML, CSS, moduli JavaScript, manifest e icone in `src/VerbaFabula.Web/Assets/` sono risorse incorporate. Ricompila dopo ogni modifica. Il server ricava `/palette.css` dalla stessa `Theme/Palette.xaml` di WPF. Il frontend usa esclusivamente le API del browser. Il Desktop ripristina tramite NuGet `QRCoder` per produrre i codici QR in locale e include la licenza nell'assembly.
 
-Durante `--verify-install` il gioco verifica le risorse web e la generazione del QR senza aprire porte sulla LAN. Controlla che l'archivio distribuito sia privo di cartelle web esterne, impostazioni personali, credenziali e certificati.
+Per ogni lingua di `localization/languages.json` includi la stessa voce in `NarrativeLanguage` in `Directory.Build.props`, i [materiali di sistema](prompt.md) e una variante completa di ciascuna [ambientazione ufficiale](ambientazioni.md). Per `high_fantasy` la fonte editoriale è l’italiano. Verifica prima l’inglese confrontandolo con l’originale, poi traduci dall’inglese revisionato nelle altre sei lingue. Prima della distribuzione controlla struttura, lessico, file privati e pubblici, nomi, collegamenti e argomenti dei messaggi.
 
-Senza `--publicOnly`, lo script include anche le ambientazioni personali presenti nel catalogo. Usa `--testOnly` per compilare e verificare, `--skipZip` per preparare la cartella senza archivio e `--help` per l’elenco delle opzioni. `--skipTest` salta i controlli offline e il collaudo di installazione. Se la compilazione o la verifica falliscono, la release precedente resta disponibile.
+Durante `--verify-install` il gioco verifica i prompt e i termini di ogni lingua, le ambientazioni, le risorse web e la generazione del QR senza aprire porte sulla LAN. Controlla che l'archivio distribuito sia privo di cartelle web esterne, impostazioni personali, credenziali e certificati.
+
+Senza `--publicOnly`, lo script include anche le ambientazioni personali presenti nel catalogo. Se la cartella di una release precedente contiene file aggiunti a mano sotto `ambientazioni/` o `prompts/`, la pubblicazione pubblica si interrompe prima di sostituirla. Conserva questi file fuori dalla cartella di distribuzione.
+
+Usa `--testOnly` per compilare e verificare, `--skipZip` per preparare la cartella senza archivio e `--help` per l’elenco delle opzioni. `--skipTest` salta i controlli offline e il collaudo di installazione. Se la compilazione o la verifica falliscono, la release precedente resta disponibile.
 
 ## Configurazione IA
 
 Per ogni provider il gioco cerca il profilo completo, in ordine di precedenza, tra le preferenze personali in `%LOCALAPPDATA%\VerbaFabula\agenti.json`, la configurazione locale `agenti.settings.local.json` e infine [i valori distribuiti](../agenti.settings.json). I percorsi relativi degli eseguibili si risolvono rispetto al file che li contiene. Un percorso esplicito deve puntare a un file esistente. Quando manca l’estensione, il gioco aggiunge `.exe` durante la ricerca. Per un nome semplice controlla nell’ordine il PATH del processo, dell’utente e del sistema, saltando le directory duplicate. Per gli eseguibili standard verifica poi `%USERPROFILE%\.gemini\bin\agy.exe` e `%LOCALAPPDATA%\Programs\OpenAI\Codex\bin\codex.exe`, ciascuno per il proprio provider.
 
-`CliRegistry` ordina i provider, associa ciascun profilo al catalogo e al runner e definisce le cartelle di installazione. `AgentPreferencesStore.Discover()` viene chiamato all’avvio e all’apertura di **Impostazioni IA**. Conserva in memoria i percorsi assoluti risolti per il catalogo e i turni. La presenza del file non certifica l’accesso o la compatibilità della versione. La rimozione successiva di una CLI genera un errore di avvio e richiede di riaprire le impostazioni.
+`CliRegistry` ordina i provider, associa ciascun profilo al catalogo e al runner e definisce le cartelle di installazione. `AgentPreferencesStore.Discover()` viene chiamato all’avvio e all’apertura di **Impostazioni → IA**. Conserva in memoria i percorsi assoluti risolti per il catalogo e i turni. La presenza del file non certifica l’accesso o la compatibilità della versione. La rimozione successiva di una CLI genera un errore di avvio e richiede di riaprire le impostazioni.
 
 Antigravity è la scelta iniziale. Se il provider preferito manca, il gioco usa temporaneamente il primo disponibile in ordine di registrazione. Il rilevamento pubblica un’istantanea immutabile e lascia intatto il file delle preferenze. Solo **Salva** conferma la scelta. I profili mancanti si ereditano dai livelli successivi senza riscrivere il file personale. I profili presenti ma malformati e le proprietà sconosciute restano errori. I profili sono indicizzati per identificativo in memoria e mantengono le proprietà JSON della versione 0.1.1. Solo `IGameSessionHost` consente di impostare la disponibilità IA. La sessione condivisa usa questa informazione per ammettere i comandi e rinviare la revisione automatica della wiki al caricamento. Il browser riceve solo lo stato pubblico e l’avviso, senza percorsi locali.
 
@@ -54,7 +58,7 @@ Su ogni tag, dopo i controlli, **Pacchetto Windows** esegue `.\build_release.ps1
 
 ## Controlli
 
-Il progetto `VerbaFabula.Checks` usa MSTest 4.5.3. Il file `global.json` seleziona Microsoft.Testing.Platform per `dotnet test`. Esegui i comandi dalla radice del repository. Senza `VERBAFABULA_LIVE`, su Windows vengono eseguiti 29 test offline e saltate 11 prove live.
+Il progetto `VerbaFabula.Checks` usa MSTest 4.5.3. Il file `global.json` seleziona Microsoft.Testing.Platform per `dotnet test`. Esegui i comandi dalla radice del repository. Senza `VERBAFABULA_LIVE` si eseguono soltanto i test offline.
 
 ```powershell
 dotnet test
@@ -180,6 +184,40 @@ Le prove di apertura usano `gpt-6-luna` per Codex e `gemini-4-hydrogen` per Anti
 | `WikiCodexAsync` | — | Consultazione e scrittura della wiki in una campagna di 100 turni simulati. |
 | `CharacterCodexAsync` | — | Acquisto sintetico e registrazione nella scheda con il Consulente. |
 | — | `ResumeAntigravityAsync` | Schema JSON, accesso nativo ai file e ripresa nello stesso workspace dopo la sostituzione dei dati. |
+| `TranslationEnglishHighCodexAsync` | — | Come la prova in vietnamita, con destinazione inglese e ragionamento `high` per il solo Traduttore Luna. |
+| `TranslationCodexAsync` | `TranslationAntigravityAsync` | Traduzione in vietnamita con cache vuota, una chiamata per file, apertura, un turno, consulenza e riapertura. Il report TRX contiene tempi per ruolo e costo della seconda preparazione con cache, senza un’altra apertura narrativa. |
+
+## Collaudo multilingua
+
+Le prove offline con categoria `Translation` controllano anche la corrispondenza tra avviso e invocazioni effettive, il riutilizzo indipendente delle due cache e gli aggiornamenti incrementali. La categoria `Localization` verifica le risorse e le anteprime delle ambientazioni ufficiali.
+
+Per acquisire le schermate WPF nelle otto lingue usa una cartella di prova. Il comando usa agenti simulati. Include la finestra alle dimensioni minime, le impostazioni renderizzate a 96 e 144 dpi, i dialoghi e una partita con bozze in giapponese e cinese.
+
+```powershell
+$env:VERBAFABULA_SCREENSHOTS = Join-Path (Get-Location) 'tests\VerbaFabula.WpfChecks\obj\schermate'
+try {
+    dotnet run --project tests/VerbaFabula.WpfChecks -c Release
+}
+finally {
+    Remove-Item Env:VERBAFABULA_SCREENSHOTS
+}
+```
+
+Per provare una singola lingua narrativa con Codex usa `TranslationSampleCodexAsync`. Questa prova richiede una CLI autenticata e **consuma quota**. La lingua di destinazione si sceglie con `VERBAFABULA_LIVE_LANGUAGE` tra `eng`, `spa`, `fra`, `deu`, `tur`, `zho-hans`, `jpn` e `vie`. Lascia la variabile vuota per escludere questa prova anche dalla suite generale di Codex.
+
+```powershell
+$env:VERBAFABULA_LIVE = "Codex"
+$env:VERBAFABULA_LIVE_LANGUAGE = "spa"
+try {
+    dotnet test -c Release --filter "Name=TranslationSampleCodexAsync" --report-trx
+}
+finally {
+    Remove-Item Env:VERBAFABULA_LIVE_LANGUAGE
+    Remove-Item Env:VERBAFABULA_LIVE
+}
+```
+
+Lo scenario sintetico comprende quattro file di ambientazione, gli otto prompt del gioco e i termini narrativi. Il Traduttore usa Luna medium, gli altri ruoli Luna low. Per una destinazione già coperta dai materiali di sistema si traducono soltanto i file mancanti dello scenario. La prova verifica apertura, azione, consultazione, riapertura, avviso di traduzione e preparazione di una seconda campagna con la cache. I controlli linguistici si basano su caratteri e parole frequenti. La [scheda di collaudo](collaudo-multilingua.md) distingue verifiche tecniche e verifiche editoriali.
 
 ## Verificare i permessi nativi
 
@@ -205,6 +243,16 @@ Nel collaudo con Antigravity 1.5.29, il tentativo di modifica della fonte ha pro
 
 Il README presenta il gioco e accompagna chi scarica i sorgenti fino alla prima partita. Aggiorna il manuale per le istruzioni di gioco e le guide specialistiche per gli aspetti tecnici.
 
-Usa quattro spazi in C# e XAML, namespace file-scoped e parentesi graffe sulla riga seguente. Tipi e metodi usano PascalCase, parametri e variabili locali camelCase, metodi asincroni il suffisso `Async`. Mantieni in italiano i testi mostrati al giocatore e i contenuti delle ambientazioni.
+Usa quattro spazi in C# e XAML, namespace file-scoped e parentesi graffe sulla riga seguente. Tipi e metodi usano PascalCase, parametri e variabili locali camelCase, metodi asincroni il suffisso `Async`. Usa chiavi semantiche per il testo dell’interfaccia. Mantieni i cataloghi in `localization/` allineati per chiavi e parametri.
 
 Definisci i colori dell'interfaccia soltanto in `src/VerbaFabula.Desktop/Theme/Palette.xaml` e riusa le risorse con la chiave esistente. Estendi la suite corrispondente. Per una nuova suite aggiungi un metodo `[TestMethod]` con `[TestCategory("NomeSuite")]` in `OfflineTests`, oppure crea una classe `[TestClass]` derivata da `CheckFixture` per scenari separati. Usa `Scratch` per le scritture e `Repo` e `Settings` per le risorse condivise. Mantieni le prove autenticate nelle classi della categoria `Live` con la condizione del provider.
+
+## Localizzazione
+
+Il Traduttore usa `gpt-6.1-terra` con ragionamento `high` nel profilo Codex distribuito e `gemini-4-hydrogen` con ragionamento `medium` nel profilo Antigravity. Il timeout del profilo si applica a ogni singolo file. Il Core itera sui percorsi da tradurre. Entrambe le CLI ricevono una vista in sola lettura. Il Core verifica che sia intatta prima di applicare la risposta.
+
+Il Core, Application e Agents comunicano con le viste tramite `AppMessage`. Ogni messaggio contiene un codice e parametri scalari nominati. Per una sequenza usa `AppMessage.Join`. Non propagare il testo delle eccezioni. Il codice tecnico resta stabile anche quando cambia la lingua.
+
+WPF risolve le chiavi con `Loc` e l’estensione XAML `Tr`. Il server Web rende l’HTML nella lingua del PC e fornisce al browser solo i testi della lingua attiva necessari alla pagina. Per una nuova lingua aggiungi il codice ISO a tre lettere (con suffisso per le varianti) a `localization/languages.json` e allinea il catalogo con `eng.json`. Rigenera `names.json` con `node localization/build-names.mjs` usando Node con ICU completo. Il catalogo iniziale usa CLDR 47.0. La distribuzione include la [licenza Unicode](../localization/Unicode-LICENSE.txt). Il gioco usa i nomi incorporati senza dipendere da Node o da una connessione a Internet. Per i nomi mancanti usa l’autonimo o il nome inglese. Controlla segnaposto, accessibilità, scorciatoie e dimensioni delle finestre.
+
+![Impostazioni della lingua in WPF](immagini/impostazioni.png)

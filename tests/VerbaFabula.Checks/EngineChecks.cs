@@ -10,7 +10,7 @@ public sealed class EngineChecks : CheckFixture
     private (CampaignStore Store, SettingInfo Setting) CreateStore()
     {
         var store = new CampaignStore(Settings, Path.Combine(Scratch, "engine-saves"));
-        return (store, store.ListSettings().Single(s => s.Id == "fantasy"));
+        return (store, store.ListSettings().Single(s => s.Id == "high_fantasy"));
     }
 
     private (GameEngine Engine, CampaignStore Store, SettingInfo Setting, ScriptedRunner Runner, string SettingsPath) CreateEngine()
@@ -43,8 +43,8 @@ public sealed class EngineChecks : CheckFixture
         await store.SaveNotesAsync(path, privateNotes);
         runner.PrivateNoteSentinel = privateNoteSentinel;
         var start = await engine.PrepareAsync(path, ct);
-        Assert.IsTrue(start.Turn == 1 && start.Info.CharacterName == "Mira" && !start.NeedsPreparation, start.Notice ?? "apertura");
-        var openingScene = new SceneState(setting.StartLocation, "Il molo", 1, "Gennaio", 6541, "08:00", 12, "Sereno");
+        Assert.IsTrue(start.Turn == 1 && start.Info.CharacterName == "Mira" && !start.NeedsPreparation, start.Notice?.Code ?? "apertura");
+        var openingScene = new SceneState(setting.StartLocation, "Il molo", 1, "1", 6541, "08:00", 12, "Sereno");
         Assert.IsTrue(setting is { Calendar: "gregorian", StartYear: 6541 } && seededCampaign.Scene is null &&
             start.Scene == openingScene && store.Read(path).Scene == openingScene, "scena iniziale persistita nel 6541");
         Assert.IsTrue(start.CharacterSections.Count == 10 &&
@@ -72,7 +72,7 @@ public sealed class EngineChecks : CheckFixture
             runner.AdvisorOutput = empty;
             var error = await Assert.ThrowsAsync<InvalidDataException>(
                 () => engine.AdviseAsync(path, "Consiglio vuoto?", ct), "Risposta vuota accettata.");
-            Assert.Contains("risposta del Consulente", error.Message);
+            Assert.AreEqual("engine.response", AppMessage.FromException(error).Code);
             var unchanged = store.Read(path);
             Assert.IsTrue(unchanged.Revision == beforeEmptyAdvice.Revision && unchanged.AdvisorChat.SequenceEqual(advice.AdvisorChat),
                 "risposta vuota del Consulente rifiutata senza salvare");
@@ -149,7 +149,7 @@ public sealed class EngineChecks : CheckFixture
         var closed = store.Read(path);
         Assert.IsTrue(closed.Plots.Count(p => p.Kind == "arc" && p.Status == "resolved") == 1
             && closed.Plots.Count(p => p.Kind == "arc" && p.Status == "active") == 1, "rinnovo arco");
-        Assert.IsTrue(runner.CheckedNoteRoles.SetEquals(Enum.GetValues<AgentRole>()), "note private escluse dalle fonti di tutti i ruoli");
+        Assert.IsTrue(runner.CheckedNoteRoles.SetEquals(Enum.GetValues<AgentRole>().Except([AgentRole.Translator])), "note private escluse dalle fonti di tutti i ruoli");
         CheckPersonalProfile(closed, description);
         runner.CustomProfile = null;
         await Assert.ThrowsAsync<InvalidDataException>(() => engine.ActAsync(path, "risposta corrotta", ct));
@@ -219,7 +219,7 @@ public sealed class EngineChecks : CheckFixture
             var openingsBefore = runner.OpeningCalls;
             var rejectedIdeas = await engine.CreateAsync(setting, null, ct);
             Assert.IsTrue(rejectedIdeas is { NeedsPreparation: true, Turn: 0, Phase: CampaignPhase.Opening } &&
-                rejectedIdeas.Notice?.Contains("premesse") == true && runner.AuthorCalls == callsBefore &&
+                rejectedIdeas.Notice?.HasCode("engine.premises") == true && runner.AuthorCalls == callsBefore &&
                 runner.OpeningCalls == openingsBefore && store.Read(rejectedIdeas.Info.Path) is { PendingPremise: null, Plots.Count: 0 },
                 "ideazione non valida senza trame né effetto sull’apertura");
             var retried = await engine.PrepareAsync(rejectedIdeas.Info.Path, ct);
@@ -251,7 +251,7 @@ public sealed class EngineChecks : CheckFixture
         // Simulate a saved setting copy that still carries the original preset.
         var snapshot = Path.Combine(partial.Info.Path, "ambientazione");
         foreach (var file in new[] { "ambientazione.json", "personaggio.md" })
-            File.Copy(Path.Combine(setting.Path, file), Path.Combine(snapshot, file), overwrite: true);
+            File.Copy(Path.Combine(setting.Path, "ita", file), Path.Combine(snapshot, file), overwrite: true);
         runner.CustomProfile = "Una cartografa";
         Assert.IsTrue(store.Read(partial.Info.Path).Setting.DefaultCharacter is null, "profilo predefinito ignorato alla riapertura");
         var waiting = await resumedEngine.PrepareAsync(partial.Info.Path, ct);
@@ -355,7 +355,7 @@ public sealed class EngineChecks : CheckFixture
     {
         var saves = Path.Combine(Scratch, "editor", "campagne");
         var store = new CampaignStore(Settings, saves);
-        var setting = store.ListSettings().Single(s => s.Id == "fantasy");
+        var setting = store.ListSettings().Single(s => s.Id == "high_fantasy");
         var path = store.Create(setting, null).Path;
         var state = Path.Combine(path, "stato");
         var transaction = Path.Combine(path, ".transazione");
@@ -374,7 +374,7 @@ public sealed class EngineChecks : CheckFixture
             var opened = await new GameEngine(store, runner).PrepareAsync(path, default);
             Assert.IsTrue(editor != null && opened is { Turn: 1, NeedsPreparation: false, Notice: null } &&
                 runner is { CharacterCalls: 1, IdeationCalls: 1, AuthorCalls: 1, OpeningCalls: 1 },
-                opened.Notice ?? "apertura senza ripetere le chiamate con una pagina Markdown aperta");
+                opened.Notice?.Code ?? "apertura senza ripetere le chiamate con una pagina Markdown aperta");
             var reopened = new CampaignStore(Settings, saves);
             Assert.IsTrue(reopened.ListCampaigns().Single() == opened.Info && reopened.Read(path).Plots.Count == 3,
                 "il catalogo e la riapertura leggono la versione confermata");
@@ -552,7 +552,7 @@ public sealed class EngineChecks : CheckFixture
         runner.RejectReviewOnce = true;
         var rejected = await engine.ActAsync(path, "scadenza di revisione", default);
         var pending = store.Read(path);
-        Assert.IsTrue(rejected.Turn == 2 && rejected.Notice?.Contains("Revisione della wiki rinviata") == true &&
+        Assert.IsTrue(rejected.Turn == 2 && rejected.Notice?.HasCode("engine.deferred") == true &&
             rejected.PendingWikiReview && pending.PendingWikiReview && pending.LastWikiReviewTurn == 0 &&
             !pending.Wiki.ContainsKey(page) && !pending.Wiki[register].Contains("Curatore") && runner.ReviewCalls == 1,
             "revisione incompleta isolata dal turno salvato");
@@ -571,7 +571,7 @@ public sealed class EngineChecks : CheckFixture
             runner.AfterReviewEditOnce = cancellation.Cancel;
             var canceled = await engine.ActAsync(path, "abbandono arco", cancellation.Token);
             var saved = store.Read(path);
-            Assert.IsTrue(canceled.Turn == 3 && canceled.Notice?.Contains("annullata") == true &&
+            Assert.IsTrue(canceled.Turn == 3 && canceled.Notice?.HasCode("failure.cancelled") == true &&
                 saved.PendingWikiReview && saved.LastWikiReviewTurn == 2 && saved.ReviewedArcIds.Count == 0 &&
                 saved.Plots.Any(p => p.Kind == "arc" && p.Status == "abandoned") && saved.Wiki[page] == "Revisione 2",
                 "revisione annullata dopo il salvataggio dell’arco abbandonato");
@@ -597,7 +597,7 @@ public sealed class EngineChecks : CheckFixture
 
         File.WriteAllText(settings, """{"wikiReviewIntervalTurns":0}""");
         var fallback = await engine.ActAsync(path, "configurazione non valida", default);
-        Assert.IsTrue(fallback.Turn == 6 && fallback.Notice?.Contains("25") == true && runner.ReviewCalls == 6,
+        Assert.IsTrue(fallback.Turn == 6 && fallback.Notice?.HasCode("engine.interval") == true && runner.ReviewCalls == 6,
             "avviso e intervallo predefinito per configurazione non valida");
         for (int turn = 7; turn <= 25; turn++)
         {
@@ -628,7 +628,8 @@ public sealed class EngineChecks : CheckFixture
     public async Task PromptsAsync()
     {
         var (store, setting) = CreateStore();
-        var directory = Directory.CreateDirectory(Path.Combine(Scratch, "prompts")).FullName;
+        var promptRoot = Directory.CreateDirectory(Path.Combine(Scratch, "prompts")).FullName;
+        var directory = Directory.CreateDirectory(Path.Combine(promptRoot, "ita")).FullName;
         string FileFor(string name) => Path.Combine(directory, name + ".md");
         File.WriteAllText(FileFor("comuni"), "# Regole comuni");
         File.WriteAllText(FileFor("wiki"), "# Regole wiki");
@@ -638,10 +639,11 @@ public sealed class EngineChecks : CheckFixture
         File.WriteAllText(FileFor("creazione-personaggio"), "Solo creazione");
         File.WriteAllText(FileFor("consulente"), "Solo consulente");
         File.WriteAllText(FileFor("curatore"), "Solo curatore");
-        var settings = Path.Combine(directory, "gioco.settings.json");
+        File.Copy(Path.Combine(Repo, "prompts", "ita", "terms.json"), Path.Combine(directory, "terms.json"));
+        var settings = Path.Combine(Scratch, "gioco.settings.json");
         File.WriteAllText(settings, """{"wikiReviewIntervalTurns":1}""");
         var runner = new ScriptedRunner();
-        var engine = new GameEngine(store, runner, new NarrativeInstructions(directory), settings);
+        var engine = new GameEngine(store, runner, new NarrativeInstructions(promptRoot), settings);
         var opening = await engine.CreateAsync(setting, null, default);
         var path = opening.Info.Path;
         await engine.AdviseAsync(path, "Dove sono?", default);
@@ -654,6 +656,9 @@ public sealed class EngineChecks : CheckFixture
             "ogni ruolo riceve i due Markdown comuni e il proprio");
 
         await engine.ActAsync(path, "Inizio", default);
+        File.WriteAllText(FileFor("comuni"), "Modifica globale");
+        directory = Path.Combine(path, "prompts");
+        Assert.AreEqual("# Regole comuni", File.ReadAllText(FileFor("comuni")));
         File.WriteAllText(FileFor("comuni"), "Regole aggiornate");
         File.WriteAllText(FileFor("game-master"), "Nuova regola del GM");
         await engine.ActAsync(path, "Osservo", default);
@@ -672,7 +677,7 @@ public sealed class EngineChecks : CheckFixture
             runner.Instructions.Clear();
             var error = await Assert.ThrowsAsync<InvalidDataException>(
                 () => engine.ActAsync(path, "Attendo", default), "Prompt mancante o vuoto accettato.");
-            Assert.Contains(expectedFile, error.Message);
+            Assert.AreEqual(expectedFile, AppMessage.FromException(error).Arguments["file"]);
             Assert.IsTrue(runner.Instructions.Count == 0 && store.Read(path).Revision == revision,
                 "errore nel prompt senza chiamate al modello o modifiche al turno");
         }
@@ -686,11 +691,11 @@ public sealed class EngineChecks : CheckFixture
         var engine = new GameEngine(store, runner);
         runner.NextScene = s => s with { Year = 6540 };
         var wrongYear = await engine.CreateAsync(setting, null, default);
-        Assert.IsTrue(wrongYear.Turn == 0 && wrongYear.Scene is null && wrongYear.Notice?.Contains("6541") == true,
+        Assert.IsTrue(wrongYear.Turn == 0 && wrongYear.Scene is null && wrongYear.Notice?.HasCode("scene.year") == true,
             "anno iniziale diverso da quello dell'ambientazione");
         runner.NextScene = s => s with { LocationId = "altra-citta" };
         var wrongLocation = await engine.CreateAsync(setting, null, default);
-        Assert.IsTrue(wrongLocation.Turn == 0 && wrongLocation.Scene is null && wrongLocation.Notice?.Contains("luogo iniziale") == true,
+        Assert.IsTrue(wrongLocation.Turn == 0 && wrongLocation.Scene is null && wrongLocation.Notice?.HasCode("scene.start") == true,
             "luogo iniziale diverso da quello dell'ambientazione");
         var beforeRetry = store.Read(wrongLocation.Info.Path);
         var retry = await engine.PrepareAsync(wrongLocation.Info.Path, default);
@@ -706,23 +711,24 @@ public sealed class EngineChecks : CheckFixture
         Assert.IsNotNull(initial, "Manca la scena iniziale della prova cronologica.");
         await RejectAsync(_ => null!, "scena mancante");
         await RejectAsync(s => s with { Time = "07:59" }, "regressione di un minuto");
-        await RejectAsync(s => s with { Year = s.Year - 1, Month = "dicembre", Day = 31 }, "regressione d'anno");
+        await RejectAsync(s => s with { Year = s.Year - 1, Month = "12", Day = 31 }, "regressione d'anno");
         await RejectAsync(s => s with { Time = "24:00" }, "orario fuori intervallo");
         await RejectAsync(s => s with { Time = "8:00" }, "orario con formato diverso da HH:mm");
         await RejectAsync(s => s with { Weather = " " }, "meteo vuoto");
         await RejectAsync(s => s with { LocationId = "../molo" }, "identificativo del luogo non valido");
         await RejectAsync(s => s with { Day = 0 }, "giorno zero");
-        await RejectAsync(s => s with { Month = "sconosciuto" }, "mese sconosciuto");
-        await RejectAsync(s => s with { Month = "aprile", Day = 31 }, "giorno fuori dal mese");
-        await RejectAsync(s => s with { Month = "febbraio", Day = 29 }, "29 febbraio in anno comune");
+        foreach (var invalid in new[] { "gennaio", "January", "1 ", "01", "0", "13" })
+            await RejectAsync(s => s with { Month = invalid }, "mese gregoriano non valido");
+        await RejectAsync(s => s with { Month = "4", Day = 31 }, "giorno fuori dal mese");
+        await RejectAsync(s => s with { Month = "2", Day = 29 }, "29 febbraio in anno comune");
         var dates = new[]
         {
             initial with { Day = 2, Time = "00:00", TemperatureC = -3 },
             initial with { Day = 31, Time = "23:59" },
-            initial with { Day = 1, Month = "Febbraio", Time = "00:00" },
-            initial with { Day = 31, Month = "Dicembre", Time = "23:59" },
+            initial with { Day = 1, Month = "2", Time = "00:00" },
+            initial with { Day = 31, Month = "12", Time = "23:59" },
             initial with { Year = 6542, Time = "00:00" },
-            initial with { Day = 29, Month = "Febbraio", Year = 6544 }
+            initial with { Day = 29, Month = "2", Year = 6544 }
         };
         foreach (var date in dates)
         {
@@ -730,6 +736,7 @@ public sealed class EngineChecks : CheckFixture
             var result = await engine.ActAsync(path, "Passa del tempo", default);
             Assert.IsTrue(result.Scene == date && store.LoadView(path).Scene == date, "transizione cronologica persistita");
         }
+        await RejectAsync(s => s with { Month = "1" }, "regressione del mese");
 
         var catalog = Path.Combine(Scratch, "ambientazione-calendario");
         var package = Path.Combine(catalog, "lune");
@@ -739,7 +746,9 @@ public sealed class EngineChecks : CheckFixture
         runner.NextScene = s => s with { Month = "Prima Luna", Year = 410 };
         var lunarOpening = await new GameEngine(lunarStore, runner).CreateAsync(lunar, null, default);
         Assert.IsTrue(lunar is { Calendar: "lunare", StartYear: 410 } &&
-            lunarOpening.Scene is { Month: "Prima Luna", Year: 410 }, "mese di un calendario alternativo");
+            lunarOpening.Scene is { Month: "Prima Luna", Year: 410 } &&
+            lunarStore.Read(lunarOpening.Info.Path).Wiki["pubblica/registro.md"].Contains("1 Prima Luna 410"),
+            "mese di un calendario alternativo");
 
         async Task RejectAsync(Func<SceneState, SceneState> invalidScene, string label)
         {

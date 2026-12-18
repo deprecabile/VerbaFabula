@@ -34,7 +34,7 @@ internal sealed class FileContent(Action<Stream> write, Func<int>? byteCount = n
     });
 
     internal static FileStream OpenRead(string path) =>
-        TryOpenRead(path) ?? throw new FileNotFoundException("File richiesto assente.", path);
+        TryOpenRead(path) ?? throw new FileNotFoundException(null, path);
 
     internal bool Matches(string path)
     {
@@ -90,7 +90,7 @@ internal sealed class FileContent(Action<Stream> write, Func<int>? byteCount = n
     private static string PrepareParent(string path)
     {
         SettingPackage.RejectLink(path);
-        var parent = Path.GetDirectoryName(path) ?? throw new InvalidDataException("Percorso di file non valido.");
+        var parent = Path.GetDirectoryName(path) ?? throw AppMessage.Invalid("save.invalid");
         Directory.CreateDirectory(parent);
         return parent;
     }
@@ -118,13 +118,13 @@ internal sealed class FileContent(Action<Stream> write, Func<int>? byteCount = n
         try
         {
             if (File.GetAttributes(path).HasFlag(FileAttributes.Directory))
-                throw new InvalidDataException("È richiesto un file ordinario.");
+                throw AppMessage.Invalid("save.invalid");
 
             var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read,
                 BufferSize, FileOptions.SequentialScan);
             try
             {
-                CampaignWiki.RequireSingleLink(stream, "È richiesto un file senza collegamenti fisici.");
+                CampaignWiki.RequireSingleLink(stream);
                 return stream;
             }
             catch

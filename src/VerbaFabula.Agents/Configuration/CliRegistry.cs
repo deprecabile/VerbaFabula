@@ -20,15 +20,6 @@ public static class CliRegistry
             (profile, request, ct) => CodexAgentRunner.RunAsync(profile, request, ct))
     ]);
 
-    public static string Names => FormatNames(All);
-
-    internal static string FormatNames(IReadOnlyList<CliDefinition> providers) => providers.Count switch
-    {
-        0 => "",
-        1 => providers[0].Name,
-        _ => string.Join(", ", providers.SkipLast(1).Select(c => c.Name)) + " o " + providers[^1].Name
-    };
-
     public static CliDefinition Get(CliProvider id) => All.Single(c => c.Id == id);
 
     internal static string[] SearchDirectories(Func<EnvironmentVariableTarget, string?> readPath)
@@ -73,4 +64,4 @@ public static class CliRegistry
         available.FirstOrDefault(c => c.Id == preferred) ?? available.FirstOrDefault();
 }
 
-public sealed record CliSelection(AgentPreferences Preferences, IReadOnlyList<CliDefinition> Available, string? Notice);
+public sealed record CliSelection(AgentPreferences Preferences, IReadOnlyList<CliDefinition> Available, AppMessage? Notice);

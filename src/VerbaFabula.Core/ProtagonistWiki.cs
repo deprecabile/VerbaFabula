@@ -8,25 +8,18 @@ public static class ProtagonistWiki
     public const string Index = Prefix + "indice.md";
     internal const string PublicIndex = "pubblica/indice.md";
 
-    internal sealed record Topic(string Slug, string Title, string Description, bool Required = true)
+    internal sealed record Topic(string Slug, bool Required = true)
     {
         internal string FileName => Slug + ".md";
         internal string Path => Prefix + FileName;
-        internal string Heading => $"# {Title} — {Description}";
+        internal string Heading(NarrativeTerms terms) => $"# {terms[Slug]} — {terms[Slug + "Summary"]}";
     }
 
     internal static IReadOnlyList<Topic> Topics { get; } = Array.AsReadOnly<Topic>(
     [
-        new("anagrafica", "Anagrafica", "Nome, età, popolo, origini e professione"),
-        new("aspetto", "Aspetto fisico", "Corporatura, lineamenti e segni distintivi"),
-        new("biografia", "Biografia", "Storia personale, formazione ed eventi significativi"),
-        new("personalita", "Personalità", "Carattere, valori, convinzioni e giuramenti", Required: false),
-        new("capacita", "Capacità", "Abilità, conoscenze, poteri e limitazioni"),
-        new("inventario", "Inventario", "Equipaggiamento, oggetti posseduti, quantità e collocazione"),
-        new("finanze", "Finanze", "Denaro disponibile, crediti, debiti e beni patrimoniali"),
-        new("condizioni", "Condizioni", "Salute, ferite, affaticamento ed effetti temporanei"),
-        new("relazioni", "Relazioni", "Legami personali, familiari, amicizie e rivalità conosciute", Required: false),
-        new("obiettivi", "Obiettivi", "Aspirazioni, intenzioni e progetti personali", Required: false)
+        new("anagrafica"), new("aspetto"), new("biografia"), new("personalita", Required: false),
+        new("capacita"), new("inventario"), new("finanze"), new("condizioni"),
+        new("relazioni", Required: false), new("obiettivi", Required: false)
     ]);
 
     private static readonly Regex Comments = new(@"<!--[\s\S]*?(?:-->|\z)");
@@ -37,16 +30,19 @@ public static class ProtagonistWiki
         page.Equals(Index, StringComparison.OrdinalIgnoreCase) ||
         Topics.Any(topic => page.Equals(topic.Path, StringComparison.OrdinalIgnoreCase));
 
-    internal static void Validate(IReadOnlyDictionary<string, string> pages, string? characterName)
+    internal static void Validate(IReadOnlyDictionary<string, string> pages, string? characterName, NarrativeTerms terms)
     {
-        var errors = ValidationErrors(pages, characterName);
+        var errors = ValidationErrors(pages, characterName, terms);
         if (errors.Count > 0)
-            throw new InvalidDataException(string.Join(Environment.NewLine, errors));
+            throw AppMessage.Invalid("engine.incomplete");
     }
 
-    internal static IReadOnlyList<string> ValidationErrors(IReadOnlyDictionary<string, string> pages, string? characterName)
+    internal static IReadOnlyList<string> ValidationErrors(IReadOnlyDictionary<string, string> pages,
+        string? characterName, NarrativeTerms terms)
     {
         var errors = new List<string>();
+        if (characterName is not null && string.IsNullOrWhiteSpace(characterName))
+            errors.Add(terms["missingName"]);
         var paths = pages.Keys.ToHashSet(StringComparer.Ordinal);
         string? index = FindPage(Index);
         string? publicIndex = FindPage(PublicIndex);
@@ -59,15 +55,16 @@ public static class ProtagonistWiki
             if (markdown is null) continue;
 
             var firstLine = FirstLine(markdown);
-            if (firstLine != topic.Heading)
-                errors.Add($"La pagina {topic.Path} deve conservare il titolo «{topic.Heading[2..]}».");
+            var heading = topic.Heading(terms);
+            if (firstLine != heading)
+                errors.Add(terms.Format("keepHeading", topic.Path, heading[2..]));
             if (characterName is null || !topic.Required) continue;
 
             string body = firstLine.StartsWith("# ", StringComparison.Ordinal) ? Body(markdown) : markdown;
             if (!HasContent(body))
-                errors.Add($"La pagina {topic.Path} deve essere compilata.");
-            else if (topic.Slug == "anagrafica" && !HasName(body, characterName))
-                errors.Add($"La pagina {topic.Path} deve riportare il nome «{characterName}» in una riga «Nome: …».");
+                errors.Add(terms.Format("emptyPage", topic.Path));
+            else if (topic.Slug == "anagrafica" && !HasName(body, characterName, terms.NameLabel))
+                errors.Add(terms.Format("nameRequired", topic.Path, characterName, terms.NameLabel));
         }
 
         return errors.AsReadOnly();
@@ -75,24 +72,24 @@ public static class ProtagonistWiki
         string? FindPage(string path)
         {
             if (paths.Contains(path)) return pages[path];
-            errors.Add($"Manca la pagina obbligatoria {path}.");
+            errors.Add(terms.Format("missingPage", path));
             return null;
         }
 
         void CheckLink(string page, string? markdown, string relative)
         {
             if (markdown is not null && !CampaignWiki.HasLink(page, Comments.Replace(markdown, ""), relative))
-                errors.Add($"Manca il collegamento a {relative} nella pagina {page}.");
+                errors.Add(terms.Format("missingLink", relative, page));
         }
     }
 
-    internal static IReadOnlyList<CharacterSection> Sections(IReadOnlyDictionary<string, string> pages)
+    internal static IReadOnlyList<CharacterSection> Sections(IReadOnlyDictionary<string, string> pages, NarrativeTerms terms)
     {
         var sections = new List<CharacterSection>();
         foreach (var topic in Topics)
         {
             string markdown = pages.GetValueOrDefault(topic.Path, "");
-            sections.Add(new CharacterSection(topic.Path, topic.Title, markdown, HasContent(Body(markdown))));
+            sections.Add(new CharacterSection(topic.Path, terms[topic.Slug], markdown, HasContent(Body(markdown))));
         }
 
         var additionalPages = pages.Where(pair => pair.Key.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase) &&
@@ -107,12 +104,13 @@ public static class ProtagonistWiki
         return sections.AsReadOnly();
     }
 
-    private static bool HasName(string markdown, string characterName)
+    private static bool HasName(string markdown, string characterName, string nameLabel)
     {
+        var prefix = nameLabel + ":";
         var names = ContentLines(markdown)
             .Select(line => Bold.Replace(ListPrefix.Replace(line, ""), "$1$2"))
-            .Where(line => line.StartsWith("Nome:", StringComparison.OrdinalIgnoreCase))
-            .Select(line => line["Nome:".Length..].Trim()).ToArray();
+            .Where(line => line.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            .Select(line => line[prefix.Length..].Trim()).ToArray();
         return names.Length > 0 && names.All(name => name.Equals(characterName.Trim(), StringComparison.Ordinal));
     }
 

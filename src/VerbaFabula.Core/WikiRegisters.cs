@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.RegularExpressions;
+using System.Text.Unicode;
 
 namespace VerbaFabula.Core;
 
@@ -9,6 +10,7 @@ public static partial class CampaignWiki
     internal const string PublicRegister = "pubblica/registro.md";
     internal const string PrivateRegister = "privata/registro.md";
     private static readonly Regex Backticks = new("`+");
+    private static readonly HtmlEncoder MonthEncoder = HtmlEncoder.Create(UnicodeRanges.All);
 
     public static bool IsRegister(string page) =>
         string.Equals(page, PublicRegister, StringComparison.OrdinalIgnoreCase) ||
@@ -18,12 +20,13 @@ public static partial class CampaignWiki
         page.StartsWith("privata/revisioni/protagonista-turno-", StringComparison.OrdinalIgnoreCase)
         && page.EndsWith(".md", StringComparison.OrdinalIgnoreCase);
 
-    internal static string RegisterTitle(string register) => register == PublicRegister
-        ? "# Registro della wiki pubblica"
-        : "# Registro della wiki privata";
-
     public static IReadOnlyDictionary<string, string> RecordChanges(IReadOnlyDictionary<string, string> before,
-        IReadOnlyDictionary<string, string> after, int turn, SceneState? scene, AgentRole role)
+        IReadOnlyDictionary<string, string> after, int turn, SceneState? scene, AgentRole role) =>
+        RecordChanges(before, after, turn, scene, role, NarrativeTerms.Italian, calendar: null);
+
+    internal static IReadOnlyDictionary<string, string> RecordChanges(IReadOnlyDictionary<string, string> before,
+        IReadOnlyDictionary<string, string> after, int turn, SceneState? scene, AgentRole role,
+        NarrativeTerms terms, string? calendar)
     {
         if (scene is null && turn != 0)
             throw new ArgumentNullException(nameof(scene));
@@ -32,22 +35,22 @@ public static partial class CampaignWiki
         {
             if (after.GetValueOrDefault(path) != text ||
                 !HasLink("privata/indice.md", after["privata/indice.md"], path["privata/".Length..]))
-                throw new InvalidDataException("Conserva i resoconti del Curatore e i collegamenti nell'indice privato.");
+                throw AppMessage.Invalid("wiki.report");
         }
         if (after.Keys.Any(path => IsCorrectionReport(path) && !before.ContainsKey(path) &&
             (role != AgentRole.WikiCurator || path != $"privata/revisioni/protagonista-turno-{turn}.md")))
-            throw new InvalidDataException("Il resoconto delle correzioni è riservato al Curatore del turno corrente.");
+            throw AppMessage.Invalid("wiki.report");
         foreach (var register in before.Keys.Concat(after.Keys).Where(IsRegister).Distinct(StringComparer.Ordinal))
         {
             if (!before.Keys.Contains(register, StringComparer.Ordinal) ||
                 !after.Keys.Contains(register, StringComparer.Ordinal) || before[register] != after[register])
-                throw new InvalidDataException("I registri della wiki sono aggiornati dall'applicazione.");
+                throw AppMessage.Invalid("wiki.register");
         }
 
         string roleName = role switch
         {
-            AgentRole.GameMaster => "Game Master",
-            AgentRole.WikiCurator => "Curatore",
+            AgentRole.GameMaster => terms["gameMaster"],
+            AgentRole.WikiCurator => terms["curator"],
             _ => throw new ArgumentOutOfRangeException(nameof(role))
         };
         var result = new Dictionary<string, string>(after, StringComparer.Ordinal);
@@ -62,17 +65,19 @@ public static partial class CampaignWiki
                 bool hadPage = before.TryGetValue(page, out var previous);
                 bool hasPage = after.TryGetValue(page, out var current);
                 if (hadPage && hasPage && previous == current) continue;
-                string action = !hadPage ? "Creata" : hasPage ? "Modificata" : "Eliminata";
+                string action = terms[!hadPage ? "created" : hasPage ? "changed" : "deleted"];
                 entries.AppendLine($"- {action}: {CodeSpan(page)}");
             }
 
             if (entries.Length == 0) continue;
-            var content = new StringBuilder(result.GetValueOrDefault(group.Key, RegisterTitle(group.Key)).TrimEnd());
+            var title = terms[group.Key == PublicRegister ? "publicRegister" : "privateRegister"];
+            var content = new StringBuilder(result.GetValueOrDefault(group.Key, "# " + title).TrimEnd());
             content.AppendLine().AppendLine();
             var date = scene is null
-                ? "Creazione del personaggio"
-                : $"{scene.Day} {HtmlEncoder.Default.Encode(scene.Month)} {scene.Year}";
-            content.AppendLine($"## Turno {turn} · {date} · {roleName}");
+                ? terms["creation"]
+                : terms.Format("date", scene.Day, SceneValidation.IsGregorian(calendar)
+                    ? terms["month" + scene.Month] : MonthEncoder.Encode(scene.Month), scene.Year);
+            content.AppendLine($"## {terms["turnLabel"]} {turn} · {date} · {roleName}");
             content.AppendLine().Append(entries);
             result[group.Key] = content.ToString();
         }

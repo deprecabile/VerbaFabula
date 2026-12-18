@@ -1,0 +1,16 @@
+{
+  "formatVersion": 2,
+  "language": "jpn",
+  "title": "七つの潮の地",
+  "description": "Oria では、四つの大洋に囲まれた三つの大陸に九つの民が暮らしています。あなたの物語は、Mare di Sal の潮が川をさかのぼる Veyra の渡し場から始まります。",
+  "startLocation": "veyra",
+  "calendar": "gregorian",
+  "startYear": 6541,
+  "properNames": [
+    "Oria", "Veyra", "Meridia", "Leth", "Dorven", "Principato delle Scale", "Isole di Rame",
+    "Auren", "Sahen", "Tirava", "Mare di Sal", "Oceano d'Ambra", "Oceano dei Tuoni",
+    "Oceano del Vespro", "Oceano Boreale", "Talva", "Sera Olmi", "Oris", "Neme",
+    "Casa dell'Argine", "Molo della Corda", "Loggia dei Misuratori", "Taverna del Salice"
+  ],
+  "defaultCharacter": "Iria del Guado"
+}

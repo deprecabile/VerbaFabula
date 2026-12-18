@@ -7,7 +7,7 @@ internal static class SessionNotesChecks
     public static async Task RunAsync(string root, string settings)
     {
         var store = new CampaignStore(settings, Path.Combine(root, "session-notes"));
-        var campaign = store.Create(store.ListSettings().Single(s => s.Id == "fantasy"), null);
+        var campaign = store.Create(store.ListSettings().Single(s => s.Id == "high_fantasy"), null);
         IGameSessionHost session = new GameSessionManager(store, new ScriptedRunner());
         session.SetAgentAvailability(false);
         await session.RefreshCatalogAsync();
@@ -17,8 +17,9 @@ internal static class SessionNotesChecks
         var other = new Editor();
         Check(await notes.OpenAsync(first) == NotesAccess.Editing && !first.ReadOnly, "prima apertura");
         first.Edit("testo privato");
-        Check(session.Current.Notes is { InUse: true, Pending: true } && await notes.FlushAsync(first) &&
-            session.Current.Notes is { InUse: true, Pending: false, Revision: 1 }, "la perdita di focus salva senza cedere l’editor");
+        Check(session.Current.Notes is { InUse: true, Pending: true, Status.Code: "notes.dirty" } && await notes.FlushAsync(first) &&
+            session.Current.Notes is { InUse: true, Pending: false, Revision: 1, Status.Code: "notes.saved" },
+            "la perdita di focus salva senza cedere l’editor");
         Check(await notes.OpenAsync(other) == NotesAccess.ReadOnly && other.ReadOnly &&
             other.Text == first.Text && !await notes.ReleaseAsync(other), "seconda interfaccia in sola lettura");
         first.Edit("ultima modifica");
@@ -33,8 +34,9 @@ internal static class SessionNotesChecks
             other.Text == "modifica in sospeso", "riapertura senza perdere modifiche");
         var id = session.Current.Campaign!.SessionId;
         other.Decision = NotesDecision.Stay;
-        Check((await session.LeaveCampaignAsync(id)).Outcome == CommandOutcome.Cancelled &&
-            session.Current.CanLeave && !other.ReadOnly, "annullamento uscita");
+        Check((await session.LeaveCampaignAsync(id)) is { Outcome: CommandOutcome.Cancelled, Message.Code: "session.closeCancelled" } &&
+            session.Current.CanLeave && !other.ReadOnly &&
+            other.SaveError is { Code: "failure.io", Arguments.Count: 0 }, "annullamento uscita e dettagli sicuri");
         Check((await session.ShutdownAsync()).Outcome == CommandOutcome.Cancelled &&
             session.Current.CanLeave && !other.ReadOnly, "arresto annullato e sessione ancora utilizzabile");
         other.Decision = NotesDecision.Retry;
@@ -70,14 +72,16 @@ internal static class SessionNotesChecks
         public bool FailCapture { get; set; }
         public bool FailImport { get; init; }
         public NotesDecision Decision { get; set; }
+        public AppMessage? SaveError { get; private set; }
 
         public Task InvokeAsync(Func<Task> action) => action();
         public void SetReadOnly(bool value) => ReadOnly = value;
         public void LoadDocument(byte[]? rtf) => Text = FailImport ? throw new InvalidDataException() :
             rtf is null ? "" : Encoding.UTF8.GetString(rtf);
         public byte[] CaptureDocument() => FailCapture ? throw new IOException("Errore di prova") : Encoding.UTF8.GetBytes(Text);
-        public NotesDecision ResolveSaveError(string? details)
+        public NotesDecision ResolveSaveError(AppMessage? details)
         {
+            SaveError = details;
             if (Decision == NotesDecision.Retry) FailCapture = false;
             return Decision;
         }

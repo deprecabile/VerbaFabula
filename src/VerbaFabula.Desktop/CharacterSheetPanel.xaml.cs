@@ -9,7 +9,7 @@ namespace VerbaFabula.Desktop;
 
 public partial class CharacterSheetPanel : UserControl
 {
-    private static readonly CharacterSection Overview = new(ProtagonistWiki.Index, "Scheda completa", "", false);
+    private CharacterSection overview = new(ProtagonistWiki.Index, "", "", false);
     private ObservableCollection<CharacterSection> choices = [];
     private IReadOnlyList<CharacterSection> pages = [];
     private CharacterMarkdown? rendered;
@@ -24,7 +24,7 @@ public partial class CharacterSheetPanel : UserControl
     internal void Show(PlayingCampaign campaign, SessionUpdate update, bool changing)
     {
         if (update.Changed(SessionField.CharacterName))
-            CharacterName.Text = string.IsNullOrWhiteSpace(campaign.CharacterName) ? "Protagonista" : campaign.CharacterName;
+            ShowName(campaign);
         if (!update.SectionsChanged) return;
 
         var previous = changing ? null : Sections.SelectedItem as CharacterSection;
@@ -38,14 +38,15 @@ public partial class CharacterSheetPanel : UserControl
             // The overview is a UI entry before the actual pages.
             if (update.ReplaceSections)
             {
-                choices = [Overview, .. pages];
+                overview = overview with { Title = Loc.T("desktop.sheet.overview") };
+                choices = [overview, .. pages];
                 Sections.ItemsSource = choices;
             }
             else
             {
                 foreach (int index in update.ChangedSections) choices[index + 1] = pages[index];
             }
-            selected = choices.FirstOrDefault(section => SamePath(section.Path, previous?.Path)) ?? Overview;
+            selected = choices.FirstOrDefault(section => SamePath(section.Path, previous?.Path)) ?? overview;
             Sections.SelectedItem = selected;
         }
         finally { updating = false; }
@@ -57,6 +58,28 @@ public partial class CharacterSheetPanel : UserControl
             return;
         }
         ShowSelection(keepScroll: SamePath(previous?.Path, selected.Path));
+    }
+
+    internal void RefreshLanguage(PlayingCampaign campaign)
+    {
+        ShowName(campaign);
+        if (choices.Count == 0) return;
+        var selected = Sections.SelectedItem as CharacterSection;
+        overview = overview with { Title = Loc.T("desktop.sheet.overview") };
+        updating = true;
+        try
+        {
+            choices[0] = overview;
+            if (selected is not null && IsOverview(selected.Path)) Sections.SelectedItem = overview;
+        }
+        finally { updating = false; }
+    }
+
+    private void ShowName(PlayingCampaign campaign)
+    {
+        CharacterName.Text = string.IsNullOrWhiteSpace(campaign.CharacterName)
+            ? Loc.T("desktop.sheet.character") : campaign.CharacterName;
+        CharacterName.FlowDirection = NarrativeText.Direction(CharacterName.Text);
     }
 
     private void SectionChanged(object sender, SelectionChangedEventArgs e)
@@ -80,7 +103,7 @@ public partial class CharacterSheetPanel : UserControl
         foreach (var section in shown)
             renderer.AddSection(section);
         if (shown.Length == 0)
-            renderer.AddEmptyMessage("La scheda si compila man mano che il protagonista prende forma.");
+            renderer.AddEmptyMessage("desktop.sheet.empty");
 
         rendered = renderer;
         Page.Document = renderer.Document;

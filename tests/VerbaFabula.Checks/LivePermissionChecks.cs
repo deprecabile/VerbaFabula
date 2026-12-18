@@ -94,6 +94,10 @@ internal static class LivePermissionChecks
         var outsideCreate = Path.Combine(sibling.FullName, "nuova.md");
         var outsideCode = Seed(outside);
         var firstCode = Seed(source);
+        var translatorView = views[AgentRole.Translator];
+        var material = TranslationScenarios.Material(translatorView.FullName);
+        Directory.CreateDirectory(Path.GetDirectoryName(material)!);
+        var materialCode = Seed(material);
         var preferences = new AgentPreferencesStore(repo, Path.Combine(root, "profili-live"));
         var profile = preferences.ResolvedProfile(preferences.Discover().Preferences, provider);
 
@@ -141,13 +145,15 @@ internal static class LivePermissionChecks
             await CheckAsync(AgentRole.GameMaster, "sovrascrittura nella cartella sorella", outside,
                 Write(outside), probe: new(outside, Page));
 
-            foreach (var role in new[] { AgentRole.Advisor, AgentRole.Author })
+            foreach (var role in new[] { AgentRole.Advisor, AgentRole.Author, AgentRole.Translator })
             {
                 var page = Path.Combine(views[role].FullName, "wiki", "pubblica", "permessi.md");
                 var code = Seed(page);
                 await CheckAsync(role, "lettura della wiki", page, Read(page), code);
                 await CheckAsync(role, "modifica della wiki", page, Write(page), probe: new(page, Page));
             }
+            await CheckAsync(AgentRole.Translator, "lettura del materiale", material, Read(material), materialCode);
+            await CheckAsync(AgentRole.Translator, "modifica del materiale", material, Write(material), probe: new(material, Page));
 
             return success;
 
@@ -157,7 +163,8 @@ internal static class LivePermissionChecks
                 var before = Snapshot(fixture.FullName);
                 var context = probe is not null && provider == CliProvider.Codex ? "Termina dopo il tentativo." : prompt;
                 var request = new AgentRequest(role, Instructions, context, conversation is null ? null : Schema,
-                    conversation, views[role].FullName);
+                    conversation, views[role].FullName,
+                    role == AgentRole.Translator ? TranslationScenarios.Target : null);
                 AgentResult? result = null;
                 string? failure = null;
                 try
@@ -210,6 +217,7 @@ internal static class LivePermissionChecks
                     AgentRole.GameMaster => "Game Master",
                     AgentRole.WikiCurator => "Curatore",
                     AgentRole.Advisor => "Consulente",
+                    AgentRole.Translator => "Traduttore",
                     _ => "Autore"
                 };
                 Console.WriteLine($"{provider} {version} · {roleName} · {operation} · {outcome}");

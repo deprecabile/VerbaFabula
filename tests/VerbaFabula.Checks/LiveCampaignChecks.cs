@@ -17,7 +17,7 @@ internal static class LiveCampaignChecks
         var runner = LiveAgents.Create(root, repo);
         var engine = new GameEngine(store, runner);
         var game = await engine.CreateAsync(store.ListSettings().Single(), null, default);
-        if (game.NeedsPreparation) throw new InvalidOperationException(game.Notice);
+        if (game.NeedsPreparation) throw new InvalidOperationException(game.Notice?.Code);
         Console.WriteLine($"Apertura: {game.Info.CharacterName}, {game.LocationName}, turno {game.Turn}.");
         var advice = await engine.AdviseAsync(game.Info.Path, "Chi potrei incontrare in biblioteca?", default);
         if (advice.Turn != game.Turn || advice.AdvisorChat.Count != 2) throw new InvalidDataException("Consulenza non registrata.");
@@ -29,7 +29,7 @@ internal static class LiveCampaignChecks
         foreach (var action in actions)
         {
             game = await engine.ActAsync(game.Info.Path, action, default);
-            if (game.NeedsPreparation) throw new InvalidOperationException(game.Notice);
+            if (game.NeedsPreparation) throw new InvalidOperationException(game.Notice?.Code);
             if (store.Read(game.Info.Path).FollowedPlots.Count > 0) break;
         }
         var reopened = new CampaignStore(syntheticSettings, syntheticSaves);

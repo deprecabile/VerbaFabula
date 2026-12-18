@@ -1,4 +1,8 @@
 <Project>
+  <!-- Only distributed editions belong in the Windows package. -->
+  <ItemGroup>
+    <NarrativeLanguage Include="eng;ita;spa;fra;deu;tur;zho-hans;jpn" />
+  </ItemGroup>
   <PropertyGroup Condition="'$(Configuration)' == 'Release'">
     <DebugType>none</DebugType>
     <DebugSymbols>false</DebugSymbols>

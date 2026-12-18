@@ -1,6 +1,7 @@
 import { conversation, showDocuments, clearDocuments } from "./reading.js";
 import { notesEditor } from "./notes.js";
 import { applyUpdate } from "./updates.js";
+import { applyLocale, fetchLocale, language, message, messageText, text } from "./locale.js";
 
 const $ = id => document.getElementById(id);
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -13,18 +14,45 @@ if (/^[a-f0-9]{12}$/i.test(pairId)) {
 }
 
 let state, events, retry, refreshing, refreshAgain, online = false, pending = false;
+let localeReady = false, localeRequest, visibleNotice, pairStatus;
 let currentView = "act", sideView = "advise";
 const notes = notesEditor(request);
 const master = conversation("act", (message, recorded) => command("game/act", { message }, recorded));
 const advisor = conversation("advise", (message, recorded) => command("game/advise", { message }, recorded), () => {
-    if (confirm("Svuotare la conversazione con il Consulente?")) command("game/clear-advisor");
+    if (confirm(text("web.client.confirmClear"))) command("game/clear-advisor");
 });
 
-function notice(message = "") {
-    $("notice").hidden = !message;
-    $("notice").querySelector("span").textContent = message;
+function notice(value = null) {
+    visibleNotice = value;
+    $("notice").hidden = !value;
+    $("notice").querySelector("span").textContent = messageText(value);
+}
+function showPairStatus(value = null) {
+    pairStatus = value;
+    $("pairStatus").textContent = messageText(value);
 }
 $("notice").querySelector("button").onclick = () => notice();
+
+function updateLocale() {
+    localeRequest ??= (async () => {
+        try {
+            const locale = await fetchLocale("/api/pairing/locale");
+            if (!locale) return false;
+            localeReady = true;
+            if (applyLocale(locale)) {
+                notice(visibleNotice);
+                showPairStatus(pairStatus);
+                notes.localize();
+                master.localize();
+                advisor.localize();
+            }
+            return true;
+        } finally {
+            localeRequest = null;
+        }
+    })();
+    return localeRequest;
+}
 
 async function request(path, body) {
     let response;
@@ -39,20 +67,20 @@ async function request(path, body) {
             })
         });
     } catch {
-        throw new Error("Connessione al PC interrotta.");
+        throw Object.assign(new Error(), { localized: message("web.client.disconnected") });
     }
     if (response.status === 202) return null;
     const data = await response.json().catch(() => null);
     if (response.ok && data) return data;
     if (response.status === 401) unpair();
-    const message = data?.message || (response.status === 429 ?
-        "Troppe richieste. Attendi un minuto." : "Operazione non disponibile. Controlla il PC.");
-    throw Object.assign(new Error(message), { status: response.status });
+    const code = data?.messageCode ?? (response.status === 429 ? "web.client.rateLimited" : "web.error.requestFailed");
+    throw Object.assign(new Error(), { localized: message(code, data?.message), status: response.status });
 }
 
-function connection(active, label) {
+function connection(active, key) {
     online = active;
-    $("connection").textContent = label;
+    $("connection").dataset.i18n = key;
+    $("connection").textContent = text(key);
     $("connection").classList.toggle("online", active);
     controls();
 }
@@ -67,28 +95,28 @@ function unpair() {
         return;
     }
     $("pairing").hidden = false;
-    connection(false, "Da associare");
+    connection(false, "web.ui.unpaired");
 }
 
 $("pair").onsubmit = async e => {
     e.preventDefault();
     const form = e.currentTarget;
     for (const control of form.elements) control.disabled = true;
-    $("pairStatus").textContent = "Invio della richiesta…";
+    showPairStatus(message("web.client.pairSending"));
     try {
         const { ticket } = await request("pairing/request", {
             id: $("pairId").value.trim(), code: $("code").value, name: $("deviceName").value.trim()
         });
-        $("pairStatus").textContent = "Conferma l’accesso sul PC.";
+        showPairStatus(message("web.client.pairWaiting"));
         while (true) {
             await delay(1400);
             if (await request("pairing/claim", { ticket })) break;
         }
         $("pairing").hidden = true;
-        $("pairStatus").textContent = "";
+        showPairStatus();
         await refresh();
     } catch (error) {
-        $("pairStatus").textContent = error.message;
+        showPairStatus(error.localized ?? message("web.error.requestFailed"));
         $("idLabel").hidden = false;
     } finally {
         $("code").value = "";
@@ -114,7 +142,7 @@ function watch() {
 function lostConnection() {
     clearTimeout(retry);
     notes.disconnect();
-    connection(false, "Riconnessione…");
+    connection(false, "web.ui.reconnecting");
     retry = setTimeout(refresh, 2500);
 }
 
@@ -137,10 +165,17 @@ async function refresh() {
                     response = await request("state");
                     next = response;
                 }
+                if (!localeReady || next.uiLanguage !== language) {
+                    if (!await updateLocale()) throw new Error();
+                    if (next.uiLanguage !== language) {
+                        refreshAgain = true;
+                        continue;
+                    }
+                }
                 const resumed = !online;
                 clearTimeout(retry);
                 if (next !== state) render(next, response.campaign);
-                connection(true, "Connesso");
+                connection(true, "web.ui.connected");
                 watch();
                 if (resumed) notes.resume();
             } catch (err) {
@@ -206,10 +241,10 @@ async function command(path, fields = {}, recorded) {
         }
         await refresh();
         if (result.messageRecorded && sessionId === state.campaign?.sessionId) recorded?.();
-        if (result.message) notice(result.message);
+        if (result.message) notice(message(result.messageCode, result.message));
         if (path === "campaigns/create" && result.outcome === "Completed") $("character").value = "";
     } catch (err) {
-        notice(err.message);
+        notice(err.localized ?? message("web.error.requestFailed"));
         await refresh();
     } finally {
         pending = false;
@@ -222,12 +257,12 @@ async function command(path, fields = {}, recorded) {
 $("cancel").onclick = async () => {
     $("cancel").disabled = true;
     try { await request("game/cancel", { operationId: state.operationId }); }
-    catch (err) { notice(err.message); }
+    catch (err) { notice(err.localized ?? message("web.error.requestFailed")); }
     await refresh();
 };
 $("prepare").onclick = () => command("game/prepare");
 $("leave").onclick = () => {
-    if (confirm("Tornare alle campagne su tutti i dispositivi?")) command("campaigns/leave");
+    if (confirm(text("web.client.confirmLeave"))) command("campaigns/leave");
 };
 $("refresh").onclick = () => command("catalog/refresh");
 $("create").onsubmit = e => {
@@ -241,32 +276,44 @@ $("custom").onchange = $("preset").onchange = $("setting").onchange = setting;
 
 function setting() {
     const selected = state.catalog.settings.find(item => item.id === $("setting").value);
-    $("description").textContent = selected?.description || (selected ? "" : "Nessuna ambientazione disponibile. Controlla il PC.");
-    $("presetName").textContent = selected?.defaultCharacter || "Personaggio dell’ambientazione";
+    $("description").textContent = selected?.description || (selected ? "" : text("web.client.noSettings"));
+    $("campaignLanguage").textContent = state.catalog.campaignLanguage;
+    $("translationWarning").hidden = !selected?.translationNeeded;
+    $("presetName").textContent = selected?.defaultCharacter || text("web.client.defaultCharacter");
     $("character").hidden = !$("custom").checked;
     controls();
 }
 
 function showCatalog(catalog) {
     const previous = $("setting").value;
-    $("setting").replaceChildren(...catalog.settings.map(s => new Option(s.title, s.id, false, s.id === previous)));
+    $("setting").replaceChildren(...catalog.settings.map(s => {
+        const option = new Option(s.title, s.id, false, s.id === previous);
+        option.dir = "auto";
+        return option;
+    }));
     setting();
     const list = $("saves");
     list.replaceChildren();
     if (!catalog.campaigns.length) {
         const hint = document.createElement("p");
-        hint.textContent = "Non ci sono ancora salvataggi. Crea una campagna per iniziare.";
+        hint.textContent = text("web.client.noSaves");
         list.append(hint);
     }
     for (const save of catalog.campaigns) {
         const button = document.createElement("button");
-        const text = document.createElement("span");
-        text.textContent = save.characterName + " · " + save.settingTitle;
+        const label = document.createElement("span");
+        const characterName = document.createElement("bdi");
+        characterName.textContent = save.characterName;
+        const settingTitle = document.createElement("bdi");
+        settingTitle.textContent = save.settingTitle;
+        label.append(characterName, " · ", settingTitle);
         const detail = document.createElement("small");
-        const date = new Date(save.updatedAt).toLocaleString("it", { dateStyle: "medium", timeStyle: "short" });
-        detail.textContent = "Campagna " + save.number + " · " + date;
-        text.append(detail);
-        button.append(text);
+        const date = new Date(save.updatedAt).toLocaleString(language, { dateStyle: "medium", timeStyle: "short" });
+        detail.textContent = text("web.client.saveDetail", { number: save.number.toLocaleString(language), date });
+        const languageDetail = document.createElement("small");
+        languageDetail.textContent = text("web.client.campaignLanguage", { language: save.language });
+        label.append(detail, languageDetail);
+        button.append(label);
         button.onclick = () => command("campaigns/load", { selection: save.selection });
         list.append(button);
     }
@@ -274,16 +321,16 @@ function showCatalog(catalog) {
 
 let dismissedAgentNotice;
 $("dismissAgentNotice").onclick = () => {
-    dismissedAgentNotice = state.agentNotice;
+    dismissedAgentNotice = state.agentNoticeCode;
     controls();
 };
 
 function controls() {
     if (!state) return;
     const enabled = online && !pending;
-    if (dismissedAgentNotice !== state.agentNotice) dismissedAgentNotice = null;
+    if (dismissedAgentNotice !== state.agentNoticeCode) dismissedAgentNotice = null;
     const warning = !state.agentsAvailable
-        ? "Nessuna CLI IA disponibile. " + (state.agentNotice || "") + " Apri Impostazioni IA sul PC."
+        ? text("web.client.agentsUnavailable")
         : !state.campaign && !dismissedAgentNotice ? state.agentNotice : null;
     $("agentNotice").hidden = !warning;
     $("dismissAgentNotice").hidden = !state.agentsAvailable;
@@ -300,8 +347,8 @@ function controls() {
     advisor.enable(enabled && state.canAdvise, enabled && state.canClearAdvisor);
     $("progress").hidden = !state.status && !state.operation && !state.canPrepare && !pending;
     $("progress").classList.toggle("busy", Boolean(state.operation || pending));
-    $("status").textContent = state.status || (state.canPrepare ? "Preparazione interrotta. Controlla il messaggio sul PC e riprova." :
-        pending || state.operation ? "Operazione in corso…" : "");
+    $("status").textContent = state.status || (state.canPrepare ? text("web.client.preparationInterrupted") :
+        pending || state.operation ? text("web.client.busy") : "");
     $("cancel").hidden = !state.cancellable;
     $("prepare").hidden = !state.canPrepare;
 }
@@ -335,6 +382,7 @@ wide.onchange = () => select(document.activeElement?.closest(".panel")?.id ?? cu
 
 function render(next, changes) {
     const old = state;
+    const languageChanged = old?.uiLanguage !== next.uiLanguage;
     state = next;
     const campaign = next.campaign;
     const reset = old?.campaign?.sessionId !== campaign?.sessionId;
@@ -353,7 +401,7 @@ function render(next, changes) {
             clearDocuments();
             $("location").textContent = $("turn").textContent = $("weather").textContent = "";
         }
-        if (reset || (old?.catalog !== state.catalog &&
+        if (languageChanged || reset || (old?.catalog !== state.catalog &&
             JSON.stringify(old?.catalog) !== JSON.stringify(state.catalog))) showCatalog(state.catalog);
         return;
     }
@@ -362,23 +410,32 @@ function render(next, changes) {
         select("act");
     }
     const previous = old?.campaign;
-    if (campaign !== previous) {
+    if (campaign !== previous || languageChanged) {
         const scene = campaign.scene;
-        if (reset || scene !== previous.scene || campaign.characterName !== previous.characterName || campaign.phase !== previous.phase) {
+        if (languageChanged || reset || scene !== previous.scene || campaign.characterName !== previous.characterName || campaign.phase !== previous.phase) {
             $("location").textContent = scene?.locationName || campaign.characterName || campaign.settingTitle;
             $("weather").textContent = scene ?
-                [scene.day + " " + scene.month + " " + scene.year, scene.time, scene.temperatureC + " °C", scene.weather].join(" · ") :
-                campaign.phase === "AwaitingAnswer" ? "Il Game Master attende un chiarimento." : "Scena iniziale da completare";
+                text("web.client.scene", { ...scene, temperature: scene.temperatureC }) :
+                campaign.phase === "AwaitingAnswer" ? text("web.client.awaitingAnswer") : text("web.client.initialScene");
         }
-        if (reset || previous.turn !== campaign.turn) $("turn").textContent = "Turno " + campaign.turn;
-        if (reset || changes.gameChatAppend || previous.gameChat !== campaign.gameChat)
-            master.render(campaign.gameChat, reset, changes.gameChatAppend?.from);
-        if (reset || changes.advisorChatAppend || previous.advisorChat !== campaign.advisorChat)
-            advisor.render(campaign.advisorChat, reset, changes.advisorChatAppend?.from);
+        if (languageChanged || reset || previous.turn !== campaign.turn)
+            $("turn").textContent = text("web.client.turn", { turn: campaign.turn.toLocaleString(language) });
+        if (reset || changes?.gameChatAppend || previous.gameChat !== campaign.gameChat)
+            master.render(campaign.gameChat, reset, changes?.gameChatAppend?.from);
+        if (reset || changes?.advisorChatAppend || previous.advisorChat !== campaign.advisorChat)
+            advisor.render(campaign.advisorChat, reset, changes?.advisorChatAppend?.from);
         if (reset || previous.journal !== campaign.journal || previous.characterSections !== campaign.characterSections ||
-            previous.characterName !== campaign.characterName) showDocuments(campaign, reset, changes);
+            previous.characterName !== campaign.characterName) showDocuments(campaign, reset, changes ?? {});
     }
     if (next.notes !== old?.notes) notes.refresh(next.notes);
 }
 
+async function updatePairingLocale() {
+    if (state) return;
+    try { await updateLocale(); }
+    catch { /* The pairing page remains in the last language received. */ }
+    if (!state) setTimeout(updatePairingLocale, 3000);
+}
+
+await updatePairingLocale();
 refresh();

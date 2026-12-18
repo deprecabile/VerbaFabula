@@ -2,7 +2,7 @@
     "id": "/",
     "name": "VerbaFabula",
     "short_name": "VerbaFabula",
-    "lang": "it",
+    "lang": "{{LANGUAGE}}",
     "start_url": "/",
     "scope": "/",
     "display": "standalone",

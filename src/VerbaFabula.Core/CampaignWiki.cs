@@ -24,12 +24,12 @@ public static partial class CampaignWiki
             foreach (var entry in new DirectoryInfo(folder).EnumerateFileSystemInfos())
             {
                 if (entry.Attributes.HasFlag(FileAttributes.ReparsePoint))
-                    throw new InvalidDataException("La wiki contiene un collegamento su disco.");
+                    throw AppMessage.Invalid("wiki.invalid");
                 var name = Path.GetRelativePath(root, entry.FullName).Replace(Path.DirectorySeparatorChar, '/');
                 var isDirectory = entry.Attributes.HasFlag(FileAttributes.Directory);
                 ValidateName(name, isDirectory);
                 if (!names.Add(name))
-                    throw new InvalidDataException("Nomi duplicati nella wiki.");
+                    throw AppMessage.Invalid("wiki.duplicate");
                 if (isDirectory)
                     pending.Push(entry.FullName);
                 else
@@ -47,7 +47,7 @@ public static partial class CampaignWiki
         SettingPackage.RejectLink(root);
         Directory.CreateDirectory(root);
         if (Directory.EnumerateFileSystemEntries(root).Any())
-            throw new InvalidDataException("La cartella di destinazione della wiki deve essere vuota.");
+            throw AppMessage.Invalid("wiki.invalid");
         foreach (var (name, content) in pages)
         {
             if (publicOnly && !name.StartsWith("pubblica/", StringComparison.Ordinal)) continue;
@@ -68,7 +68,7 @@ public static partial class CampaignWiki
     {
         if (!pages.Keys.Contains("pubblica/indice.md", StringComparer.Ordinal) ||
             (!publicOnly && !pages.Keys.Contains("privata/indice.md", StringComparer.Ordinal)))
-            throw new InvalidDataException("La wiki deve conservare i propri indici.");
+            throw AppMessage.Invalid("wiki.index");
 
         var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var folders = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -76,16 +76,16 @@ public static partial class CampaignWiki
         {
             ValidatePage(name, content);
             if (!files.Add(name))
-                throw new InvalidDataException("Nomi duplicati nella wiki.");
+                throw AppMessage.Invalid("wiki.duplicate");
             for (var slash = name.IndexOf('/'); slash >= 0; slash = name.IndexOf('/', slash + 1))
             {
                 string folder = name[..slash];
                 if (!folders.TryAdd(folder, folder) && folders[folder] != folder)
-                    throw new InvalidDataException("Nomi di cartella duplicati nella wiki.");
+                    throw AppMessage.Invalid("wiki.duplicate");
             }
         }
         if (files.Overlaps(folders.Keys))
-            throw new InvalidDataException("Una pagina della wiki coincide con una cartella.");
+            throw AppMessage.Invalid("wiki.duplicate");
     }
 
     public static void ValidatePagePath(string name) => ValidateName(name, isDirectory: false);
@@ -105,27 +105,27 @@ public static partial class CampaignWiki
             (!isDirectory && (parts.Length < 2 || !name.EndsWith(".md", StringComparison.OrdinalIgnoreCase))) ||
             parts.Any(s => s.Length == 0 || s is "." or ".." || s.EndsWith('.') || s.EndsWith(' ') ||
                 s.Any(c => char.IsControl(c) || "<>:\"\\|?*".Contains(c)) || DeviceName.IsMatch(s)))
-            throw new InvalidDataException("La wiki ammette pagine Markdown solo nelle sezioni pubblica e privata.");
+            throw AppMessage.Invalid("wiki.path");
     }
 
     private static void ValidateText(string text)
     {
         if (text.Any(c => char.IsControl(c) && c is not ('\n' or '\r' or '\t')))
-            throw new InvalidDataException("Una pagina della wiki contiene dati binari.");
+            throw AppMessage.Invalid("wiki.encoding");
         try
         {
             Utf8.GetByteCount(text);
         }
         catch (EncoderFallbackException error)
         {
-            throw new InvalidDataException("Una pagina della wiki non è testo UTF-8.", error);
+            throw AppMessage.Invalid("wiki.encoding", error);
         }
     }
 
     internal static string ReadPage(string path)
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-        RequireSingleLink(stream, "La wiki richiede pagine ordinarie senza collegamenti fisici.");
+        RequireSingleLink(stream);
         return ReadPage(stream);
     }
 
@@ -141,17 +141,17 @@ public static partial class CampaignWiki
         }
         catch (DecoderFallbackException error)
         {
-            throw new InvalidDataException("Una pagina della wiki non è testo UTF-8.", error);
+            throw AppMessage.Invalid("wiki.encoding", error);
         }
     }
 
     // A Windows hard link looks like an ordinary file. Check the same handle we use.
-    internal static void RequireSingleLink(FileStream stream, string message)
+    internal static void RequireSingleLink(FileStream stream)
     {
         if (OperatingSystem.IsWindows() &&
             (!GetFileInformationByHandleEx(stream.SafeFileHandle, 1, out var info, (uint)Marshal.SizeOf<FileStandardInfo>())
              || info.NumberOfLinks != 1))
-            throw new InvalidDataException(message);
+            throw AppMessage.Invalid("wiki.invalid");
     }
 
     // FILE_STANDARD_INFO, returned by GetFileInformationByHandleEx(FileStandardInfo = 1).

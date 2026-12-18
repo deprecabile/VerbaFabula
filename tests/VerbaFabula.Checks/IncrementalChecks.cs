@@ -14,7 +14,7 @@ internal static class IncrementalChecks
     {
         var folder = Path.Combine(root, "confronto-incrementale");
         var store = new CampaignStore(settingsRoot, Path.Combine(folder, "campagne"));
-        var data = store.Create(store.ListSettings().Single(setting => setting.Id == "fantasy"), null);
+        var data = store.Create(store.ListSettings().Single(setting => setting.Id == "high_fantasy"), null);
         var wiki = new Dictionary<string, string>(data.Wiki);
         for (int i = 0; i < 500; i++)
             wiki[$"pubblica/prova/{i}.md"] = $"# Pagina {i}\n" + new string('x', 2048);

@@ -1,0 +1,16 @@
+{
+  "formatVersion": 2,
+  "language": "eng",
+  "title": "The Lands of the Seven Tides",
+  "description": "On Oria, nine peoples inhabit three continents surrounded by four great oceans. Your story begins at the ford of Veyra, where the tides of the Mare di Sal flow upriver.",
+  "startLocation": "veyra",
+  "calendar": "gregorian",
+  "startYear": 6541,
+  "properNames": [
+    "Oria", "Veyra", "Meridia", "Leth", "Dorven", "Principato delle Scale", "Isole di Rame",
+    "Auren", "Sahen", "Tirava", "Mare di Sal", "Oceano d'Ambra", "Oceano dei Tuoni",
+    "Oceano del Vespro", "Oceano Boreale", "Talva", "Sera Olmi", "Oris", "Neme",
+    "Casa dell'Argine", "Molo della Corda", "Loggia dei Misuratori", "Taverna del Salice"
+  ],
+  "defaultCharacter": "Iria del Guado"
+}

@@ -9,18 +9,18 @@
         </Grid.RowDefinitions>
         <Border Background="{StaticResource Inset}" Padding="28,10" BorderBrush="{StaticResource Rule}" BorderThickness="0,0,0,1">
             <DockPanel>
-                <Button x:Name="AgentSettingsButton" DockPanel.Dock="Right" Content="_Impostazioni IA"
-                        Style="{StaticResource NavButton}" Click="AgentSettingsClick" Margin="4,0,0,0"/>
-                <Button x:Name="RemoteAccessButton" DockPanel.Dock="Right" Content="Accesso _remoto"
+                <Button x:Name="SettingsButton" DockPanel.Dock="Right" Content="{local:Tr desktop.nav.settings}"
+                        Style="{StaticResource NavButton}" Click="SettingsClick" Margin="4,0,0,0"/>
+                <Button x:Name="RemoteAccessButton" DockPanel.Dock="Right" Content="{local:Tr desktop.nav.remote}"
                         Style="{StaticResource NavButton}" Click="RemoteAccessClick" Margin="4,0,0,0"/>
                 <StackPanel x:Name="GameNav" Orientation="Horizontal" DockPanel.Dock="Right" Visibility="Collapsed">
-                    <Button x:Name="PlayNav" Style="{StaticResource NavButton}" Content="_Gioca" Click="PlayNavClick"/>
-                    <Button x:Name="JournalNav" Style="{StaticResource NavButton}" Content="_Diario" Click="JournalNavClick" Margin="4,0"/>
-                    <Button x:Name="MenuNav" Style="{StaticResource NavButton}" Content="_Menu iniziale" Click="MenuNavClick"/>
+                    <Button x:Name="PlayNav" Style="{StaticResource NavButton}" Content="{local:Tr desktop.nav.play}" Click="PlayNavClick"/>
+                    <Button x:Name="JournalNav" Style="{StaticResource NavButton}" Content="{local:Tr desktop.nav.journal}" Click="JournalNavClick" Margin="4,0"/>
+                    <Button x:Name="MenuNav" Style="{StaticResource NavButton}" Content="{local:Tr desktop.nav.menu}" Click="MenuNavClick"/>
                 </StackPanel>
                 <Viewbox HorizontalAlignment="Left" StretchDirection="DownOnly">
                     <StackPanel VerticalAlignment="Center" Orientation="Horizontal">
-                        <Viewbox Width="31" Height="31" Margin="0,0,10,0" AutomationProperties.Name="Libro aperto">
+                        <Viewbox Width="31" Height="31" Margin="0,0,10,0" AutomationProperties.Name="{local:Tr desktop.nav.book}">
                             <Canvas Width="32" Height="32">
                                 <Path Data="M 2,6 Q 11,4 16,9 Q 21,4 30,6 L 30,24 Q 22,22 16,27 Q 10,22 2,24 Z M 16,9 L 16,27"
                                       Stroke="{StaticResource Accent}" StrokeThickness="1.6" StrokeLineJoin="Round"/>
@@ -35,12 +35,12 @@
         <Border x:Name="AgentBanner" Grid.Row="1" Visibility="Collapsed" Margin="24,10,24,0" Padding="16,10"
                 Background="{StaticResource Raised}" BorderBrush="{StaticResource Accent}" BorderThickness="1" CornerRadius="5">
             <DockPanel>
-                <Button x:Name="DismissAgentNotice" Content="Chiudi" Click="DismissAgentNoticeClick"
+                <Button x:Name="DismissAgentNotice" Content="{local:Tr common.close}" Click="DismissAgentNoticeClick"
                         DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0"
-                        AutomationProperties.Name="Chiudi avviso sulla CLI attiva"/>
-                <Button x:Name="BannerSettings" Content="Impostazioni IA" Click="AgentSettingsClick"
+                        AutomationProperties.Name="{local:Tr desktop.banner.dismiss}"/>
+                <Button x:Name="BannerSettings" Content="{local:Tr desktop.banner.settings}" Click="SettingsClick"
                         DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0"/>
-                <Button x:Name="RetryButton" Content="_Riprendi preparazione" VerticalAlignment="Center"
+                <Button x:Name="RetryButton" Content="{local:Tr desktop.banner.retry}" VerticalAlignment="Center"
                         DockPanel.Dock="Right" Margin="12,0,0,0" Click="RetryClick" Style="{StaticResource Primary}"/>
                 <StackPanel VerticalAlignment="Center">
                     <TextBlock x:Name="BannerTitle" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource Accent}"/>
@@ -48,63 +48,67 @@
                 </StackPanel>
             </DockPanel>
         </Border>
-        <Grid x:Name="MenuArea" Grid.Row="2" Margin="32,8,32,28">
+        <Grid x:Name="MenuArea" SizeChanged="CatalogSizeChanged" Grid.Row="2" Margin="32,8,32,28">
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
-            <Grid Height="102" Margin="0,0,0,8">
+            <Grid x:Name="CatalogHeader" Height="102" Margin="0,0,0,8">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <TextBlock Text="Campagne" Style="{StaticResource Heading}" FontSize="44" VerticalAlignment="Center"/>
+                <TextBlock x:Name="CatalogTitle" Text="{local:Tr desktop.catalog.campaigns}" Style="{StaticResource Heading}" FontSize="44" VerticalAlignment="Center"/>
                 <Image Grid.Column="1" Source="{StaticResource FieldChart}" Stretch="Uniform" HorizontalAlignment="Right"
                        Margin="16,0,18,0" IsHitTestVisible="False"/>
-                <Button x:Name="RefreshButton" Grid.Column="2" Content="_Aggiorna elenco" Click="RefreshClick" VerticalAlignment="Center"/>
+                <Button x:Name="RefreshButton" Grid.Column="2" Content="{local:Tr desktop.catalog.refresh}" Click="RefreshClick" VerticalAlignment="Center"/>
             </Grid>
             <Grid Grid.Row="1">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="1.12*"/><ColumnDefinition Width="18"/><ColumnDefinition/></Grid.ColumnDefinitions>
                 <Border Background="{StaticResource Surface}" BorderBrush="{StaticResource Rule}" BorderThickness="1" CornerRadius="6">
                     <Grid Margin="24,20">
                         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                        <TextBlock Text="Nuova campagna" Style="{StaticResource Heading}" Margin="0,0,0,20"/>
+                        <TextBlock x:Name="NewHeading" Text="{local:Tr desktop.catalog.createHeading}" Style="{StaticResource Heading}" Margin="0,0,0,20"/>
                         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                             <StackPanel Margin="0,0,6,0">
-                                <Label Target="{Binding ElementName=SettingsList}" Content="A_mbientazione" Padding="0,0,0,4" FontWeight="SemiBold"/>
+                                <Label Target="{Binding ElementName=SettingsList}" Content="{local:Tr desktop.catalog.setting}" Padding="0,0,0,4" FontWeight="SemiBold"/>
                                 <ComboBox x:Name="SettingsList" DisplayMemberPath="Title"
                                          BorderBrush="{StaticResource ControlBorder}" SelectionChanged="SettingChanged"/>
+                                <TextBlock x:Name="NewCampaignLanguage" Margin="0,8,0,0" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                                <TextBlock x:Name="TranslationWarning"
+                                           Text="{local:Tr desktop.catalog.translationWarning}" Style="{StaticResource Hint}"
+                                           TextWrapping="Wrap" Foreground="{StaticResource Accent}" Visibility="Collapsed" Margin="0,4,0,0"/>
                                 <TextBlock x:Name="SettingDescription" Style="{StaticResource Hint}" Margin="0,8,0,16"/>
                                 <Border Height="1" Background="{StaticResource Rule}" Margin="0,2,0,14"/>
-                                <TextBlock Text="Personaggio" FontWeight="SemiBold" Margin="0,0,0,6"/>
-                                <RadioButton x:Name="Preset" Content="Usa il personaggio dell’ambientazione"
+                                <TextBlock Text="{local:Tr desktop.catalog.character}" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                                <RadioButton x:Name="Preset" Content="{local:Tr desktop.catalog.preset}"
                                     GroupName="CharacterChoice" IsChecked="True" Checked="CharacterChoiceChanged" Margin="0,0,0,6"/>
-                                <RadioButton x:Name="Custom" Content="Crea il tuo personaggio" GroupName="CharacterChoice"
+                                <RadioButton x:Name="Custom" Content="{local:Tr desktop.catalog.custom}" GroupName="CharacterChoice"
                                     Checked="CharacterChoiceChanged"/>
                                 <TextBlock x:Name="CharacterHint" Style="{StaticResource Hint}" Margin="0,12,0,5" Visibility="Collapsed"
-                                    Text="Scrivi un nome, un’origine e ciò che vorresti saper fare."/>
+                                    Text="{local:Tr desktop.catalog.characterHint}"/>
                                 <TextBox x:Name="CharacterBox" Visibility="Collapsed" TextWrapping="Wrap" AcceptsReturn="True"
                                     MinHeight="75" MaxHeight="150" VerticalScrollBarVisibility="Auto" TextChanged="CharacterTextChanged"
-                                    AutomationProperties.Name="Descrizione del tuo personaggio"/>
+                                    AutomationProperties.Name="{local:Tr desktop.catalog.characterDescription}"/>
                                 <TextBlock x:Name="PresetName" Style="{StaticResource Hint}" Margin="0,10,0,0"/>
                             </StackPanel>
                         </ScrollViewer>
-                        <Button x:Name="CreateButton" Grid.Row="2" Style="{StaticResource Primary}" Content="_Crea campagna"
+                        <Button x:Name="CreateButton" Grid.Row="2" Style="{StaticResource Primary}" Content="{local:Tr desktop.catalog.create}"
                                 HorizontalAlignment="Left" Margin="0,14,0,0" Click="CreateClick"/>
                     </Grid>
                 </Border>
                 <Border Grid.Column="2" Background="{StaticResource Inset}" BorderBrush="{StaticResource Rule}" BorderThickness="1" CornerRadius="6">
                     <Grid Margin="24,20">
                         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                        <TextBlock Text="Carica campagna" Style="{StaticResource Heading}" Margin="0,0,0,20"/>
+                        <TextBlock x:Name="LoadHeading" Text="{local:Tr desktop.catalog.loadHeading}" Style="{StaticResource Heading}" Margin="0,0,0,20"/>
                         <Grid Grid.Row="1">
                             <StackPanel x:Name="NoSaves" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="8">
-                                <Viewbox Width="60" Height="52" HorizontalAlignment="Center" IsHitTestVisible="False">
+                                <Viewbox x:Name="EmptyLibraryIcon" Width="60" Height="52" HorizontalAlignment="Center" IsHitTestVisible="False">
                                     <Canvas Width="60" Height="52">
                                         <Path Stroke="{StaticResource Cool}" StrokeThickness="1.5" StrokeLineJoin="Round"
                                               Data="M12,38 L36,45 50,37 26,31 z M12,34 L36,41 50,33 M12,30 L36,37 50,29 M9,25 L34,32 49,22 24,16 z M19,23 L33,27 M36,23 L42,19"/>
                                     </Canvas>
                                 </Viewbox>
-                                <TextBlock Text="Nessuna campagna salvata" FontFamily="{StaticResource Serif}" FontSize="20" TextAlignment="Center"/>
-                                <TextBlock Style="{StaticResource Hint}" Text="Le tue partite compariranno qui." Margin="0,5" TextAlignment="Center"/>
+                                <TextBlock Text="{local:Tr desktop.catalog.noCampaigns}" FontFamily="{StaticResource Serif}" FontSize="20" TextAlignment="Center"/>
+                                <TextBlock Style="{StaticResource Hint}" Text="{local:Tr desktop.catalog.savesHint}" Margin="0,5" TextAlignment="Center"/>
                             </StackPanel>
                             <ListBox x:Name="SavesList" SelectionChanged="SaveChanged" MouseDoubleClick="SaveDoubleClick"
                                      BorderThickness="0" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                     KeyboardNavigation.TabNavigation="Continue" AutomationProperties.Name="Campagne salvate">
+                                     KeyboardNavigation.TabNavigation="Continue" AutomationProperties.Name="{local:Tr desktop.catalog.savedCampaigns}">
                                 <ListBox.GroupStyle>
                                     <GroupStyle>
                                         <GroupStyle.HeaderTemplate>
@@ -112,7 +116,7 @@
                                                 <TextBlock FontSize="14" FontWeight="SemiBold"
                                                            Foreground="{StaticResource Cool}" Margin="0,6">
                                                     <Run Text="{Binding Items[0].SettingTitle, Mode=OneWay}"/>
-                                                    <Run Text="{Binding Name, Mode=OneWay, StringFormat={}({0})}" FontWeight="Normal"/>
+                                                    <Run Text="{Binding Items[0].SettingId, Mode=OneWay, StringFormat={}({0})}" FontWeight="Normal"/>
                                                 </TextBlock>
                                             </DataTemplate>
                                         </GroupStyle.HeaderTemplate>
@@ -124,14 +128,16 @@
                                             <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                             <StackPanel>
                                                 <TextBlock TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding CharacterName}">
-                                                    <Run Text="{Binding Number, Mode=OneWay, StringFormat='Campagna {0} · '}"/><Run Text="{Binding CharacterName, Mode=OneWay}"/>
+                                                    <Run Text="{local:Tr desktop.campaign.listLabel, Argument={Binding Number}, ArgumentName=number}"/><Run Text="{Binding CharacterName, Mode=OneWay}"/>
                                                 </TextBlock>
-                                                <TextBlock Text="{Binding UpdatedAt, StringFormat={}{0:dd/MM/yyyy HH:mm}}"
+                                                <TextBlock Text="{local:Tr desktop.catalog.updatedAt, Argument={Binding UpdatedAt}, ArgumentName=date}"
                                                            Style="{StaticResource Hint}" FontSize="13" Margin="0,3,0,0"/>
+                                                <TextBlock Text="{local:Tr desktop.catalog.narrativeLanguage, Argument={Binding Language}, ArgumentName=language}"
+                                                           Style="{StaticResource Hint}" FontSize="13" Margin="0,3,0,0" TextWrapping="Wrap"/>
                                             </StackPanel>
                                             <Button x:Name="DeleteCampaignButton" Grid.Column="1" Margin="8,0,0,0" Width="34" Height="34"
                                                     MinHeight="0" Padding="0" VerticalAlignment="Center" Click="DeleteCampaignClick"
-                                                    ToolTip="Elimina campagna" AutomationProperties.Name="{Binding Number, StringFormat='Elimina campagna {0}'}">
+                                                    ToolTip="{local:Tr desktop.catalog.delete}" AutomationProperties.Name="{local:Tr desktop.catalog.deleteLabel, Argument={Binding Number}, ArgumentName=number}">
                                                 <Button.Style>
                                                     <Style TargetType="Button" BasedOn="{StaticResource NavButton}">
                                                         <Setter Property="Visibility" Value="Hidden"/>
@@ -156,7 +162,7 @@
                                 </ListBox.ItemTemplate>
                             </ListBox>
                         </Grid>
-                        <Button x:Name="LoadButton" Grid.Row="2" HorizontalAlignment="Left" Content="Ca_rica campagna"
+                        <Button x:Name="LoadButton" Grid.Row="2" HorizontalAlignment="Left" Content="{local:Tr desktop.catalog.load}"
                                 Margin="0,14,0,0" Click="LoadClick"/>
                     </Grid>
                 </Border>
@@ -177,13 +183,13 @@
                     <local:ChatPanel x:Name="GameMaster" Tag="{StaticResource Accent}"/>
                 </Border>
                 <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="Transparent"
-                              ResizeBehavior="PreviousAndNext" ResizeDirection="Columns" ToolTip="Regola la larghezza dei pannelli"/>
+                              ResizeBehavior="PreviousAndNext" ResizeDirection="Columns" ToolTip="{local:Tr desktop.campaign.resize}"/>
                 <Border Grid.Column="2" Background="{StaticResource Surface}" BorderBrush="{StaticResource Rule}" BorderThickness="1" CornerRadius="5" Padding="1">
                     <TabControl x:Name="SideTabs" BorderThickness="0">
-                        <TabItem Header="Consulente" Padding="14,7">
+                        <TabItem Header="{local:Tr speaker.advisor}" Padding="14,7">
                             <local:ChatPanel x:Name="Advisor" Tag="{StaticResource Cool}"/>
                         </TabItem>
-                        <TabItem x:Name="NotesTab" Header="Note" Padding="14,7">
+                        <TabItem x:Name="NotesTab" Header="{local:Tr notes.title}" Padding="14,7">
                             <local:NotesPanel x:Name="Notes"/>
                         </TabItem>
                     </TabControl>
@@ -192,18 +198,19 @@
             <Border x:Name="JournalArea" Grid.Row="1" Background="{StaticResource Surface}" BorderBrush="{StaticResource Rule}" BorderThickness="1" CornerRadius="5"
                     Padding="20,12" Visibility="Collapsed">
                 <TabControl BorderThickness="0">
-                    <TabItem Header="Diario e missioni" Padding="12,6">
+                    <TabItem Header="{local:Tr desktop.campaign.journal}" Padding="12,6">
                         <TextBox x:Name="JournalText" Style="{StaticResource Reading}" Margin="12" VerticalScrollBarVisibility="Auto"/>
                     </TabItem>
-                    <TabItem Header="Scheda e inventario" Padding="12,6">
+                    <TabItem Header="{local:Tr desktop.campaign.sheet}" Padding="12,6">
                         <local:CharacterSheetPanel x:Name="CharacterSheet" Margin="4,12,4,0"/>
                     </TabItem>
                 </TabControl>
             </Border>
         </Grid>
+        <local:SettingsPanel x:Name="SettingsArea" Grid.Row="2" Visibility="Collapsed"/>
         <Border x:Name="StatusArea" Grid.Row="3" Padding="20,8" Background="{StaticResource Raised}" Visibility="Collapsed">
             <DockPanel>
-                <Button x:Name="CancelButton" DockPanel.Dock="Right" Content="_Annulla" Visibility="Collapsed" Click="CancelClick"/>
+                <Button x:Name="CancelButton" DockPanel.Dock="Right" Content="{local:Tr common.cancel}" Visibility="Collapsed" Click="CancelClick"/>
                 <ProgressBar x:Name="BusyBar" DockPanel.Dock="Left" Width="46" Height="5" IsIndeterminate="True"
                              Foreground="{StaticResource Accent}" Visibility="Collapsed" Margin="0,0,12,0"/>
                 <TextBlock x:Name="StatusText" VerticalAlignment="Center" Margin="0,0,8,0" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
@@ -221,23 +228,23 @@
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
-                    <TextBlock x:Name="DeleteHeading" Style="{StaticResource Heading}" FontSize="27" Text="Eliminare questa campagna?"/>
+                    <TextBlock x:Name="DeleteHeading" Style="{StaticResource Heading}" FontSize="27" Text="{local:Tr desktop.delete.title}"/>
                     <Border Grid.Row="1" Margin="0,18,0,16" Background="{StaticResource Inset}" CornerRadius="4" Padding="16,12">
                         <ScrollViewer x:Name="DeleteDetails" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
                             <StackPanel>
                                 <TextBlock FontWeight="SemiBold" FontSize="17" Foreground="{StaticResource Accent}">
-                                    <Run Text="{Binding Number, Mode=OneWay, StringFormat='Campagna {0} · '}"/><Run Text="{Binding CharacterName, Mode=OneWay}"/>
+                                    <Run Text="{local:Tr desktop.campaign.listLabel, Argument={Binding Number}, ArgumentName=number}"/><Run Text="{Binding CharacterName, Mode=OneWay}"/>
                                 </TextBlock>
                                 <TextBlock Text="{Binding SettingTitle}" Margin="0,3,0,0"/>
-                                <TextBlock Text="{Binding UpdatedAt, StringFormat='Ultimo salvataggio {0:dd/MM/yyyy} alle {0:HH:mm}'}"
+                                <TextBlock Text="{local:Tr desktop.delete.updatedAt, Argument={Binding UpdatedAt}, ArgumentName=date}"
                                            Style="{StaticResource Hint}" Margin="0,3,0,0"/>
                             </StackPanel>
                         </ScrollViewer>
                     </Border>
-                    <TextBlock Grid.Row="2" Text="Perderai tutti i progressi, le note personali, il diario e lo storico della campagna. Non potrai annullare l’operazione."/>
+                    <TextBlock Grid.Row="2" Text="{local:Tr desktop.delete.confirm}"/>
                     <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,22,0,0">
-                        <Button x:Name="CancelDeleteButton" Content="Annulla" IsDefault="True" Click="CancelDeleteClick" Margin="0,0,10,0"/>
-                        <Button x:Name="ConfirmDeleteButton" Content="Elimina definitivamente" Click="ConfirmDeleteClick"
+                        <Button x:Name="CancelDeleteButton" Content="{local:Tr common.cancel}" IsDefault="True" Click="CancelDeleteClick" Margin="0,0,10,0"/>
+                        <Button x:Name="ConfirmDeleteButton" Content="{local:Tr desktop.delete.delete}" Click="ConfirmDeleteClick"
                                 Style="{StaticResource DangerButton}"/>
                     </StackPanel>
                 </Grid>

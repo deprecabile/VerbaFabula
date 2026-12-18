@@ -62,7 +62,7 @@ public sealed partial class RemoteServer
     private async Task<IResult> HandleNotesAsync(HttpContext ctx, string action, NoteRequest input)
     {
         var device = Device(ctx);
-        if (input.EditorId == Guid.Empty) return Error(400, "Editor non valido.");
+        if (input.EditorId == Guid.Empty) return Error(400, "web.error.invalidEditor");
         await edit.WaitAsync(ctx.RequestAborted);
         try
         {
@@ -81,7 +81,7 @@ public sealed partial class RemoteServer
                 var candidate = active ?? new Lease(current, device, input.EditorId, notes.CreateEditor());
                 var access = await current.OpenAsync(candidate.Editor);
                 if (access == NotesAccess.Unavailable)
-                    return Error(409, "Impossibile leggere le note. Aprile sul PC per controllare il formato.");
+                    return Error(409, "web.error.noteRead");
                 if (access == NotesAccess.Editing) lease = active = candidate;
                 await candidate.Editor.InvokeAsync(() =>
                 {
@@ -96,7 +96,7 @@ public sealed partial class RemoteServer
                 {
                     case "update":
                         if (input.Sequence != active.Sequence + 1) return Conflict();
-                        if (!ValidDocument(input.Document)) return Error(400, "Formato delle note non valido.");
+                        if (!ValidDocument(input.Document)) return Error(400, "web.error.noteFormat");
                         await active.Editor.InvokeAsync(() =>
                         {
                             if (!active.Editor.ReadOnly && Authorized(device))
@@ -111,7 +111,7 @@ public sealed partial class RemoteServer
                     case "flush": saved = await current.FlushAsync(active.Editor); break;
                     case "release": saved = await ReleaseLeaseAsync(); break;
                     case "ping": break;
-                    default: return Error(404, "Operazione non disponibile.");
+                    default: return Error(404, "web.error.noteAction");
                 }
             }
 
@@ -120,18 +120,22 @@ public sealed partial class RemoteServer
                 active.LastSeen = Now;
                 editing = !active.Editor.ReadOnly;
             }
-            if (!Authorized(device)) return Error(401, "Dispositivo non autorizzato.");
-            if (session.GetNotes(input.SessionId) != current || session.Current.Notes is not { } state)
+            if (!Authorized(device)) return Error(401, "web.error.deviceUnauthorized");
+            var snapshot = session.Current;
+            if (snapshot.Campaign?.SessionId != input.SessionId || snapshot.Notes is not { } state ||
+                session.GetNotes(input.SessionId) != current)
                 return Conflict();
+            var statusCode = StateUpdates.NoteStatusCode(state, saved);
             return Results.Json(new
             {
-                editing, leaseId = active?.LeaseId, sequence = active?.Sequence ?? 0, state.Revision, document, state.Status,
+                editing, leaseId = active?.LeaseId, sequence = active?.Sequence ?? 0, state.Revision, document,
+                status = WebLocalization.For(snapshot.UiLanguage).Text(statusCode), statusCode,
                 state.Pending, error = !saved || state.Error
             });
         }
         finally { edit.Release(); }
 
-        static IResult Conflict() => Error(409, "L’editor non è più attivo. Riapri le note.");
+        IResult Conflict() => Error(409, "web.error.noteConflict");
     }
 
     private async Task<bool> ReleaseLeaseAsync()

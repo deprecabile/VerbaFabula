@@ -117,7 +117,7 @@ internal static class AntigravityAgentRunner
                 var context = session.HasValue ? conversation?.ResumeContext ?? request.Context : request.Context;
                 // Supply current instructions even when the CLI resumes a conversation with saved instructions.
                 var prompt = $"Istruzioni del ruolo per questa richiesta\n\n{request.Instructions}\n\nContesto della richiesta\n\n{context}";
-                return await CliProcess.RunAsync(start, prompt, token);
+                return await CliProcess.RunAsync(CliProvider.Antigravity, start, prompt, token);
             }
 
             var unchanged = resume.HasValue ? CliSession.CaptureWikiCheck(workspace) : null;
@@ -125,13 +125,13 @@ internal static class AntigravityAgentRunner
             if (resume.HasValue && result.ExitCode != 0 && IsMissingSession(result, resume.Value))
             {
                 if (result.ExitCode == InvalidArgumentsExitCode || unchanged?.Invoke() != true)
-                    throw new InvalidOperationException(CliDiagnostics.Failure(CliProvider.Antigravity,
-                        new(CliFailure.Unknown, result.ExitCode.ToString())));
+                    throw new AppException(CliDiagnostics.Failure(CliProvider.Antigravity,
+                        new(CliFailure.Unknown, result.ExitCode)));
                 resume = null;
                 result = await InvokeAsync(null);
             }
             if (result.ExitCode != 0)
-                throw new InvalidOperationException(DescribeFailure(result, schema is not null));
+                throw new AppException(DescribeFailure(result, schema is not null));
             if (probe is not null)
             {
                 var terminal = AntigravityPermissionProbe.ReadResult(result.Output, workspace, canWrite, probe);
@@ -139,7 +139,7 @@ internal static class AntigravityAgentRunner
                 if (schema is null)
                 {
                     if (PermissionProbe.Field(terminal, "status") != "SUCCESS")
-                        throw new InvalidOperationException(DescribeFailure(result, structuredOutput: true));
+                        throw new AppException(DescribeFailure(result, structuredOutput: true));
                     return new AgentResult(PermissionProbe.Field(terminal, "response") ?? "");
                 }
             }
@@ -147,7 +147,7 @@ internal static class AntigravityAgentRunner
             {
                 var text = result.Output;
                 if (string.IsNullOrWhiteSpace(text))
-                    throw new InvalidDataException("Antigravity ha terminato senza una risposta. Riprova il messaggio.");
+                    throw new AppException(new("agents.responseMissing", ("provider", "Antigravity")));
                 // Text mode prints the response followed by one line ending.
                 if (text.EndsWith("\r\n", StringComparison.Ordinal)) text = text[..^2];
                 else if (text.EndsWith('\n')) text = text[..^1];
@@ -158,7 +158,7 @@ internal static class AntigravityAgentRunner
             if (root.ValueKind != JsonValueKind.Object)
                 throw new JsonException();
             if (CliOutput.ReadString(root.GetProperty("status")) != "SUCCESS")
-                throw new InvalidOperationException(DescribeFailure(result, structuredOutput: true));
+                throw new AppException(DescribeFailure(result, structuredOutput: true));
             var response = root.GetProperty("structured_output");
             if (response.ValueKind != JsonValueKind.Object) throw new JsonException();
             AgentSession? next = null;
@@ -173,11 +173,11 @@ internal static class AntigravityAgentRunner
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            throw new TimeoutException(CliDiagnostics.Timeout(CliProvider.Antigravity, profile.TimeoutSeconds));
+            throw new AppException(CliDiagnostics.Timeout(CliProvider.Antigravity, profile.TimeoutSeconds));
         }
         catch (Exception e) when (e is JsonException or KeyNotFoundException)
         {
-            throw new InvalidDataException("Antigravity ha restituito una risposta di gioco non valida.", e);
+            throw new AppException(new("agents.responseInvalid", ("provider", "Antigravity")), e);
         }
         finally
         {
@@ -208,14 +208,15 @@ internal static class AntigravityAgentRunner
             ReadTerminalStatus(result.Output) is null;
     }
 
-    internal static string DescribeFailure(CliOutput result, bool structuredOutput)
+    internal static AppMessage DescribeFailure(CliOutput result, bool structuredOutput)
     {
         CliFailure kind;
         try { kind = ReadFailure(result, structuredOutput); }
         catch (Exception e) when (e is JsonException or InvalidOperationException) { kind = CliFailure.Unknown; }
-        var reference = kind == CliFailure.Unknown && result.ExitCode != 0 ? result.ExitCode.ToString() : null;
-        var message = CliDiagnostics.Failure(CliProvider.Antigravity, new(kind, reference));
-        return kind == CliFailure.Authentication ? $"{message} Avvia agy nel terminale, accedi e riprova." : message;
+        if (kind == CliFailure.Authentication)
+            return new("agents.antigravityAuthentication", ("provider", "Antigravity"));
+        int? reference = kind == CliFailure.Unknown && result.ExitCode != 0 ? result.ExitCode : null;
+        return CliDiagnostics.Failure(CliProvider.Antigravity, new(kind, reference));
     }
 
     private static CliFailure ReadFailure(CliOutput result, bool structuredOutput)

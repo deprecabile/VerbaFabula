@@ -62,11 +62,11 @@ public sealed class AgentPreferencesStore(string contentRoot, string userDirecto
         var available = CliRegistry.All.Where(cli => found.ContainsKey(cli.Id)).ToArray();
         var selected = CliRegistry.Select(available, settings.Active);
         Volatile.Write(ref discovery, new Discovery(found.ToImmutable(), available.FirstOrDefault()?.Id));
-        string? notice = null;
+        AppMessage? notice = null;
         if (selected != null && settings.Active != selected.Id)
         {
-            notice = $"{CliRegistry.Get(settings.Active).Name} non è disponibile. VerbaFabula usa {selected.Name}. " +
-                "Per mantenere la scelta, premi Salva in Impostazioni IA.";
+            notice = new("agents.providerFallback", ("preferred", CliRegistry.Get(settings.Active).Name),
+                ("selected", selected.Name));
             settings = settings with { Active = selected.Id };
         }
         return new(settings, available, notice);
@@ -89,7 +89,7 @@ public sealed class AgentPreferencesStore(string contentRoot, string userDirecto
         if (snapshot == null && Path.IsPathFullyQualified(profile.Executable)) return profile;
         if (snapshot?.Paths.TryGetValue(provider, out var executable) == true)
             return profile with { Executable = executable };
-        throw new InvalidOperationException($"CLI {CliRegistry.Get(provider).Name} non disponibile. Apri Impostazioni IA.");
+        throw new AppException(new("agents.providerUnavailable", ("provider", CliRegistry.Get(provider).Name)));
     }
 
     public Task<IReadOnlyList<CliModel>> ReadModelsAsync(CliProvider provider, CancellationToken ct) =>
@@ -123,7 +123,7 @@ public sealed class AgentPreferencesStore(string contentRoot, string userDirecto
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            throw new InvalidDataException($"Impossibile leggere le impostazioni IA in {path}.", e);
+            throw new AppException(new("agents.preferencesReadFailed"), e);
         }
         try { return Parse(path, contents, LoadDefaults); }
         catch (JsonException)
@@ -133,7 +133,7 @@ public sealed class AgentPreferencesStore(string contentRoot, string userDirecto
             try { Write(defaults, backup, contents); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                throw new InvalidDataException($"Impossibile ripristinare le impostazioni IA in {path}. Controlla i permessi e lo spazio disponibile.", e);
+                throw new AppException(new("agents.preferencesRestoreFailed"), e);
             }
             return defaults;
         }
@@ -157,7 +157,7 @@ public sealed class AgentPreferencesStore(string contentRoot, string userDirecto
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
         {
-            throw new InvalidDataException($"Configurazione IA non disponibile o non valida in {source}. Controlla i profili IA e i ruoli.", e);
+            throw new AppException(new("agents.configurationInvalid", ("file", Path.GetFileName(source))), e);
         }
     }
 
@@ -177,7 +177,7 @@ public sealed class AgentPreferencesStore(string contentRoot, string userDirecto
             if (cli == null || field.Value.Deserialize<CliProfile>(Json) is not { IsValid: true } profile)
                 throw new JsonException();
             try { profiles.Add(cli.Id, profile.Resolve(directory)); }
-            catch (ArgumentException e) { throw new JsonException("Percorso della CLI non valido.", e); }
+            catch (ArgumentException e) { throw new JsonException(null, e); }
         }
         if (profiles.Count == 0) throw new JsonException();
         if (profiles.Count < CliRegistry.All.Count && defaults != null)
@@ -194,8 +194,12 @@ public sealed class AgentPreferencesStore(string contentRoot, string userDirecto
 
     public void Save(AgentPreferences preferences)
     {
-        if (!preferences.IsValid) throw new InvalidDataException("Impostazioni IA non valide.");
-        lock (FileAccessLock) Write(preferences);
+        if (!preferences.IsValid) throw new AppException(new("agents.preferencesInvalid"));
+        try { lock (FileAccessLock) Write(preferences); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            throw new AppException(new("agents.preferencesSaveFailed"), e);
+        }
     }
 
     private void Write(AgentPreferences preferences, string? backup = null, string? invalidContents = null)
@@ -211,7 +215,7 @@ public sealed class AgentPreferencesStore(string contentRoot, string userDirecto
             else
             {
                 if (File.ReadAllText(path) != invalidContents)
-                    throw new IOException("Le preferenze sono cambiate durante il ripristino. Riprova.");
+                    throw new AppException(new("agents.preferencesChanged"));
                 File.Replace(temporary, path, backup);
             }
         }

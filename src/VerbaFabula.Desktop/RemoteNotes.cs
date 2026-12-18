@@ -26,7 +26,7 @@ internal sealed class RemoteNotes : IRemoteNotes
 
         public void SetReadOnly(bool value) => readOnly = value;
 
-        public NotesDecision ResolveSaveError(string? details)
+        public NotesDecision ResolveSaveError(VerbaFabula.Core.AppMessage? details)
         {
             var dialog = new NotesSaveErrorWindow(details) { Owner = System.Windows.Application.Current.MainWindow };
             dialog.ShowDialog();

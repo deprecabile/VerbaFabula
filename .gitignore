@@ -40,4 +40,4 @@ campagna_*/
 # Ambientazioni personali
 # Ogni ambientazione ufficiale va abilitata esplicitamente.
 /ambientazioni/*
-!/ambientazioni/fantasy/
+!/ambientazioni/high_fantasy/

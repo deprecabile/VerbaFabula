@@ -5,8 +5,10 @@ namespace VerbaFabula.Application;
 public enum NotesAccess { Editing, ReadOnly, Unavailable }
 public enum NotesDecision { Retry, Stay, Discard }
 
-public sealed record NotesState(bool InUse = false, bool Pending = false, bool Error = false,
-    string Status = "Note personali · Escluse dalle richieste IA", long Revision = 0);
+public sealed record NotesState(bool InUse = false, bool Pending = false, bool Error = false, long Revision = 0)
+{
+    public AppMessage Status { get; init; } = new("notes.personal");
+}
 
 // All document operations, including Changed and the autosave timer, use the owner's
 // serialized editor context. Closing the session may originate on another thread.
@@ -17,7 +19,7 @@ public interface INotesEditor
     void LoadDocument(byte[]? rtf);
     byte[] CaptureDocument();
     void SetReadOnly(bool value);
-    NotesDecision ResolveSaveError(string? details);
+    NotesDecision ResolveSaveError(AppMessage? details);
 }
 
 public sealed class SessionNotes
@@ -69,7 +71,7 @@ public sealed class SessionNotes
                         owner = editor;
                         editor.Changed += Changed;
                         editor.SetReadOnly(false);
-                        Status(content is null ? "Note personali · Escluse dalle richieste IA" : "Note salvate", false);
+                        Status(content is null ? new("notes.personal") : new("notes.saved"), false);
                     }
                     return Task.CompletedTask;
                 });
@@ -79,7 +81,7 @@ public sealed class SessionNotes
             {
                 // A failed import must never attach autosave to an empty document.
                 if (owner is null)
-                    publish(this, new(Error: true, Status: "Impossibile aprire note.rtf. Il file è rimasto intatto.", Revision: revision));
+                    publish(this, new(Error: true, Revision: revision) { Status = new("notes.openFailed") });
                 return NotesAccess.Unavailable;
             }
         }
@@ -94,10 +96,10 @@ public sealed class SessionNotes
         revision++;
     }
 
-    private void Status(string text, bool error)
+    private void Status(AppMessage message, bool error)
     {
         bool pending = autosave!.HasPendingChanges;
-        publish(this, new(true, pending, error, text, revision));
+        publish(this, new(true, pending, error, revision) { Status = message });
         if (releaseAfterRetry && !pending && !error)
             _ = ReleaseAfterRetryAsync(owner!);
     }
@@ -135,7 +137,8 @@ public sealed class SessionNotes
                             success = false;
                             return;
                         }
-                        var decision = active.ResolveSaveError(pending.LastError?.Message);
+                        var details = pending.LastError is { } error ? AppMessage.FromException(error) : null;
+                        var decision = active.ResolveSaveError(details);
                         if (decision == NotesDecision.Retry) continue;
                         if (decision == NotesDecision.Discard) break;
                         releaseAfterRetry = false;

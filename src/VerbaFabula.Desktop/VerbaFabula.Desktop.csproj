@@ -10,6 +10,10 @@
     <RootNamespace>VerbaFabula.Desktop</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../localization/NarrativePresentation.cs" Link="Localization/NarrativePresentation.cs" />
+    <EmbeddedResource Include="../../localization/names.json" LogicalName="languages/names.json" />
+    <EmbeddedResource Include="../../localization/*.json" Exclude="../../localization/*.*.json;../../localization/names.json;../../localization/iso.json"
+                      LogicalName="Localization.%(Filename)%(Extension)" />
     <InternalsVisibleTo Include="VerbaFabula.WpfChecks" />
     <!-- Consente ai TextBox di disegnare le lettere selezionate con SelectionTextBrush. -->
     <RuntimeHostConfigurationOption Include="Switch.System.Windows.Controls.Text.UseAdornerForTextboxSelectionRendering" Value="false" />
@@ -19,12 +23,36 @@
     <PackageReference Include="QRCoder" Version="1.9.0" GeneratePathProperty="true" />
     <EmbeddedResource Include="$(PkgQRCoder)/LICENSE.txt" LogicalName="Licenses/QRCoder.txt" />
     <ProjectReference Include="../VerbaFabula.Agents/VerbaFabula.Agents.csproj" />
-    <!-- A distribution includes only the shipped setting, even when the local catalog contains personal worlds. -->
-    <Content Condition="'$(StageAllSettings)' != 'true'" Include="../../ambientazioni/fantasy/ambientazione.json;../../ambientazioni/fantasy/personaggio.md"
-             Link="ambientazioni/fantasy/%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
-    <Content Condition="'$(StageAllSettings)' != 'true'" Include="../../ambientazioni/fantasy/wiki/**/*.md"
-             Link="ambientazioni/fantasy/wiki/%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
-    <Content Include="../../agenti.settings.json;../../LICENSE" Link="%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../agenti.settings.json;../../LICENSE;../../localization/Unicode-LICENSE.txt" Link="%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../docs/manuale.md" Link="MANUALE.md" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+
+  <!-- The Windows loader needs this mixed-mode WPF assembly and its two imports together. -->
+  <Target Name="PublishDirectWriteForwarder" AfterTargets="ComputeResolvedFilesToPublishList"
+          Condition="'$(PublishSingleFile)' == 'true'">
+    <ItemGroup>
+      <ResolvedFileToPublish Update="@(ResolvedFileToPublish)"
+                             Condition="'%(RelativePath)' == 'DirectWriteForwarder.dll' Or
+                                        '%(RelativePath)' == 'ijwhost.dll' Or
+                                        '%(RelativePath)' == 'vcruntime140_cor3.dll'"
+                             ExcludeFromSingleFile="true" />
+    </ItemGroup>
+  </Target>
+
+  <!-- Keep the public distribution opt-in, even when personal settings are present. -->
+  <ItemGroup>
+    <OfficialSetting Include="high_fantasy" />
+  </ItemGroup>
+  <Target Name="IncludeOfficialSettings" BeforeTargets="AssignTargetPaths"
+          Condition="'$(StageAllSettings)' != 'true'" Outputs="%(OfficialSetting.Identity)">
+    <PropertyGroup>
+      <SettingRoot>ambientazioni/%(OfficialSetting.Identity)</SettingRoot>
+    </PropertyGroup>
+    <ItemGroup>
+      <OfficialFile Include="../../$(SettingRoot)/%(NarrativeLanguage.Identity)/ambientazione.json;../../$(SettingRoot)/%(NarrativeLanguage.Identity)/personaggio.md;../../$(SettingRoot)/%(NarrativeLanguage.Identity)/wiki/**/*.md" />
+      <Content Include="@(OfficialFile)"
+               Link="$([MSBuild]::MakeRelative('$(MSBuildProjectDirectory)/../..', '%(OfficialFile.FullPath)'))"
+               CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
 </Project>

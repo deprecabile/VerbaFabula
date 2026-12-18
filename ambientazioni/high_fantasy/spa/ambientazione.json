@@ -1,0 +1,16 @@
+{
+  "formatVersion": 2,
+  "language": "spa",
+  "title": "Las Tierras de las Siete Mareas",
+  "description": "En Oria, nueve pueblos habitan tres continentes bañados por cuatro grandes océanos. Tu historia comienza en el vado de Veyra, donde las mareas del Mare di Sal remontan el río.",
+  "startLocation": "veyra",
+  "calendar": "gregorian",
+  "startYear": 6541,
+  "properNames": [
+    "Oria", "Veyra", "Meridia", "Leth", "Dorven", "Principato delle Scale", "Isole di Rame",
+    "Auren", "Sahen", "Tirava", "Mare di Sal", "Oceano d'Ambra", "Oceano dei Tuoni",
+    "Oceano del Vespro", "Oceano Boreale", "Talva", "Sera Olmi", "Oris", "Neme",
+    "Casa dell'Argine", "Molo della Corda", "Loggia dei Misuratori", "Taverna del Salice"
+  ],
+  "defaultCharacter": "Iria del Guado"
+}

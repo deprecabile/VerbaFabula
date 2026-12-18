@@ -7,6 +7,7 @@ using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using VerbaFabula.Application;
+using VerbaFabula.Core;
 
 namespace VerbaFabula.Desktop;
 
@@ -29,7 +30,7 @@ public partial class NotesPanel : UserControl, INotesEditor
     Task INotesEditor.InvokeAsync(Func<Task> action) =>
         Dispatcher.CheckAccess() ? action() : Dispatcher.InvokeAsync(action).Task.Unwrap();
 
-    NotesDecision INotesEditor.ResolveSaveError(string? details)
+    NotesDecision INotesEditor.ResolveSaveError(AppMessage? details)
     {
         var dialog = new NotesSaveErrorWindow(details) { Owner = Window.GetWindow(this) };
         dialog.ShowDialog();
@@ -113,7 +114,7 @@ public partial class NotesPanel : UserControl, INotesEditor
     internal static void ValidateRtf(ReadOnlySpan<byte> rtf)
     {
         if (!rtf.StartsWith("{\\rtf1"u8) || rtf.Length < 7 || char.IsAsciiLetterOrDigit((char)rtf[6]))
-            throw new InvalidDataException("Il formato degli appunti non è valido.");
+            throw new InvalidDataException(Loc.T("desktop.notes.invalidRtf"));
 
         // WPF can recover partial RTF. Require the complete outer group before importing it.
         int depth = 1;
@@ -131,7 +132,7 @@ public partial class NotesPanel : UserControl, INotesEditor
 
                 ReadOnlySpan<byte> word = rtf[start..index];
                 if (word.SequenceEqual("bin"u8) || word.SequenceEqual("pict"u8) || word.SequenceEqual("object"u8))
-                    throw new InvalidDataException("Gli appunti contengono elementi incorporati non supportati.");
+                    throw new InvalidDataException(Loc.T("desktop.notes.embeddedRtf"));
 
                 index--;
             }
@@ -144,13 +145,13 @@ public partial class NotesPanel : UserControl, INotesEditor
                 foreach (byte trailing in rtf[(index + 1)..])
                 {
                     if (trailing is not ((byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n'))
-                        throw new InvalidDataException("Il formato degli appunti non è valido.");
+                        throw new InvalidDataException(Loc.T("desktop.notes.invalidRtf"));
                 }
 
                 return;
             }
         }
 
-        throw new InvalidDataException("Il documento degli appunti è incompleto.");
+        throw new InvalidDataException(Loc.T("desktop.notes.incompleteRtf"));
     }
 }

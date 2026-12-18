@@ -1,5 +1,8 @@
 using System.Text;
 using System.Xml.Linq;
+using Microsoft.AspNetCore.Http;
+using VerbaFabula.Core;
+using VerbaFabula.Localization;
 
 namespace VerbaFabula.Web;
 
@@ -7,15 +10,26 @@ public sealed partial class RemoteServer
 {
     private sealed record Asset(byte[] Bytes, string Type);
     private static readonly Lazy<Dictionary<string, Asset>> Assets = new(ReadAssets);
+    private WebLocalization Localization => WebLocalization.For(session.Current.UiLanguage);
+
+    private IResult LocalizedAsset(string path)
+    {
+        var localization = Localization;
+        var asset = Assets.Value[path];
+        var content = localization.Render(Encoding.UTF8.GetString(asset.Bytes));
+        return Results.Text(content, asset.Type, Encoding.UTF8);
+    }
 
     public static void VerifyAssets()
     {
         string[] paths = ["/", "/app.css", "/web.js", "/updates.js", "/reading.js", "/notes.js",
             "/palette.css", "/manifest.webmanifest", "/app-192.png", "/app-512.png",
-            "/setup.html", "/setup.css", "/setup.js"];
+            "/setup.html", "/setup.css", "/setup.js", "/locale.js"];
         foreach (var path in paths)
             if (!Assets.Value.TryGetValue(path, out var asset) || asset.Bytes.Length == 0)
-                throw new InvalidDataException($"Risorsa web mancante: {path}");
+                throw new AppException(new AppMessage("web.server.assetMissing", ("path", path)));
+        _ = WebLocalization.For("eng");
+        _ = NarrativePresentation.NativeName("eng");
     }
 
     private static Dictionary<string, Asset> ReadAssets()
@@ -32,7 +46,7 @@ public sealed partial class RemoteServer
                 ".webmanifest" => "application/manifest+json",
                 ".png" => "image/png",
                 ".svg" => "image/svg+xml",
-                _ => throw new InvalidDataException("Tipo di risorsa web inatteso.")
+                _ => throw new AppException(new AppMessage("web.server.assetType"))
             };
             using var input = assembly.GetManifestResourceStream(name)!;
             using var output = new MemoryStream();

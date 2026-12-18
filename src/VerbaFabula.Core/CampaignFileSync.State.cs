@@ -61,7 +61,7 @@ internal sealed partial class CampaignFileSync
         foreach (var plot in data.Plots)
         {
             string name = "trame/" + PlotFileName(plot.Id);
-            if (!plots.Add(name)) throw new InvalidDataException("ID trama duplicato.");
+            if (!plots.Add(name)) throw AppMessage.Invalid("save.plots");
             files.Add(name, FileContent.Json(plot, SettingPackage.Json));
         }
 
@@ -84,15 +84,15 @@ internal sealed partial class CampaignFileSync
 
     private static void CheckRevision(CampaignData data, CampaignData current)
     {
-        if (data.CampaignId != current.CampaignId || data.Revision != current.Revision || data.UpdatedAt != current.UpdatedAt)
-            throw new InvalidOperationException("Questa campagna è stata aggiornata. Riaprila per leggere l’ultimo turno.");
+        if (data.Language != current.Language || data.CampaignId != current.CampaignId || data.Revision != current.Revision || data.UpdatedAt != current.UpdatedAt)
+            throw AppMessage.Refused("save.changed");
         if (data.CommittedFiles is not { } expected || current.CommittedFiles is { } actual &&
             (expected.Count != actual.Count || expected.Any(pair => actual.GetValueOrDefault(pair.Key) != pair.Value)))
             throw Conflict();
     }
 
     private static InvalidDataException Conflict() =>
-        new("Conflitto nel salvataggio. Un file della campagna è stato modificato all’esterno del gioco.");
+        AppMessage.Invalid("save.conflict");
 
     private static string Digest(string path)
     {
@@ -101,7 +101,7 @@ internal sealed partial class CampaignFileSync
     }
 
     private static T Decode<T>(Stream file, JsonSerializerOptions options) =>
-        JsonSerializer.Deserialize<T>(file, options) ?? throw new InvalidDataException("File della campagna vuoto.");
+        JsonSerializer.Deserialize<T>(file, options) ?? throw AppMessage.Invalid("save.invalid");
 
     private static CampaignData ReadMetadata(string path)
     {
@@ -118,17 +118,18 @@ internal sealed partial class CampaignFileSync
 
     private static void ValidateMetadata(CampaignData data)
     {
-        if (data.Revision <= 0 || data.UpdatedAt == default || data.CampaignId == Guid.Empty ||
+        if (data.Language is not { IsValid: true } || data.Terms is null || data.Setting?.Language != data.Language.Code ||
+            data.Revision <= 0 || data.UpdatedAt == default || data.CampaignId == Guid.Empty ||
             string.IsNullOrWhiteSpace(data.Setting?.Title) || string.IsNullOrWhiteSpace(data.CharacterName) ||
             !Enum.IsDefined(data.Phase))
-            throw new InvalidDataException("Dati della campagna non validi.");
+            throw AppMessage.Invalid("save.invalid");
     }
 
     private static void ValidateHistory(CampaignHistory history)
     {
         if (history?.Turni is null || history.Turni.Any(turn => turn is null || turn.Scambi is null ||
             turn.Scambi.Any(exchange => exchange is null)))
-            throw new InvalidDataException("Storico della campagna non valido.");
+            throw AppMessage.Invalid("save.history");
     }
 
     // Hash the handle we decode so a later edit cannot become the caller's baseline.
@@ -138,7 +139,7 @@ internal sealed partial class CampaignFileSync
         (T Value, string Hash) Read<T>(string name, Func<Stream, T> decode)
         {
             if (!sources.TryGetValue(name, out var path))
-                throw new InvalidDataException("File della campagna mancante.");
+                throw AppMessage.Invalid("save.invalid");
             using var file = FileContent.OpenRead(path);
             var hash = Convert.ToHexString(SHA256.HashData(file));
             file.Position = 0;
@@ -164,7 +165,7 @@ internal sealed partial class CampaignFileSync
         {
             var (plot, hash) = Read(name, file => Decode<Plot>(file, SettingPackage.Json));
             if (name != "trame/" + PlotFileName(plot.Id))
-                throw new InvalidDataException("Nome del file di trama non valido.");
+                throw AppMessage.Invalid("save.plots");
             plots.Add(plot);
             baseline.Add(name, hash);
         }
@@ -178,31 +179,34 @@ internal sealed partial class CampaignFileSync
     private static void ValidateCharacter(CampaignData data, IReadOnlyDictionary<string, string> wiki)
     {
         ProtagonistWiki.Validate(wiki, data.Phase is CampaignPhase.Character or CampaignPhase.AwaitingAnswer
-            ? null : data.CharacterName);
+            ? null : data.CharacterName, data.Terms);
     }
 
     private static void ValidateProgress(CampaignData data)
     {
         // A well-formed but incomplete snapshot must never displace a recoverable one.
         var turns = data.History.Turni;
+        if (SceneValidation.IsGregorian(data.Setting.Calendar) && data.Scene is { } scene &&
+            !SceneValidation.GregorianMonths.Contains(scene.Month))
+            throw AppMessage.Invalid("scene.date");
         if (data.Turn < 0 || (data.Turn > 0) != (data.Phase == CampaignPhase.Playing) ||
             (data.Turn == 0) != (data.Scene == null) ||
             (turns.LastOrDefault()?.Turno ?? 0) != data.Turn || turns.LastOrDefault()?.Scene != data.Scene ||
             turns.Count(t => t.Turno > 0) != data.Turn)
-            throw new InvalidDataException("Storico della campagna non coerente con la scena salvata.");
+            throw AppMessage.Invalid("save.history");
         if (data.PlotIds == null || !data.PlotIds.SequenceEqual(data.Plots.Select(p => p.Id).Order(StringComparer.Ordinal)) ||
             data.FollowedPlots == null || data.ReviewedArcIds == null ||
             data.FollowedPlots.Concat(data.ReviewedArcIds).Except(data.PlotIds).Any() ||
             (data.PendingPremise != null && (data.Phase != CampaignPhase.Opening ||
                 string.IsNullOrWhiteSpace(data.PendingPremise) || data.Plots.Any(p => p.Kind == "arc"))))
-            throw new InvalidDataException("Trame della campagna incomplete o non coerenti.");
+            throw AppMessage.Invalid("save.plots");
     }
 
     private static string PlotFileName(string id)
     {
         // The prefix also avoids Windows device names.
         if (id is null || !Regex.IsMatch(id, @"\A[A-Za-z0-9_-]{1,120}\z"))
-            throw new InvalidDataException("ID trama non valido.");
+            throw AppMessage.Invalid("save.plots");
         return $"trama_{id}.json";
     }
 

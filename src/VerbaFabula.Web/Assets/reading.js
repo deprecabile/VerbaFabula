@@ -1,9 +1,17 @@
+import { language, text as translate } from "./locale.js";
+
 const byId = id => document.getElementById(id);
 
 function element(tag, text, css) {
     const el = document.createElement(tag);
     if (text) el.textContent = text;
     if (css) el.className = css;
+    return el;
+}
+
+function translated(el, key) {
+    el.dataset.i18n = key;
+    el.textContent = translate(key);
     return el;
 }
 
@@ -31,9 +39,11 @@ function paragraphs(parent, text, chat = false) {
             const kind = /^\d/.test(item[1]) ? "ol" : "ul";
             if (list?.localName !== kind) {
                 list = element(kind);
+                list.dir = "auto";
                 parent.append(list);
             }
             const li = element("li");
+            li.dir = "auto";
             formatLine(li, item[2], chat);
             list.append(li);
             continue;
@@ -42,6 +52,7 @@ function paragraphs(parent, text, chat = false) {
         if (!line.trim()) continue;
         const heading = !chat && /^(#{1,6})\s+(.+)/.exec(line);
         const block = element(heading ? (heading[1].length === 1 ? "h3" : "h4") : "p");
+        block.dir = "auto";
         formatLine(block, heading ? heading[2] : line, chat);
         parent.append(block);
     }
@@ -56,7 +67,9 @@ let journalText = "";
 export function clearDocuments() {
     pages = [];
     journalText = "";
-    byId("name").textContent = "";
+    const name = byId("name");
+    delete name.dataset.i18n;
+    name.textContent = "";
     sections.replaceChildren();
     character.replaceChildren();
     journal.replaceChildren();
@@ -65,22 +78,32 @@ export function clearDocuments() {
 function renderSection(page) {
     const block = element("section");
     const text = page.markdown.replace(/<!--[\s\S]*?-->/g, "").trim();
-    if (!text.startsWith("# ")) block.append(element("h3", page.title));
+    if (!text.startsWith("# ")) {
+        const heading = element("h3", page.title);
+        heading.dir = "auto";
+        block.append(heading);
+    }
     paragraphs(block, text);
-    if (!page.hasContent) block.append(element("p", "Ancora da scoprire.", "empty"));
+    if (!page.hasContent) block.append(translated(element("p", "", "empty"), "web.client.undiscovered"));
     return block;
 }
 
 function showPages() {
     const shown = sections.value === "all" ? pages : [pages[Number(sections.value)]];
     character.replaceChildren(...shown.map(renderSection));
-    if (!shown.length) character.append(element("p", "La scheda si compila mentre il protagonista prende forma.", "empty"));
+    if (!shown.length) character.append(translated(element("p", "", "empty"), "web.client.emptySheet"));
     character.scrollTop = 0;
 }
 sections.onchange = showPages;
 
 export function showDocuments(campaign, reset, changes) {
-    if (reset || "characterName" in changes) byId("name").textContent = campaign.characterName || "Protagonista";
+    if (reset || "characterName" in changes) {
+        const name = byId("name");
+        if (campaign.characterName) {
+            delete name.dataset.i18n;
+            name.textContent = campaign.characterName;
+        } else translated(name, "web.client.protagonist");
+    }
     const next = campaign.characterSections;
     if (!reset && changes.sectionChanges) {
         const scroll = character.scrollTop;
@@ -96,8 +119,12 @@ export function showDocuments(campaign, reset, changes) {
         const previous = reset ? null : pages[Number(sections.value)]?.title;
         const scroll = reset ? 0 : character.scrollTop;
         pages = next;
-        sections.replaceChildren(new Option("Scheda completa", "all"));
-        pages.forEach((page, i) => sections.add(new Option(page.title, String(i), false, page.title === previous)));
+        sections.replaceChildren(translated(new Option("", "all"), "web.client.fullSheet"));
+        pages.forEach((page, i) => {
+            const option = new Option(page.title, String(i), false, page.title === previous);
+            option.dir = "auto";
+            sections.add(option);
+        });
         showPages();
         character.scrollTop = scroll;
     }
@@ -110,7 +137,7 @@ export function showDocuments(campaign, reset, changes) {
         } else {
             journal.replaceChildren();
             if (campaign.journal.trim()) paragraphs(journal, campaign.journal);
-            else journal.append(element("p", "Qui troverai le tue scoperte e le missioni emerse durante la storia.", "empty"));
+            else journal.append(translated(element("p", "", "empty"), "web.client.emptyJournal"));
         }
         journalText = campaign.journal;
         journal.scrollTop = scroll;
@@ -121,15 +148,15 @@ export function conversation(id, send, clear) {
     const panel = byId(id);
     const advisor = id === "advise";
     panel.append(byId("chatTemplate").content.cloneNode(true));
-    const title = advisor ? "Consulente" : "Game Master";
-    panel.querySelector("h2").textContent = title;
+    const title = advisor ? "web.ui.advisor" : "web.ui.master";
+    translated(panel.querySelector("h2"), title);
     const log = panel.querySelector("article");
-    log.setAttribute("aria-label", title);
+    log.dataset.i18nAriaLabel = title;
     const input = panel.querySelector("textarea");
-    input.placeholder = advisor ? "Chiedi un consiglio a tempo fermo…" : "Descrivi la tua prossima azione…";
-    input.setAttribute("aria-label", advisor ? "Domanda per il Consulente" : "Azione per il Game Master");
+    input.dataset.i18nPlaceholder = advisor ? "web.client.advicePlaceholder" : "web.client.actionPlaceholder";
+    input.dataset.i18nAriaLabel = advisor ? "web.client.adviceLabel" : "web.client.actionLabel";
     const submit = panel.querySelector(".compose button");
-    submit.setAttribute("aria-label", advisor ? "Chiedi consiglio" : "Invia azione");
+    submit.dataset.i18nAriaLabel = advisor ? "web.client.sendAdvice" : "web.client.sendAction";
     const clearButton = panel.querySelector(".clear");
     clearButton.hidden = !advisor;
     clearButton.onclick = clear;
@@ -140,7 +167,7 @@ export function conversation(id, send, clear) {
     const hits = lookup.querySelector("output");
     let matches = [], cursor = 0, lines = [], enabled = false, follow = true;
 
-    function jump(step = 0) {
+    function jump(step = 0, scrollIntoView = true) {
         log.querySelector(".found")?.classList.remove("found");
         next.disabled = previous.disabled = matches.length < 2;
         const total = matches.length;
@@ -148,14 +175,15 @@ export function conversation(id, send, clear) {
         if (total) {
             cursor = (cursor + step + total) % total;
             matches[cursor].classList.add("found");
-            matches[cursor].scrollIntoView({ block: "center" });
+            if (scrollIntoView) matches[cursor].scrollIntoView({ block: "center" });
         }
     }
-    function find() {
-        const needle = query.value.toLocaleLowerCase("it").trim();
-        matches = needle ? [...log.children].filter(el => el.textContent.toLocaleLowerCase("it").includes(needle)) : [];
-        cursor = 0;
-        jump();
+    function find(keepPosition = false) {
+        const current = matches[cursor];
+        const needle = query.value.toLocaleLowerCase(language).trim();
+        matches = needle ? [...log.children].filter(el => el.textContent.toLocaleLowerCase(language).includes(needle)) : [];
+        cursor = keepPosition ? Math.max(matches.indexOf(current), 0) : 0;
+        jump(0, !keepPosition);
     }
     search.onclick = () => {
         lookup.hidden = !lookup.hidden;
@@ -164,8 +192,8 @@ export function conversation(id, send, clear) {
         else query.focus();
         find();
     };
-    query.oninput = find;
-    query.onkeydown = e => { if (e.key === "Enter") jump(e.shiftKey ? -1 : 1); };
+    query.oninput = () => find();
+    query.onkeydown = e => { if (e.key === "Enter" && !e.isComposing) jump(e.shiftKey ? -1 : 1); };
     previous.onclick = () => jump(-1);
     next.onclick = () => jump(1);
     function allow() { submit.disabled = !enabled || !input.value.trim(); }
@@ -192,6 +220,7 @@ export function conversation(id, send, clear) {
     new ResizeObserver(scroll).observe(log);
 
     return {
+        localize() { if (query.value) find(true); },
         enable(value, canClear) {
             enabled = value;
             clearButton.disabled = !canClear;
@@ -216,20 +245,23 @@ export function conversation(id, send, clear) {
             const start = appendFrom ?? lines.length;
             if (!start) {
                 log.replaceChildren();
-                if (!history.length) log.append(element("p", advisor ?
-                    "Chiedi aiuto per interpretare gli indizi senza far avanzare il turno." :
-                    "La scena iniziale comparirà qui.", "empty"));
+                if (!history.length) log.append(translated(element("p", "", "empty"),
+                    advisor ? "web.client.emptyAdvice" : "web.client.emptyAction"));
             }
             lines = history;
             if (start === history.length) return;
             const fragment = document.createDocumentFragment();
             for (let index = start; index < history.length; index++) {
                 const { speaker, text } = history[index];
-                const mine = speaker === "Giocatore";
+                const mine = speaker === "player";
                 const message = element("div", "", mine ? "message mine" : "message");
-                message.append(element("b", mine ? "Tu" : speaker));
-                if (mine) message.append(element("p", text));
-                else paragraphs(message, text, true);
+                const label = mine ? "web.client.player" : speaker === "advisor" ? "web.ui.advisor" : "web.ui.master";
+                message.append(translated(element("b"), label));
+                if (mine) {
+                    const paragraph = element("p", text);
+                    paragraph.dir = "auto";
+                    message.append(paragraph);
+                } else paragraphs(message, text, true);
                 fragment.append(message);
             }
             log.append(fragment);

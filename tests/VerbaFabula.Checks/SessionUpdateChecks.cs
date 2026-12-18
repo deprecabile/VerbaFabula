@@ -22,13 +22,13 @@ internal static class SessionUpdateChecks
             JsonSerializer.SerializeToUtf8Bytes(StateUpdates.Project(update), JsonSerializerOptions.Web);
 
         var campaign = new PlayingCampaign(Guid.NewGuid(), "Isola", 1, "Ada", 500, CampaignPhase.Playing, false,
-            new("porto", "Porto", 1, "Giugno", 1243, "18:35", 12, "Pioggia"),
+            new("porto", "Porto", 1, "6", 1243, "18:35", 12, "Pioggia"),
             "Diario precedente 📖", [.. Enumerable.Range(1, 500).SelectMany(i => new ChatLine[]
             {
-                new("Giocatore", $"Osservo il porto al turno {i}."),
-                new("Game Master", $"Sul molo della città arriva la nave numero {i}.")
-            })], [new("Consulente", "Parere iniziale")],
-            [new("riservato-1", "Biografia", "Una corriera.", true), new("riservato-2", "Borsa", "Una moneta.", true)]);
+                new("player", $"Osservo il porto al turno {i}."),
+                new("gm", $"Sul molo della città arriva la nave numero {i}.")
+            })], [new("advisor", "Parere iniziale")],
+            [new("riservato-1", "Biografia", "Una corriera.", true), new("riservato-2", "Borsa", "Una moneta.", true)]) { Language = new("ita") };
         Publish(campaign, new());
         var initial = Read();
         Check(initial.IsFull && Read(initial.Cursor).GameChat == default, "prima lettura e stato immutato");
@@ -37,7 +37,7 @@ internal static class SessionUpdateChecks
             Turn = 501,
             Scene = campaign.Scene! with { Time = "18:36" },
             Journal = campaign.Journal + "\n\nIl molo è chiuso.",
-            GameChat = [.. campaign.GameChat, new("Giocatore", "Cerco Lia."), new("Game Master", "Lia è sul molo.")],
+            GameChat = [.. campaign.GameChat, new("player", "Cerco Lia."), new("gm", "Lia è sul molo.")],
             AdvisorChat = [.. campaign.AdvisorChat],
             CharacterSections = [campaign.CharacterSections[0], campaign.CharacterSections[1] with { Markdown = "Due monete." }]
         };
@@ -65,7 +65,7 @@ internal static class SessionUpdateChecks
             !note.SectionsChanged && !note.GameChat.Changed && !note.Journal.Changed, "solo revisione note");
         var cleared = next with { AdvisorChat = [] };
         Publish(cleared);
-        var replaced = cleared with { AdvisorChat = [new("Consulente", "Nuovo parere")],
+        var replaced = cleared with { AdvisorChat = [new("advisor", "Nuovo parere")],
             Journal = "Diario riscritto", Scene = null, CharacterSections = [] };
         Publish(replaced);
         var after = Read(update.Cursor);
@@ -75,7 +75,7 @@ internal static class SessionUpdateChecks
         Check(patch.GetProperty("scene").ValueKind == JsonValueKind.Null &&
             patch.GetProperty("advisorChat")[0].GetProperty("text").GetString() == "Nuovo parere" &&
             !patch.TryGetProperty("advisorChatAppend", out _), "sostituzione e azzeramento esplicito");
-        Publish(replaced with { GameChat = replaced.GameChat.SetItem(0, new("Giocatore", "Correzione")) });
+        Publish(replaced with { GameChat = replaced.GameChat.SetItem(0, new("player", "Correzione")) });
         Check(Read(after.Cursor).GameChat == new SequenceChange(true), "correzione a parità di lunghezza");
         for (int i = 0; i < SessionUpdates.Capacity; i++) Publish(state.Campaign, new(Revision: i));
         Check(Read(after.Cursor).IsFull && Read(Guid.NewGuid()).IsFull, "cursori scaduti e sconosciuti");

@@ -66,7 +66,7 @@ internal sealed partial class RemoteNetwork
         var now = DateTimeOffset.UtcNow;
         var expires = new DateTimeOffset(authority.NotAfter.ToUniversalTime()).AddMinutes(-1);
         if (expires <= now.AddDays(1))
-            throw new InvalidOperationException("La CA locale sta per scadere. Rinnova la configurazione HTTPS.");
+            throw new RemoteFailure("remote.expiration");
         if (expires > now.AddDays(90)) expires = now.AddDays(90);
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var request = new CertificateRequest($"CN={host}", key, HashAlgorithmName.SHA256);

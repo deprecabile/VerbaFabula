@@ -6,7 +6,7 @@ namespace VerbaFabula.Core;
 
 public sealed partial class GameEngine
 {
-    private int ReviewInterval(out string? warning)
+    private int ReviewInterval(out AppMessage? warning)
     {
         const int fallback = 25;
         warning = null;
@@ -24,7 +24,7 @@ public sealed partial class GameEngine
             return fallback;
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) { }
-        warning = $"Controlla {configuration}. wikiReviewIntervalTurns deve essere un intero positivo. Uso {fallback} turni.";
+        warning = new("engine.interval", ("count", fallback));
         return fallback;
     }
 
@@ -36,22 +36,26 @@ public sealed partial class GameEngine
         store.UpdateAsync(data, async () =>
         {
             var closedArcs = UnreviewedArcs(data.Plots, data).ToArray();
+            var terms = data.Terms;
             var context = new
             {
+                campaignLanguage = data.Language, nameLabel = terms.NameLabel,
+                reasonLabel = terms["reasonLabel"], sourcesLabel = terms["sourcesLabel"], turnLabel = terms["turnLabel"],
                 world = data.Setting.Title, wiki = WikiContext(data),
                 correctionPage = "wiki/" + CorrectionPage(data.Turn),
                 data.Setting.Calendar, data.Setting.StartYear, data.Turn, data.Scene, data.LocationId, data.LocationName,
                 data.CharacterName, data.LastWikiReviewTurn, closedArcs,
-                recentScenes = RecentScenes(data, 12), issues = CampaignWiki.Inspect(data.Wiki)
+                recentScenes = RecentScenes(data, 12), issues = CampaignWiki.Inspect(data.Wiki, terms)
             };
             using var workspace = CampaignWorkspace.Open(data, AgentRole.WikiCurator);
-            var (review, _) = await AskAsync<CuratorReply>(workspace, AgentRole.WikiCurator, context, CuratorSchema, ct);
+            var (review, _) = await AskAsync<CuratorReply>(data, workspace, AgentRole.WikiCurator, context, CuratorSchema, ct);
             if (!review.Completed)
-                throw new InvalidDataException("Il Curatore non ha completato la verifica.");
+                throw AppMessage.Invalid("engine.review");
             var pages = DocumentCorrections(data, workspace.ReadWiki(data, review.RemovePages));
             return data with
             {
-                Wiki = CampaignWiki.RecordChanges(data.Wiki, pages, data.Turn, data.Scene!, AgentRole.WikiCurator),
+                Wiki = CampaignWiki.RecordChanges(data.Wiki, pages, data.Turn, data.Scene!, AgentRole.WikiCurator,
+                    terms, data.Setting.Calendar),
                 PendingWikiReview = false, LastWikiReviewTurn = data.Turn,
                 ReviewedArcIds = [.. data.ReviewedArcIds, .. closedArcs]
             };
@@ -70,21 +74,24 @@ public sealed partial class GameEngine
         if (changed.Length == 0)
         {
             if (pages.ContainsKey(path) && !data.Wiki.ContainsKey(path))
-                throw new InvalidDataException("Il resoconto non corrisponde a modifiche della scheda.");
+                throw AppMessage.Invalid("engine.report");
             return pages;
         }
 
         if (!pages.TryGetValue(path, out var report) || data.Wiki.ContainsKey(path))
-            throw new InvalidDataException($"Manca il resoconto delle correzioni in {path}.");
+            throw AppMessage.Invalid("engine.report");
         var blocks = Regex.Split(report.ReplaceLineEndings("\n"), @"(?m)^##[ \t]+").Skip(1)
             .Select(block => block.Split('\n').Select(line => line.Trim()).ToArray()).ToArray();
+        var terms = data.Terms;
+        var reason = terms["reasonLabel"] + ":";
+        var sources = terms["sourcesLabel"] + ":";
         foreach (var file in changed)
         {
             if (!blocks.Any(block => block[0].Trim('`') == file &&
-                block.Any(line => Regex.IsMatch(line, @"^Motivazione:\s*\S", RegexOptions.IgnoreCase)) &&
-                block.Any(line => line.StartsWith("Fonti:", StringComparison.OrdinalIgnoreCase) &&
-                    HasSource(line["Fonti:".Length..], data))))
-                throw new InvalidDataException($"La correzione di {file} richiede una motivazione e una fonte verificabile.");
+                block.Any(line => line.StartsWith(reason, StringComparison.OrdinalIgnoreCase) && line.Length > reason.Length) &&
+                block.Any(line => line.StartsWith(sources, StringComparison.OrdinalIgnoreCase) &&
+                    HasSource(line[sources.Length..], data))))
+                throw AppMessage.Invalid("engine.report");
         }
 
         const string index = "privata/indice.md";
@@ -92,16 +99,19 @@ public sealed partial class GameEngine
         var revision = data.Revision + 1;
         var result = new Dictionary<string, string>(pages, StringComparer.Ordinal)
         {
-            [path] = $"# Correzioni del protagonista · Turno {data.Turn} · Revisione {revision}\n\n{report}"
+            [path] = $"# {terms.Format("correctionTitle", data.Turn, revision)}\n\n{report}"
         };
         if (!CampaignWiki.HasLink(index, pages[index], relative))
-            result[index] = pages[index].TrimEnd() + $"\n\n- [Correzioni del protagonista, turno {data.Turn}]({relative}) — Revisione {revision}.\n";
+            result[index] = pages[index].TrimEnd() +
+                $"\n\n- [{terms.Format("correctionLink", data.Turn)}]({relative}) — {terms.Format("revision", revision)}\n";
         return result;
     }
 
     private static bool HasSource(string source, CampaignData data)
     {
-        foreach (Match match in Regex.Matches(source, @"\bturno\s+([0-9]+)\b", RegexOptions.IgnoreCase))
+        var turnLabel = Regex.Escape(data.Terms["turnLabel"]);
+        foreach (Match match in Regex.Matches(source, $@"(?<!\w){turnLabel}\s+([0-9]+)\b",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
             if (int.TryParse(match.Groups[1].Value, out int turn) &&
                 data.History.Turni.Any(t => t.Turno == turn)) return true;
 

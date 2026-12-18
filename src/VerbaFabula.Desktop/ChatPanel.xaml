@@ -5,24 +5,27 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        <Border BorderBrush="{StaticResource Rule}" BorderThickness="0,0,0,1" Padding="20,14">
+        <Border x:Name="Header" BorderBrush="{StaticResource Rule}" BorderThickness="0,0,0,1" Padding="20,14">
             <StackPanel>
                 <WrapPanel>
                     <TextBlock x:Name="TitleBlock" Style="{StaticResource Heading}" FontSize="26" Foreground="{Binding Tag, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
-                    <Button x:Name="ClearChatButton" Content="Svuota chat" Margin="8,0,0,0"
+                    <Button x:Name="ClearChatButton" Content="{local:Tr desktop.chat.clear}" Margin="8,0,0,0"
                             VerticalAlignment="Center" Visibility="Collapsed"
-                            ToolTip="Cancella le domande e le risposte precedenti"/>
+                            ToolTip="{local:Tr desktop.chat.clearTip}"/>
                 </WrapPanel>
                 <TextBlock x:Name="PurposeBlock" Style="{StaticResource Hint}" Margin="0,2,0,0"/>
-                <DockPanel Margin="0,8,0,0">
-                    <Label Content="Cerca nella chat" Target="{Binding ElementName=SearchBox}"
-                           VerticalAlignment="Center" Padding="0,0,8,0"/>
-                    <TextBox x:Name="SearchBox" TextChanged="SearchChanged" AutomationProperties.Name="Cerca nella chat"/>
-                </DockPanel>
+                <Grid Margin="0,8,0,0">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                    <Label Target="{Binding ElementName=SearchBox}" MaxWidth="140"
+                           VerticalAlignment="Center" Padding="0,0,8,0">
+                        <TextBlock Text="{local:Tr desktop.chat.search}" TextWrapping="Wrap"/>
+                    </Label>
+                    <TextBox x:Name="SearchBox" Grid.Column="1" TextChanged="SearchChanged" AutomationProperties.Name="{local:Tr desktop.chat.search}"/>
+                </Grid>
             </StackPanel>
         </Border>
         <Grid Grid.Row="1">
-            <TextBlock x:Name="EmptyBlock" Margin="20" Style="{StaticResource Hint}" VerticalAlignment="Top"/>
+            <TextBlock x:Name="EmptyBlock" Margin="20,8" Style="{StaticResource Hint}" VerticalAlignment="Top"/>
             <ListBox x:Name="History" Margin="20,8" Background="Transparent" BorderThickness="0" IsTabStop="False"
                      ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                      VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
@@ -39,7 +42,7 @@
                     <ListBox.ItemTemplate>
                         <DataTemplate>
                             <StackPanel Margin="0,8,0,10">
-                                <TextBlock Text="{Binding Speaker}" FontWeight="SemiBold" FontSize="13"
+                                <TextBlock Text="{local:Tr speaker., Argument={Binding Speaker}, AppendArgumentToKey=True}" FontWeight="SemiBold" FontSize="13"
                                            Foreground="{StaticResource Cool}" Margin="0,0,0,4"/>
                                 <local:ChatMessageView IsReadOnly="True" IsUndoEnabled="False" IsTabStop="False"
                                                        Background="Transparent" BorderThickness="0" Padding="0"
@@ -61,7 +64,7 @@
                 <Grid Grid.Row="1" Margin="0,6,0,0">
                     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <TextBlock VerticalAlignment="Center" Style="{StaticResource Hint}" FontSize="12"
-                               Text="Maiusc + Invio per andare a capo" Margin="0,0,6,0"/>
+                               Text="{local:Tr desktop.chat.newLine}" Margin="0,0,6,0"/>
                     <Button x:Name="SendButton" Grid.Column="1" Style="{StaticResource Primary}" Click="SendClick"/>
                 </Grid>
             </Grid>

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="it">
+<html lang="{{LANGUAGE}}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
@@ -49,130 +49,132 @@
     </svg>
     <header>
         <div class="brand"><svg aria-hidden="true"><use href="#book"/></svg><span>VerbaFabula</span></div>
-        <span id="connection" role="status">Connessione…</span>
-        <button id="leave" hidden>Campagne</button>
+        <span id="connection" role="status" data-i18n="web.ui.connecting">{{web.ui.connecting}}</span>
+        <button id="leave" hidden data-i18n="web.ui.campaigns">{{web.ui.campaigns}}</button>
     </header>
     <div id="feedback">
         <aside id="agentNotice" role="status" hidden>
-            <span></span><button id="dismissAgentNotice" aria-label="Chiudi avviso sulla CLI attiva">Chiudi</button>
+            <span></span><button id="dismissAgentNotice" data-i18n-aria-label="web.ui.dismissAgent" aria-label="{{web.ui.dismissAgent}}" data-i18n="web.ui.dismiss">{{web.ui.dismiss}}</button>
         </aside>
-        <aside id="notice" role="alert" hidden><span></span><button aria-label="Chiudi avviso">×</button></aside>
+        <aside id="notice" role="alert" hidden><span></span><button data-i18n-aria-label="web.ui.dismissNotice" aria-label="{{web.ui.dismissNotice}}">×</button></aside>
         <div id="progress" role="status" hidden>
             <span id="status"></span>
-            <button id="cancel" hidden>Annulla</button>
-            <button id="prepare" hidden>Riprendi preparazione</button>
+            <button id="cancel" hidden data-i18n="web.ui.cancel">{{web.ui.cancel}}</button>
+            <button id="prepare" hidden data-i18n="web.ui.prepare">{{web.ui.prepare}}</button>
         </div>
     </div>
     <main id="pairing" hidden>
         <div>
             <svg class="map" aria-hidden="true"><use href="#chart"/></svg>
-            <h1>Associa il dispositivo</h1>
-            <p>Verifica che l’indirizzo HTTPS coincida con quello in <strong>Accesso remoto</strong> sul PC. Inserisci il codice temporaneo e, se richiesto, l’identificativo. Poi conferma la richiesta sul PC.</p>
+            <h1 data-i18n="web.ui.pairTitle">{{web.ui.pairTitle}}</h1>
+            <p data-i18n="web.ui.pairIntro">{{web.ui.pairIntro}}</p>
         </div>
         <form id="pair" autocomplete="off">
-            <label id="idLabel">Identificativo di associazione
+            <label id="idLabel"><span data-i18n="web.ui.pairId">{{web.ui.pairId}}</span>
                 <input id="pairId" required autocapitalize="off" spellcheck="false">
             </label>
-            <label>Nome del dispositivo
-                <input id="deviceName" required value="Dispositivo personale" maxlength="40">
+            <label><span data-i18n="web.ui.deviceName">{{web.ui.deviceName}}</span>
+                <input id="deviceName" required data-i18n-value="web.ui.defaultDevice" value="{{web.ui.defaultDevice}}" maxlength="40">
             </label>
-            <label>Codice temporaneo
+            <label><span data-i18n="web.ui.pairCode">{{web.ui.pairCode}}</span>
                 <input id="code" type="text" placeholder="000000" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required>
             </label>
-            <button class="primary">Richiedi accesso</button>
+            <button class="primary" data-i18n="web.ui.requestAccess">{{web.ui.requestAccess}}</button>
             <p id="pairStatus" role="status"></p>
         </form>
     </main>
     <main id="catalog" hidden>
         <div class="title">
-            <h1>Campagne</h1>
+            <h1 data-i18n="web.ui.campaigns">{{web.ui.campaigns}}</h1>
             <svg class="map" aria-hidden="true"><use href="#chart"/></svg>
-            <button id="refresh"><svg aria-hidden="true"><use href="#refresh"/></svg>Aggiorna</button>
+            <button id="refresh"><svg aria-hidden="true"><use href="#refresh"/></svg><span data-i18n="web.ui.refresh">{{web.ui.refresh}}</span></button>
         </div>
         <div class="columns">
             <section>
-                <h2>Continua a giocare</h2>
+                <h2 data-i18n="web.ui.loadTitle">{{web.ui.loadTitle}}</h2>
                 <div id="saves"></div>
             </section>
             <section>
-                <h2>Nuova campagna</h2>
+                <h2 data-i18n="web.ui.createTitle">{{web.ui.createTitle}}</h2>
                 <form id="create" autocomplete="off">
-                    <label>Ambientazione<select id="setting" required></select></label>
-                    <p id="description"></p>
+                    <label><span data-i18n="web.ui.setting">{{web.ui.setting}}</span><select id="setting" required></select></label>
+                    <p id="description" dir="auto"></p>
+                    <p><strong data-i18n="web.ui.campaignLanguage">{{web.ui.campaignLanguage}}</strong> <bdi id="campaignLanguage"></bdi></p>
+                    <p id="translationWarning" data-i18n="web.ui.translationWarning" hidden>{{web.ui.translationWarning}}</p>
                     <fieldset>
-                        <legend>Personaggio</legend>
-                        <label><input type="radio" name="choice" checked id="preset"> <span id="presetName"></span></label>
-                        <label><input type="radio" name="choice" id="custom"> Crea il tuo personaggio</label>
-                        <textarea rows="5" id="character" aria-label="Descrizione del personaggio" placeholder="Chi è il protagonista? Che cosa desidera?" hidden></textarea>
+                        <legend data-i18n="web.ui.character">{{web.ui.character}}</legend>
+                        <label><input type="radio" name="choice" checked id="preset"> <bdi id="presetName"></bdi></label>
+                        <label><input type="radio" name="choice" id="custom"><span data-i18n="web.ui.createCharacter">{{web.ui.createCharacter}}</span></label>
+                        <textarea rows="5" id="character" dir="auto" data-i18n-aria-label="web.ui.characterDescription" aria-label="{{web.ui.characterDescription}}" data-i18n-placeholder="web.ui.characterPlaceholder" placeholder="{{web.ui.characterPlaceholder}}" hidden></textarea>
                     </fieldset>
-                    <button class="primary" id="start">Crea campagna</button>
+                    <button class="primary" id="start" data-i18n="web.ui.create">{{web.ui.create}}</button>
                 </form>
             </section>
         </div>
     </main>
     <main id="game" hidden>
         <div id="scene">
-            <div><h1 id="location"></h1><span id="weather"></span></div>
+            <div><h1 id="location" dir="auto"></h1><span id="weather"></span></div>
             <span id="turn"></span>
         </div>
         <div id="panels">
             <section id="act" class="panel conversation"></section>
             <section id="advise" class="panel conversation" hidden></section>
             <section id="sheet" class="panel" hidden>
-                <div class="tools"><h2 id="name"></h2><select aria-label="Sezione della scheda" id="sections"></select></div>
+                <div class="tools"><h2 id="name" dir="auto"></h2><select data-i18n-aria-label="web.ui.sheetSection" aria-label="{{web.ui.sheetSection}}" id="sections" dir="auto"></select></div>
                 <article id="characterText" tabindex="0"></article>
             </section>
             <section id="journalTab" class="panel" hidden>
-                <div class="tools"><h2>Diario e missioni</h2></div>
+                <div class="tools"><h2 data-i18n="web.ui.journalTitle">{{web.ui.journalTitle}}</h2></div>
                 <article id="journalText" tabindex="0"></article>
             </section>
             <section id="notes" class="panel" hidden>
-                <div class="tools" role="group" aria-label="Formattazione degli appunti">
-                    <button data-format="bold" aria-label="Grassetto"><b>G</b></button>
-                    <button data-format="italic" aria-label="Corsivo"><i>C</i></button>
-                    <button data-format="underline" aria-label="Sottolineato"><u>S</u></button>
-                    <button data-format="insertUnorderedList" aria-label="Elenco puntato">• ≡</button>
-                    <button data-format="insertOrderedList" aria-label="Elenco numerato">1. ≡</button>
+                <div class="tools" role="group" data-i18n-aria-label="web.ui.noteFormat" aria-label="{{web.ui.noteFormat}}">
+                    <button data-format="bold" data-i18n-aria-label="web.ui.bold" aria-label="{{web.ui.bold}}"><b data-i18n="web.ui.boldLetter">{{web.ui.boldLetter}}</b></button>
+                    <button data-format="italic" data-i18n-aria-label="web.ui.italic" aria-label="{{web.ui.italic}}"><i data-i18n="web.ui.italicLetter">{{web.ui.italicLetter}}</i></button>
+                    <button data-format="underline" data-i18n-aria-label="web.ui.underline" aria-label="{{web.ui.underline}}"><u data-i18n="web.ui.underlineLetter">{{web.ui.underlineLetter}}</u></button>
+                    <button data-format="insertUnorderedList" data-i18n-aria-label="web.ui.bulletList" aria-label="{{web.ui.bulletList}}">• ≡</button>
+                    <button data-format="insertOrderedList" data-i18n-aria-label="web.ui.numberList" aria-label="{{web.ui.numberList}}">1. ≡</button>
                 </div>
-                <div id="editor" role="textbox" aria-multiline="true" aria-label="Note personali" contenteditable="false"></div>
+                <div id="editor" dir="auto" role="textbox" aria-multiline="true" data-i18n-aria-label="web.ui.personalNotes" aria-label="{{web.ui.personalNotes}}" contenteditable="false"></div>
                 <div class="notesFooter">
                     <span id="noteStatus" role="status"></span>
-                    <button id="retryNotes" hidden>Riprova</button>
+                    <button id="retryNotes" hidden data-i18n="web.ui.retry">{{web.ui.retry}}</button>
                 </div>
             </section>
         </div>
-        <nav aria-label="Partita">
-            <button data-view="act"><svg aria-hidden="true"><use href="#book"/></svg>Partita</button>
-            <button data-view="advise"><svg aria-hidden="true"><use href="#chat"/></svg>Consulente</button>
-            <button data-view="sheet"><svg aria-hidden="true"><use href="#portrait"/></svg>Scheda</button>
-            <button data-view="journalTab"><svg aria-hidden="true"><use href="#journal"/></svg>Diario</button>
-            <button data-view="notes"><svg aria-hidden="true"><use href="#pencil"/></svg>Note</button>
+        <nav data-i18n-aria-label="web.ui.game" aria-label="{{web.ui.game}}">
+            <button data-view="act"><svg aria-hidden="true"><use href="#book"/></svg><span data-i18n="web.ui.game">{{web.ui.game}}</span></button>
+            <button data-view="advise"><svg aria-hidden="true"><use href="#chat"/></svg><span data-i18n="web.ui.advisor">{{web.ui.advisor}}</span></button>
+            <button data-view="sheet"><svg aria-hidden="true"><use href="#portrait"/></svg><span data-i18n="web.ui.sheet">{{web.ui.sheet}}</span></button>
+            <button data-view="journalTab"><svg aria-hidden="true"><use href="#journal"/></svg><span data-i18n="web.ui.journal">{{web.ui.journal}}</span></button>
+            <button data-view="notes"><svg aria-hidden="true"><use href="#pencil"/></svg><span data-i18n="web.ui.notes">{{web.ui.notes}}</span></button>
         </nav>
     </main>
     <template id="chatTemplate">
         <div class="tools">
             <h2></h2>
-            <button class="clear" hidden>Svuota</button>
-            <button class="find" aria-label="Cerca nella conversazione" aria-expanded="false"><svg aria-hidden="true"><use href="#search"/></svg></button>
+            <button class="clear" hidden data-i18n="web.ui.clear">{{web.ui.clear}}</button>
+            <button class="find" data-i18n-aria-label="web.ui.find" aria-label="{{web.ui.find}}" aria-expanded="false"><svg aria-hidden="true"><use href="#search"/></svg></button>
         </div>
         <div class="tools lookup" hidden>
-            <input type="search" aria-label="Cerca nello storico" placeholder="Cerca nello storico" autocomplete="off">
+            <input type="search" dir="auto" data-i18n-aria-label="web.ui.search" aria-label="{{web.ui.search}}" data-i18n-placeholder="web.ui.search" placeholder="{{web.ui.search}}" autocomplete="off">
             <output></output>
-            <button aria-label="Precedente">↑</button>
-            <button aria-label="Successivo">↓</button>
+            <button data-i18n-aria-label="web.ui.previous" aria-label="{{web.ui.previous}}">↑</button>
+            <button data-i18n-aria-label="web.ui.next" aria-label="{{web.ui.next}}">↓</button>
         </div>
         <article tabindex="0" role="log"></article>
         <form class="compose" autocomplete="off">
-            <textarea rows="1"></textarea>
+            <textarea rows="1" dir="auto"></textarea>
             <button class="primary"><svg aria-hidden="true"><use href="#send"/></svg></button>
         </form>
     </template>
     <dialog id="recovery" aria-labelledby="recoveryTitle">
-        <h2 id="recoveryTitle">Appunti da recuperare</h2>
-        <p>La campagna è cambiata prima della conferma del salvataggio. Copia le note prima di chiudere questa finestra.</p>
+        <h2 id="recoveryTitle" data-i18n="web.ui.recoveryTitle">{{web.ui.recoveryTitle}}</h2>
+        <p data-i18n="web.ui.recoveryText">{{web.ui.recoveryText}}</p>
         <article tabindex="0"></article>
-        <button>Chiudi e scarta la copia</button>
+        <button data-i18n="web.ui.discardRecovery">{{web.ui.discardRecovery}}</button>
     </dialog>
-    <noscript>Attiva JavaScript per giocare dal browser.</noscript>
+    <noscript>{{web.ui.noscript}}</noscript>
 </body>
 </html>
