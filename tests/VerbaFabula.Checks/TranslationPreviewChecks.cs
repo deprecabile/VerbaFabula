@@ -95,6 +95,41 @@ public sealed class TranslationPreviewChecks : CheckFixture
     }
 
     [TestMethod]
+    public async Task WebLanguageUpdatesOmitUnchangedSettingsAsync()
+    {
+        var catalog = Path.Combine(Scratch, "catalog");
+        TestSetting.Create(Path.Combine(catalog, "porto"), "Porto", "porto", "Ada", "Barche");
+        var store = new CampaignStore(catalog, Path.Combine(Scratch, "saves"));
+        var session = new GameSessionManager(store, new TranslationWorkspaceRunner());
+        try
+        {
+            session.SetLanguages("ita", new("fra"));
+            await session.RefreshCatalogAsync();
+            var first = session.ReadUpdate();
+            Assert.IsTrue(NeedsTranslation(first, "porto"));
+
+            session.SetLanguages("eng", new("fra"));
+            var menus = session.ReadUpdate(first.Cursor);
+            CheckLanguageOnly(menus, "French");
+            session.SetLanguages("eng", new("deu"));
+            var story = session.ReadUpdate(menus.Cursor);
+            CheckLanguageOnly(story, "German");
+
+            session.SetLanguages("eng", new("ita"));
+            Assert.IsFalse(NeedsTranslation(session.ReadUpdate(story.Cursor), "porto"));
+        }
+        finally { await session.ShutdownAsync(); }
+
+        static void CheckLanguageOnly(SessionUpdate update, string expected)
+        {
+            var state = JsonSerializer.SerializeToElement(StateUpdates.Project(update), JsonSerializerOptions.Web);
+            var catalog = state.GetProperty("catalog");
+            Assert.AreEqual(expected, catalog.GetProperty("campaignLanguage").GetString());
+            Assert.IsFalse(catalog.TryGetProperty("settings", out _));
+        }
+    }
+
+    [TestMethod]
     public async Task RefreshDiscoversPersonalSettingAndKeepsSavedTitleAsync()
     {
         var catalog = Path.Combine(Scratch, "catalog");

@@ -97,6 +97,7 @@ public partial class MainWindow : Window
         rendered = next;
         if (editingCreator && next.Campaign is not null) CreatorArea.CampaignOpened();
         if (update.SettingsChanged) ShowSettings(next.Catalog);
+        else if (update.Changed(SessionField.UiLanguage)) UpdateSetting();
         else if (update.Changed(SessionField.CampaignLanguage)) ShowNewCampaignLanguage();
         if (update.CampaignsChanged)
             ShowSaves(next.Catalog, next.Operation == GameOperation.Delete ||
@@ -251,7 +252,7 @@ public partial class MainWindow : Window
         SettingsArea.RefreshLanguage();
         GameMaster.RefreshLanguage();
         Advisor.RefreshLanguage();
-        ShowSettings(session.Current.Catalog);
+        Render();
         if (rendered.Campaign is { } campaign)
         {
             ShowCampaignTitle(campaign);

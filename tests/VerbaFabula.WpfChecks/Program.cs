@@ -312,6 +312,11 @@ internal static class Program
         if (session.Current.CampaignLanguage != new CampaignLanguage("und", "لسان البحر") ||
             panel.CustomLanguage.FlowDirection != FlowDirection.RightToLeft)
             throw new InvalidOperationException("Scelta della lingua personalizzata o direzione errata.");
+        var catalogItems = window.SettingsList.ItemsSource;
+        panel.CustomLanguage.Text = "Lingua del mare";
+        Click(panel.SaveLanguage);
+        if (window.SettingsList.ItemsSource != catalogItems || !window.NewCampaignLanguage.Text.Contains("Lingua del mare"))
+            throw new InvalidOperationException("Il cambio del nome della lingua deve aggiornare solo il riepilogo.");
         panel.CampaignLanguageChoice.SelectedValue = "";
         Click(panel.SaveLanguage);
         if (session.Current.CampaignLanguage.Code != "ita" || window.TranslationWarning.Visibility != Visibility.Collapsed)
