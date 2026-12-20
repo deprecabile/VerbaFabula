@@ -44,6 +44,7 @@
   <!-- Keep the public distribution opt-in, even when personal settings are present. -->
   <ItemGroup>
     <OfficialSetting Include="high_fantasy" />
+    <OfficialSetting Include="cyberpunk-setting" />
   </ItemGroup>
   <Target Name="IncludeOfficialSettings" BeforeTargets="AssignTargetPaths"
           Condition="'$(StageAllSettings)' != 'true'" Outputs="%(OfficialSetting.Identity)">

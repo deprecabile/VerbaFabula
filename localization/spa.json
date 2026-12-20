@@ -350,6 +350,8 @@
   "session.settingsReadFailed": "No se pudieron leer las ambientaciones.",
   "setting.character": "El perfil del personaje está vacío.",
   "setting.empty": "No se encontraron ambientaciones.",
+  "setting.cyberpunk-setting.description": "Diez multinacionales gobiernan la Tierra y negocian con inteligencias artificiales autónomas. En Siracusa, CyberTech quiere convertir el antiguo complejo petroquímico en una fábrica robótica de bioware. Con un personaje personalizado, puedes empezar en cualquier ciudad del mundo.",
+  "setting.cyberpunk-setting.title": "2099 – Vida bajo licencia",
   "setting.high_fantasy.description": "En Oria, nueve pueblos habitan tres continentes bañados por cuatro grandes océanos. Tu historia comienza en el vado de Veyra, donde las mareas del Mare di Sal remontan el río.",
   "setting.high_fantasy.title": "Las Tierras de las Siete Mareas",
   "setting.format": "Formato de ambientación incompatible. Se requiere la versión 2.",

@@ -350,6 +350,8 @@
   "session.settingsReadFailed": "Oyun dünyaları okunamadı.",
   "setting.character": "Karakter profili boş.",
   "setting.empty": "Oyun dünyası bulunamadı.",
+  "setting.cyberpunk-setting.description": "On çokuluslu şirket Dünya'yı yönetir ve özerk yapay zekâlarla pazarlık yapar. Siracusa'da CyberTech, eski petrokimya tesisini robotik bir biyodonanım fabrikasına dönüştürmek ister. Özel bir karakterle dünyanın herhangi bir şehrinde başlayabilirsiniz.",
+  "setting.cyberpunk-setting.title": "2099 – Lisanslı Hayat",
   "setting.high_fantasy.description": "Oria'da dokuz halk, dört büyük okyanusla çevrili üç kıtada yaşar. Hikâyeniz, Mare di Sal'ın gelgit sularının nehrin yukarısına ulaştığı Veyra sığ geçidinde başlar.",
   "setting.high_fantasy.title": "Yedi Gelgit Diyarı",
   "setting.format": "Oyun dünyası biçimi desteklenmiyor. 2. sürüm gerekiyor.",

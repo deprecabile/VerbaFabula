@@ -38,6 +38,8 @@ For clarification, use `clarify=true`, put only the question in `narration`, set
 
 For a resolved turn, use `clarify=false`. In `narration` write the public narrative and in `characterName` the protagonist's name. Fill in the eight fields of `scene` with `locationId`, `locationName`, `day`, `month`, `year`, `time`, `temperatureC` and `weather`. Use `importantLocation=true` for an area that warrants local opportunities. In `journalEntry` write a new public note about relevant events and quests discovered. You may leave it empty when the turn requires no note.
 
+When `clarify=false`, write only narrative prose in `narration`, starting with the opening scene. Stop where the scene leaves the next choice to the player. Never end with “What do you do?”, “How do you react?” or any other prompt from the narrator for the player's next action. NPCs may ask the protagonist questions when they arise naturally in dialogue.
+
 ### Plot updates
 
 Include in `plotUpdates` only updates to active plots affected by the scene, one per exact `id`. Each update has `id`, `status`, `notes` and `discovered`. Use `active` if the plot remains open, `resolved` when it has an outcome and `abandoned` when it is abandoned or becomes unworkable. The `notes` field replaces the private plot notes and preserves useful premises, clues and developments. An empty string keeps the previous notes.

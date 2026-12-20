@@ -350,6 +350,8 @@
   "session.settingsReadFailed": "Could not read the campaign settings.",
   "setting.character": "The character profile is empty.",
   "setting.empty": "No campaign settings found.",
+  "setting.cyberpunk-setting.description": "Ten multinationals govern Earth and bargain with autonomous artificial intelligences. In Siracusa, CyberTech wants to turn the old petrochemical complex into a robotic bioware factory. With a custom character, you can start in any city in the world.",
+  "setting.cyberpunk-setting.title": "2099 – Life Under License",
   "setting.high_fantasy.description": "On Oria, nine peoples inhabit three continents surrounded by four great oceans. Your story begins at the ford of Veyra, where the tides of the Mare di Sal flow upriver.",
   "setting.high_fantasy.title": "The Lands of the Seven Tides",
   "setting.format": "Unsupported setting format. Version 2 is required.",

@@ -38,6 +38,8 @@
 
 判定済みターンでは`clarify=false`とする。`narration`に公開する物語の本文を、`characterName`に主人公の名前を書く。`scene`の八つのフィールド、`locationId`、`locationName`、`day`、`month`、`year`、`time`、`temperatureC`、`weather`を埋める。地域の冒険のきっかけを用意する価値のある場所では`importantLocation=true`とする。`journalEntry`には重要な出来事や見つけたクエストについて新しい公開メモを書く。記録が不要なターンは空でもよい。
 
+`clarify=false`の場合は、最初のシーンから`narration`に物語の本文だけを散文で書く。次の選択をプレイヤーに委ねるところで筆を止める。「どうする？」「どう反応する？」など、語り手がプレイヤーに次の行動を促す言葉で締めくくらない。会話の流れに沿ってNPCが主人公に質問してもよい。
+
 ### プロットの更新
 
 `plotUpdates`にはシーンの影響を受けた進行中のプロットの更新だけを、正確な`id`ごとに一件ずつ含める。各更新には`id`、`status`、`notes`、`discovered`を含める。継続なら`active`、決着がついたら`resolved`、放棄されたり続行不能になったりしたら`abandoned`を使う。`notes`は非公開のプロットメモを置き換えるため、役立つ前提、手がかり、展開を残す。空文字列なら従来のメモが保たれる。

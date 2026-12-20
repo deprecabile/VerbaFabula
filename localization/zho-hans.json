@@ -350,6 +350,8 @@
   "session.settingsReadFailed": "无法读取世界设定。",
   "setting.character": "角色资料为空。",
   "setting.empty": "未找到世界设定。",
+  "setting.cyberpunk-setting.description": "十大跨国集团统治着地球，并与自主人工智能讨价还价。在 Siracusa，CyberTech 打算把旧石化园区改造成一座自动化生物硬件工厂。使用自定义角色时，你可以从世界上的任何一座城市开始。",
+  "setting.cyberpunk-setting.title": "2099 – 许可之下的人生",
   "setting.high_fantasy.description": "在 Oria，九个族群生活在三块大陆上，四大洋环绕着这些大陆。你的故事始于 Veyra 渡口，Mare di Sal 的潮水在这里溯流而上。",
   "setting.high_fantasy.title": "七潮之地",
   "setting.format": "不支持此设定的格式。需要版本 2。",

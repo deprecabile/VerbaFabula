@@ -350,6 +350,8 @@
   "session.settingsReadFailed": "Die Spielwelten konnten nicht gelesen werden.",
   "setting.character": "Das Charakterprofil ist leer.",
   "setting.empty": "Keine Spielwelten gefunden.",
+  "setting.cyberpunk-setting.description": "Zehn Großkonzerne regieren die Erde und verhandeln mit autonomen künstlichen Intelligenzen. In Siracusa will CyberTech den alten Petrochemiekomplex in eine robotisierte Bioware-Fabrik verwandeln. Mit einem eigenen Charakter kannst du in jeder Stadt der Welt beginnen.",
+  "setting.cyberpunk-setting.title": "2099 – Leben auf Lizenz",
   "setting.high_fantasy.description": "Auf Oria leben neun Völker auf drei Kontinenten, umgeben von vier großen Ozeanen. Deine Geschichte beginnt an der Furt von Veyra, wo die Flut des Mare di Sal flussaufwärts drängt.",
   "setting.high_fantasy.title": "Die Länder der Sieben Gezeiten",
   "setting.format": "Nicht unterstütztes Spielweltformat. Version 2 ist erforderlich.",

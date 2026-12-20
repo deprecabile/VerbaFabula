@@ -38,6 +38,8 @@
 
 完成判定的回合使用 `clarify=false`。在 `narration` 中写公开叙事，在 `characterName` 中填写主角姓名。填全 `scene` 的八个字段，即 `locationId`、`locationName`、`day`、`month`、`year`、`time`、`temperatureC` 和 `weather`。对于值得设置当地机遇的区域，使用 `importantLocation=true`。在 `journalEntry` 中新增一则公开笔记，记录相关事件和发现的任务。本回合无需记录时可以留空。
 
+当 `clarify=false` 时，从开场起，`narration` 中只写故事正文，用散文叙述场景。写到该由玩家做出下一步选择的地方就停笔。叙述者切勿用“你怎么做？”“你会如何反应？”或其他要求玩家说明下一步行动的话收尾。对话中，NPC 可以根据谈话内容自然地向主角提问。
+
 ### 剧情更新
 
 在 `plotUpdates` 中只列出受本场景影响的进行中剧情的更新，每个完全匹配的 `id` 对应一条更新。每条更新包含 `id`、`status`、`notes` 和 `discovered`。剧情尚未结束时用 `active`，有了结果时用 `resolved`，被放弃或无法继续时用 `abandoned`。`notes` 字段会替换私密剧情笔记，须保留有用的前提、线索和进展。空字符串表示沿用之前的笔记。

@@ -41,3 +41,4 @@ campagna_*/
 # Ogni ambientazione ufficiale va abilitata esplicitamente.
 /ambientazioni/*
 !/ambientazioni/high_fantasy/
+!/ambientazioni/cyberpunk-setting/

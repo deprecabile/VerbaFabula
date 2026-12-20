@@ -4,6 +4,8 @@ VerbaFabula è un gioco di ruolo narrativo per Windows. Scrivi cosa vuoi fare e 
 
 Nelle *Terre delle Sette Maree* inizi al guado di Veyra, nell’anno 6541. Vesti i panni di Iria, una corriera che sogna di imbarcarsi per le Isole di Rame, oppure inventa il tuo protagonista.
 
+In *2099 – Vita su licenza* dieci multinazionali governano la Terra e trattano con intelligenze artificiali autonome. A Siracusa, il camionista Dario Caruso attende la sentenza che potrebbe condannarlo al lavoro forzato per debiti. Puoi giocare la sua storia o creare un personaggio e partire da qualsiasi città del mondo.
+
 ![Iria riconosce un sigillo sul pontile di Veyra e chiede consiglio prima della partenza](docs/immagini/partita.png)
 
 ## Caratteristiche
