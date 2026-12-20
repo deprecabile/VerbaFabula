@@ -90,7 +90,7 @@ jobs:
           dotnet-version: '11.0.x'
 
       - name: Crea e verifica il pacchetto pubblico
-        run: .\build_release.ps1 --publicOnly
+        run: .\build_release.ps1 --publicOnly --skipOfflineTests
 
       - name: Allega lo ZIP alla bozza della release
         env:

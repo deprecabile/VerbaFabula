@@ -3,24 +3,25 @@ param([Parameter(ValueFromRemainingArguments)][string[]]$Options = @())
 
 $ErrorActionPreference = 'Stop'
 foreach ($option in $Options) {
-    if ($option -notin '--help', '--testOnly', '--skipTest', '--skipZip', '--publicOnly') {
+    if ($option -notin '--help', '--testOnly', '--skipOfflineTests', '--skipTest', '--skipZip', '--publicOnly') {
         throw "Opzione sconosciuta: $option. Usa --help."
     }
 }
 if ($Options -contains '--help') {
     Write-Output @'
-.\build_release.ps1 [--testOnly | --skipTest] [--skipZip] [--publicOnly]
+.\build_release.ps1 [--testOnly | --skipOfflineTests | --skipTest] [--skipZip] [--publicOnly]
   Compila e collauda VerbaFabula, poi prepara release\verba_fabula\ e release\verba_fabula.zip.
-  --testOnly    Esegue soltanto compilazione e test offline.
-  --skipTest    Salta i test offline e il collaudo di installazione.
-  --skipZip     Prepara soltanto la cartella giocabile.
-  --publicOnly  Distribuisce solo le ambientazioni ufficiali del progetto.
-  --help        Mostra questa guida.
+  --testOnly          Esegue soltanto compilazione e test offline.
+  --skipOfflineTests  Salta la build della soluzione e i test offline, mantenendo il collaudo di installazione.
+  --skipTest          Salta i test offline e il collaudo di installazione.
+  --skipZip           Prepara soltanto la cartella giocabile.
+  --publicOnly        Distribuisce solo le ambientazioni ufficiali del progetto.
+  --help              Mostra questa guida.
 '@
     return
 }
-if (($Options -contains '--testOnly') -and ($Options -contains '--skipTest')) {
-    throw '--testOnly e --skipTest sono incompatibili.'
+if (@($Options | Where-Object { $_ -in '--testOnly', '--skipOfflineTests', '--skipTest' } | Sort-Object -Unique).Count -gt 1) {
+    throw 'Scegli una sola opzione tra --testOnly, --skipOfflineTests e --skipTest.'
 }
 
 $projectRoot = [IO.Path]::GetFullPath($PSScriptRoot)
@@ -176,7 +177,7 @@ function Copy-UnmanagedFiles([string]$Source, [string]$Target, $PreviousFiles, [
 }
 
 $officialMaterials = @(Get-OfficialMaterials)
-if ($Options -notcontains '--skipTest') {
+if ($Options -notcontains '--skipTest' -and $Options -notcontains '--skipOfflineTests') {
     Invoke-Dotnet @('build', (Join-Path $projectRoot 'VerbaFabula.slnx'), '-c', 'Release', '--nologo')
     Push-Location -LiteralPath $projectRoot
     try {

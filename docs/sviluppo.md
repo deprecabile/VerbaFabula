@@ -58,7 +58,9 @@ git tag -a 0.1.0 -m "VerbaFabula 0.1.0"
 git push origin refs/tags/0.1.0
 ```
 
-Su ogni tag, dopo i controlli, **Pacchetto Windows** esegue `.\build_release.ps1 --publicOnly`, verifica l'installazione e allega `verba_fabula.zip` a una release in bozza. Una nuova esecuzione può sostituire lo ZIP della bozza. Se la release è già pubblicata, il job si ferma. Confronta l'hash SHA-256 dello ZIP con quello nel log del job e pubblica la bozza manualmente da GitHub Releases.
+Su ogni tag, **Pacchetto Windows** parte solo se **Build e controlli offline** ha superato i controlli sullo stesso commit. Esegue `.\build_release.ps1 --publicOnly --skipOfflineTests` per evitare di ripetere la compilazione della soluzione e la suite offline. Lo script pubblica comunque l'applicazione per Windows x64, controlla i contenuti, estrae lo ZIP e avvia `VerbaFabula.exe --verify-install` dalla cartella estratta. In locale usa `--publicOnly` da solo per eseguire anche i test offline.
+
+Il job allega `verba_fabula.zip` a una release in bozza. Una nuova esecuzione può sostituire lo ZIP della bozza. Se la release è già pubblicata, il job si ferma. Confronta l'hash SHA-256 dello ZIP con quello nel log del job e pubblica la bozza manualmente da GitHub Releases.
 
 ## Controlli
 
