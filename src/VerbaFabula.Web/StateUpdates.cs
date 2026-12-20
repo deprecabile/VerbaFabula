@@ -71,7 +71,7 @@ internal static class StateUpdates
         if (languageChanged || campaignLanguageChanged)
             catalog["campaignLanguage"] = NarrativePresentation.Name(s.CampaignLanguage, loc.Code);
         if (languageChanged || campaignLanguageChanged || update.SettingsChanged)
-            catalog["settings"] = s.Catalog.Settings.Select(loc.Preview).Select(a => new
+            catalog["settings"] = s.Catalog.Settings.Select(a => new
             {
                 a.Id, a.Title, a.Description, a.DefaultCharacter, a.TranslationNeeded
             });

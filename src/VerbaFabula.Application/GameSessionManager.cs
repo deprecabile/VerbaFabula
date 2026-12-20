@@ -59,14 +59,14 @@ public sealed partial class GameSessionManager : IGameSessionHost
         lock (gate)
         {
             if (state.Stopping || state.UiLanguage == uiLanguage && state.CampaignLanguage == effective) return;
-            var catalog = state.Catalog;
             var status = state.Status;
             if (state.CampaignLanguage != effective)
             {
-                catalog = catalog with { Settings = PreviewLanguageChange(effective) };
-                if (state.InMenu && !catalog.Settings.IsEmpty && status?.HasCode("session.settingsReadFailed") == true)
+                editions = PreviewLanguageChange(effective);
+                if (state.InMenu && !editions.IsEmpty && status?.HasCode("session.settingsReadFailed") == true)
                     status = null;
             }
+            var catalog = state.Catalog with { Settings = CatalogEntries(uiLanguage) };
             Publish(state with { UiLanguage = uiLanguage, CampaignLanguage = effective, Catalog = catalog, Status = status });
         }
     }

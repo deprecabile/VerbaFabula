@@ -170,6 +170,7 @@ internal static class Program
             window.Width = 1180;
             window.Height = 790;
         }
+        window.SettingsList.SelectedItem = window.SettingsList.Items.OfType<SettingEntry>().Single(x => x.Id == "high_fantasy");
         Click(window.SettingsButton);
         foreach (var tag in Loc.Languages.OrderBy(code => code == "ita"))
         {
@@ -178,7 +179,8 @@ internal static class Program
             string Text(string key) => catalog.RootElement.GetProperty(key).GetString()!;
             var text = Text("desktop.nav.settings");
             var actionName = Text("settings.language");
-            var settingTitle = Text("setting.high_fantasy.title");
+            using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryPaths.Current.Settings,
+                "high_fantasy", tag, "ambientazione.json")));
             panel.LanguageChoice.SelectedValue = tag;
             Click(panel.SaveLanguage);
             await UntilAsync(() => Equals(window.SettingsButton.Content, text));
@@ -208,8 +210,11 @@ internal static class Program
                 !window.BannerText.Text.Contains("PATH") ||
                 !AutomationProperties.GetName(panel.LanguageChoice).Contains(actionName, StringComparison.Ordinal))
                 throw new InvalidOperationException($"Cambio istantaneo della lingua non riuscito per {tag}.");
-            var setting = window.SettingsList.Items.OfType<SettingEntry>().Single(x => x.Id == "high_fantasy");
-            if (setting.Title != settingTitle || setting.Language != tag || setting.TranslationNeeded)
+            if (window.SettingsList.SelectedItem is not SettingEntry { Id: "high_fantasy" } setting ||
+                setting.Title != manifest.RootElement.GetProperty("title").GetString() ||
+                setting.Description != manifest.RootElement.GetProperty("description").GetString() ||
+                window.SettingDescription.Text != setting.Description ||
+                setting.Language != tag || setting.TranslationNeeded)
                 throw new InvalidOperationException("Anteprima dell’ambientazione non tradotta.");
             var date = new DateTimeOffset(2026, 12, 21, 17, 8, 0, TimeSpan.Zero);
             var locale = LanguageCode.Locale(tag);

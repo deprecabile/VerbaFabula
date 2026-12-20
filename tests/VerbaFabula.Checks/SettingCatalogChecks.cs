@@ -18,6 +18,9 @@ public sealed class SettingCatalogChecks : CheckFixture
         var settings = store.ListSettings();
 
         Assert.HasCount(2, settings);
+        var preview = settings.Single(s => s.Id == "porto");
+        Assert.AreEqual("Porto", preview.Preview("ita").Title);
+        Assert.AreEqual("Hafen", preview.Preview("por-br").Title);
         Assert.AreEqual("Hafen", store.SettingsForLanguage(settings, new("de")).Single(s => s.Id == "porto").Title);
         Assert.AreEqual("Port", store.SettingsForLanguage(settings, new("por-br")).Single(s => s.Id == "porto").Title);
         Assert.AreEqual("Forêt", store.SettingsForLanguage(settings, new("por-br")).Single(s => s.Id == "bosco").Title);

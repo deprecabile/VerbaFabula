@@ -44,20 +44,17 @@ Ogni variante v2 contiene `ambientazione.json`, `personaggio.md` e una wiki Mark
 
 `startLocation` usa lettere ASCII minuscole, numeri e trattini. `calendar` e `startYear` sono facoltativi. Il calendario `gregorian` usa numeri da 1 a 12 per i mesi e tiene conto degli anni bisestili. `startYear` specifica l'anno della scena iniziale. Il nome di `defaultCharacter` deve corrispondere al profilo in `personaggio.md`.
 
-## Anteprime delle ambientazioni ufficiali
+## Installazione e anteprime
 
-L’identificatore è il nome della cartella. Per un’ambientazione ufficiale chiamata `porto-lunare`, aggiungi queste due voci a ciascun catalogo UI in `localization/`, nella lingua corrispondente.
+Copia la cartella dello scenario in `ambientazioni/` accanto all’eseguibile. Scegli un nome univoco, perché il gioco lo usa come identificatore. Il catalogo rileva gli scenari validi all’avvio e quando premi **Aggiorna elenco** sul PC o **Aggiorna** sul Web. Se un pacchetto contiene errori, il gioco lo segnala e continua a mostrare gli altri.
 
-```json
-{
-  "setting.porto-lunare.title": "Il porto lunare",
-  "setting.porto-lunare.description": "Una stazione sospesa sul lato oscuro della Luna."
-}
-```
+Per ogni edizione scrivi `title` e `description` in `ambientazione.json` nella lingua della cartella. Sono i testi mostrati al giocatore prima della scelta, quindi evita spoiler. Per esempio, con i menu in italiano, Desktop e Web mostrano «Città orbitale» e la descrizione del manifesto italiano qui sopra. Non occorre modificare `localization/`.
 
-Desktop e Web mostrano le anteprime nella lingua dell’interfaccia. Ogni campo mancante conserva il valore originale di `ambientazione.json`. La lingua della campagna e i titoli dei salvataggi restano indipendenti. Per un’ambientazione personale scegli un identificatore distinto dagli identificatori ufficiali.
+Se manca la lingua dell’interfaccia, il catalogo legge entrambi i campi dalla prima edizione installata in ordine alfabetico di codice. Con i soli `deu` ed `eng`, per esempio, chi usa i menu italiani vede l’anteprima tedesca. Se avvia una campagna che richiede la traduzione dello scenario, il gioco traduce dall’inglese. La consultazione del catalogo non avvia traduzioni.
 
-Per includere una nuova ambientazione nella distribuzione pubblica, aggiungi un elemento `<OfficialSetting Include="porto-lunare" />` al gruppo delle ambientazioni in `src/VerbaFabula.Desktop/VerbaFabula.Desktop.csproj`. Usa lettere minuscole ASCII e numeri, con `-` o `_` come separatore tra parole. Abilita la cartella nel file `.gitignore` accanto a `high_fantasy`. Prepara tutte le varianti elencate in `localization/languages.json` e allinea titoli e descrizioni alle rispettive anteprime. Conserva gli stessi percorsi delle pagine, i nomi propri e i collegamenti in ogni edizione. Il comando `./build_release.ps1 --publicOnly` verifica che il pacchetto contenga esattamente le ambientazioni registrate.
+## Distribuzione ufficiale
+
+Per includere una nuova ambientazione nella distribuzione pubblica, aggiungi un elemento `<OfficialSetting Include="porto-lunare" />` al gruppo delle ambientazioni in `src/VerbaFabula.Desktop/VerbaFabula.Desktop.csproj`. Usa lettere minuscole ASCII e numeri, con `-` o `_` come separatore tra parole. Abilita la cartella nel file `.gitignore` accanto a `high_fantasy`. Prepara tutte le varianti elencate in `localization/languages.json`. Conserva gli stessi percorsi delle pagine, i nomi propri e i collegamenti in ogni edizione. Il comando `./build_release.ps1 --publicOnly` verifica che il pacchetto contenga esattamente le ambientazioni registrate.
 
 ## Scrivere la wiki iniziale
 

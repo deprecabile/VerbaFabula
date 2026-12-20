@@ -305,7 +305,7 @@ public partial class MainWindow : Window
     private void ShowSettings(GameCatalog catalog)
     {
         var previousSetting = (SettingsList.SelectedItem as SettingEntry)?.Id;
-        var settings = catalog.Settings.Select(Loc.Preview).ToArray();
+        var settings = catalog.Settings;
         SettingsList.ItemsSource = settings;
         SettingsList.SelectedItem = settings.FirstOrDefault(x => x.Id == previousSetting) ?? settings.FirstOrDefault();
         UpdateSetting();

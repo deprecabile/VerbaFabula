@@ -211,7 +211,7 @@ Le prove di apertura usano `gpt-6-luna` per Codex e `gemini-4-hydrogen` per Anti
 
 ## Collaudo multilingua
 
-Le prove offline con categoria `Translation` controllano anche la corrispondenza tra avviso e invocazioni effettive, il riutilizzo indipendente delle due cache e gli aggiornamenti incrementali. La categoria `Localization` verifica le risorse e le anteprime delle ambientazioni ufficiali.
+Le prove offline con categoria `Translation` controllano anche la corrispondenza tra avviso e invocazioni effettive, il riutilizzo indipendente delle due cache e gli aggiornamenti incrementali. Verificano che uno scenario personale compaia dopo l’aggiornamento del catalogo e che le [anteprime](ambientazioni.md#installazione-e-anteprime) seguano la lingua dei menu indipendentemente da quella narrativa. La categoria `Localization` verifica le edizioni ufficiali e l’assenza di titoli e descrizioni degli scenari nei cataloghi UI. I controlli Web e WPF confrontano le anteprime con i manifesti.
 
 Per acquisire le schermate WPF nelle otto lingue usa una cartella di prova. Il comando usa agenti simulati. Include la finestra alle dimensioni minime, le impostazioni renderizzate a 96 e 144 dpi, i dialoghi e una partita con bozze in giapponese e cinese.
 

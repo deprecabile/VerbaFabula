@@ -48,7 +48,7 @@ public sealed partial class GameSessionManager
                         if (creators.ContainsKey(key)) return new(CommandOutcome.Completed);
 
                     var materials = await engine.PrepareCharacterMaterialsAsync(setting!, language, ct);
-                    var preview = Preview(settings, language, checkCache: true);
+                    var prepared = SelectEditions(settings, language, checkCache: true);
                     ct.ThrowIfCancellationRequested();
                     var files = new CharacterDraftStore(store, materials);
                     try
@@ -59,7 +59,8 @@ public sealed partial class GameSessionManager
                             ct.ThrowIfCancellationRequested();
                             if (state.CampaignLanguage != language) throw new OperationCanceledException();
                             creators.Add(key, new(files, draft, clock));
-                            Publish(state with { Catalog = state.Catalog with { Settings = preview },
+                            editions = prepared;
+                            Publish(state with { Catalog = state.Catalog with { Settings = CatalogEntries(state.UiLanguage) },
                                 CreatorVersion = state.CreatorVersion + 1 });
                         }
                     }

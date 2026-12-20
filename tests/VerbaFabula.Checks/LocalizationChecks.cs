@@ -3,7 +3,6 @@ using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using VerbaFabula.Application;
 using VerbaFabula.Core;
-using VerbaFabula.Web;
 
 [TestClass]
 public sealed class LocalizationChecks : CheckFixture
@@ -28,11 +27,6 @@ public sealed class LocalizationChecks : CheckFixture
             Assert.AreEqual(tag, LanguageCode.Normalize(tag), tag);
             Assert.IsTrue(languages.Append("native").All(code => !string.IsNullOrWhiteSpace(labels.GetValueOrDefault(code))), tag);
         }
-        var projectFile = Path.Combine(Repo, "src", "VerbaFabula.Desktop", "VerbaFabula.Desktop.csproj");
-        var official = XDocument.Load(projectFile).Descendants("OfficialSetting")
-            .Select(item => (string)item.Attribute("Include")!).ToArray();
-        Assert.IsNotEmpty(official);
-        Assert.AreEqual(official.Length, official.Distinct(StringComparer.OrdinalIgnoreCase).Count());
         var reference = Read("eng");
         foreach (var tag in languages)
         {
@@ -41,15 +35,7 @@ public sealed class LocalizationChecks : CheckFixture
                 StringComparison.OrdinalIgnoreCase)), $"Identificatore tecnico visibile in {tag}");
             if (tag == "ita") Assert.AreEqual("Biografo", catalog["pg.role"]);
             CollectionAssert.AreEquivalent(reference.Keys.ToArray(), catalog.Keys.ToArray(), tag);
-            foreach (string id in official)
-            {
-                using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(Settings, id, tag, "ambientazione.json")));
-                foreach (var field in new[] { "title", "description" })
-                    Assert.AreEqual(manifest.RootElement.GetProperty(field).GetString(), catalog[$"setting.{id}.{field}"],
-                        $"{tag}/{id}/{field}");
-            }
-            foreach (var name in new[] { "Oria", "Veyra", "Mare di Sal" })
-                Assert.Contains(name, catalog["setting.high_fantasy.description"], tag);
+            Assert.IsFalse(catalog.Keys.Any(key => Regex.IsMatch(key, @"^setting\..+\.(title|description)$")), tag);
             foreach (var (key, text) in catalog)
             {
                 Assert.IsFalse(string.IsNullOrWhiteSpace(text), $"{tag}/{key}");
@@ -86,24 +72,6 @@ public sealed class LocalizationChecks : CheckFixture
             return JsonSerializer.Deserialize<Dictionary<string, string>>(json,
                 new JsonSerializerOptions { AllowDuplicateProperties = false })!;
         }
-    }
-
-    [TestMethod, TestCategory("Localization")]
-    public void EditorialPreviewUsesSettingIdWithManifestFallback()
-    {
-        var entry = new SettingEntry("porto-lunare", "Porto", "Stazione orbitale", "Ada", "ita", true);
-        var english = new Dictionary<string, string>
-        {
-            ["setting.porto-lunare.title"] = "Moon Port",
-            ["setting.porto-lunare.description"] = "Orbital station"
-        };
-        var french = new Dictionary<string, string> { ["setting.porto-lunare.title"] = "Port lunaire" };
-        var web = new WebLocalization("fra", french, english);
-        Assert.AreEqual(entry with { Title = "Port lunaire" }, web.Preview(entry));
-        Assert.AreEqual(entry with { Title = "Moon Port", Description = "Orbital station" },
-            new WebLocalization("eng", english, english).Preview(entry));
-        var personal = entry with { Id = "my-world" };
-        Assert.AreEqual(personal, web.Preview(personal));
     }
 
     [TestMethod, TestCategory("Localization")]

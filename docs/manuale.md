@@ -58,6 +58,14 @@ Il gioco salva le tue scelte in `%LOCALAPPDATA%\VerbaFabula\agenti.json`. Al pri
 
 Se Windows impedisce di leggere il file o di salvarne una copia, il gioco segnala il problema e interrompe la richiesta. Controlla i permessi, l’eventuale blocco da parte di un altro programma e lo spazio libero.
 
+## Aggiungere un’ambientazione personale
+
+1. Apri la cartella `ambientazioni` accanto a `VerbaFabula.exe`.
+2. Copia al suo interno la cartella completa dello scenario, con un nome diverso da quelli già presenti. Anche uno scenario in una sola lingua ha una sottocartella per quella lingua, per esempio `ambientazioni\porto-lunare\ita\ambientazione.json`. Mantieni insieme il manifesto, `personaggio.md` e la cartella `wiki`.
+3. Avvia il gioco oppure premi **Aggiorna elenco** sul PC o **Aggiorna** sul Web. In **Nuova campagna** troverai una sola voce per lo scenario.
+
+Il catalogo mostra titolo e descrizione nella lingua dei menu. Se manca, usa la prima lingua disponibile in ordine alfabetico di codice. Per esempio, con i menu in italiano e uno scenario in tedesco (`deu`) e inglese (`eng`), vedrai l’anteprima tedesca. Se scegli di giocare in francese e serve una traduzione, il gioco partirà dall’inglese. Sfogliare il catalogo non consuma quota IA.
+
 ## Creare una campagna
 
 In **Nuova campagna** seleziona un’ambientazione e controlla la lingua narrativa. Puoi usare il personaggio predefinito oppure scegliere **Crea il tuo personaggio**. Se mancano materiali nella lingua scelta, il gioco li traduce e li salva prima di aprire l’editor. Se il salvataggio fallisce, libera spazio o controlla i permessi e scegli **Riprova salvataggio**. Finché il gioco conserva i risultati e le fonti sono invariate, il tentativo non consuma altra quota di traduzione.

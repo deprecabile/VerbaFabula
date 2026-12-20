@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.IO;
 using System.Text.Json;
-using VerbaFabula.Application;
 using VerbaFabula.Core;
 
 namespace VerbaFabula.Localization;
@@ -23,16 +22,6 @@ internal static class NarrativePresentation
 
     private static Dictionary<string, string> Names(string code) => Catalog.Value.GetValueOrDefault(code)
         ?? Catalog.Value.GetValueOrDefault(code.Split('-')[0]) ?? Catalog.Value["und"];
-
-    internal static SettingEntry Preview(SettingEntry setting, IReadOnlyDictionary<string, string> catalog)
-    {
-        var prefix = $"setting.{setting.Id}.";
-        return setting with
-        {
-            Title = catalog.GetValueOrDefault(prefix + "title", setting.Title),
-            Description = catalog.GetValueOrDefault(prefix + "description", setting.Description)
-        };
-    }
 
     internal static string Month(string month, bool gregorian, CultureInfo culture)
     {

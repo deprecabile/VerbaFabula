@@ -31,15 +31,21 @@ public sealed class EditionChecks : CheckFixture
             }
         }
 
-        foreach (var item in project.Descendants("OfficialSetting"))
+        var official = project.Descendants("OfficialSetting").Select(item => (string)item.Attribute("Include")!).ToArray();
+        Assert.IsNotEmpty(official);
+        Assert.AreEqual(official.Length, official.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        foreach (var id in official)
         {
-            var root = Path.Combine(Settings, (string)item.Attribute("Include")!);
+            var root = Path.Combine(Settings, id);
             var (original, manifest, character, pages) = SettingPackage.Snapshot(Path.Combine(root, "ita"), null);
             var names = (original.ProperNames ?? []).Append(original.DefaultCharacter!).ToArray();
             foreach (var language in languages)
             {
                 var (pack, localized, preset, wiki) = SettingPackage.Snapshot(Path.Combine(root, language), null);
                 Assert.AreEqual(language, pack.Language);
+                if (id == "high_fantasy")
+                    foreach (var name in new[] { "Oria", "Veyra", "Mare di Sal" })
+                        Assert.Contains(name, pack.Description, language);
                 Assert.IsTrue(JsonNode.DeepEquals(Structure(manifest), Structure(localized)), language);
                 CollectionAssert.AreEquivalent(pages.Keys.ToArray(), wiki.Keys.ToArray(), language);
                 if (language == "ita") continue;

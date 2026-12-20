@@ -6,7 +6,6 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Windows.Data;
 using System.Windows.Markup;
-using VerbaFabula.Application;
 using VerbaFabula.Core;
 using VerbaFabula.Localization;
 
@@ -107,8 +106,6 @@ internal static partial class Loc
         }
         Changed?.Invoke(null, EventArgs.Empty);
     }
-
-    internal static SettingEntry Preview(SettingEntry entry) => NarrativePresentation.Preview(entry, Catalogs[Language]);
 
     public static string T(string key, params (string Name, object? Value)[] args) =>
         Format(key, args.ToDictionary(arg => arg.Name, arg => arg.Value, StringComparer.Ordinal));

@@ -8,6 +8,8 @@ public sealed partial class GameSessionManager
     // Only the admitted command uses these handles. Keep the original catalog records
     // so the store can check identity and modification time again under its file lock.
     private IReadOnlyList<SettingInfo> settings = [];
+    private ImmutableArray<NarrativeEdition> editions = [];
+    private readonly record struct NarrativeEdition(SettingInfo Setting, bool TranslationNeeded);
     private Task translationCheck = Task.CompletedTask;
     private Dictionary<Guid, CampaignInfo> saves = [];
     private IDisposable? campaignLock;
@@ -24,16 +26,16 @@ public sealed partial class GameSessionManager
         // The catalog and its prompt inventory can fail independently of saved campaigns.
         // Scan runs on the command worker, outside the admission lock.
         var language = Current.CampaignLanguage;
-        ImmutableArray<SettingEntry> previews;
+        ImmutableArray<NarrativeEdition> scannedEditions;
         IReadOnlyList<SettingInfo> scanned = [];
         try
         {
             scanned = store.ListSettings(warnings.Add);
-            previews = Preview(scanned, language, checkCache: true);
+            scannedEditions = SelectEditions(scanned, language, checkCache: true);
         }
         catch (Exception ex)
         {
-            previews = [];
+            scannedEditions = [];
             failed = true;
             warnings.Add(AppMessage.Join(new AppMessage("session.settingsReadFailed"), AppMessage.FromException(ex))!);
         }
@@ -57,28 +59,37 @@ public sealed partial class GameSessionManager
         lock (gate)
         {
             settings = scanned;
-            if (state.CampaignLanguage != language) previews = PreviewLanguageChange(state.CampaignLanguage);
-            Publish(state with { Catalog = new(previews, entries) });
+            editions = state.CampaignLanguage == language ? scannedEditions : PreviewLanguageChange(state.CampaignLanguage);
+            Publish(state with { Catalog = new(CatalogEntries(state.UiLanguage), entries) });
         }
         return new(failed ? CommandOutcome.Failed : CommandOutcome.Completed,
             AppMessage.Join([.. warnings]));
     }
 
-    private ImmutableArray<SettingEntry> Preview(IReadOnlyList<SettingInfo> sources, CampaignLanguage language,
+    // Resolve display text at publication time, independently of any ongoing cache check.
+    private ImmutableArray<SettingEntry> CatalogEntries(string uiLanguage) =>
+        [.. editions.Select(edition =>
+        {
+            var setting = edition.Setting;
+            var (title, description) = setting.Preview(uiLanguage);
+            return new SettingEntry(setting.Id, title, description, setting.DefaultCharacter,
+                setting.Language, edition.TranslationNeeded);
+        })];
+
+    private ImmutableArray<NarrativeEdition> SelectEditions(IReadOnlyList<SettingInfo> sources, CampaignLanguage language,
         bool checkCache)
     {
         var selected = store.SettingsForLanguage(sources, language);
         var required = engine.SettingsRequiringTranslation(selected, language, checkCache);
-        return [.. selected.Select(s => new SettingEntry(s.Id, s.Title, s.Description, s.DefaultCharacter,
-            s.Language, required.Contains(s.Id)))];
+        return [.. selected.Select(s => new NarrativeEdition(s, required.Contains(s.Id)))];
     }
 
     // Language changes take effect immediately, including while a command is running.
     // Refine the estimate off the UI thread, discarding results for superseded catalogs.
-    private ImmutableArray<SettingEntry> PreviewLanguageChange(CampaignLanguage language)
+    private ImmutableArray<NarrativeEdition> PreviewLanguageChange(CampaignLanguage language)
     {
         var sources = settings;
-        var estimate = Preview(sources, language, checkCache: false);
+        var estimate = SelectEditions(sources, language, checkCache: false);
         // A known language folder can still contain an incomplete prompt bundle.
         if (estimate.IsEmpty) return estimate;
 
@@ -87,9 +98,9 @@ public sealed partial class GameSessionManager
         {
             await previous.ConfigureAwait(false);
             lock (gate)
-                if (state.Stopping || state.Catalog.Settings != estimate) return;
-            ImmutableArray<SettingEntry> checkedEntries;
-            try { checkedEntries = Preview(sources, language, checkCache: true); }
+                if (state.Stopping || editions != estimate) return;
+            ImmutableArray<NarrativeEdition> checkedEditions;
+            try { checkedEditions = SelectEditions(sources, language, checkCache: true); }
             catch (Exception ex)
             {
                 // A concurrent refresh publishes its own status on completion. Wait
@@ -99,7 +110,8 @@ public sealed partial class GameSessionManager
                 if (refresh is not null) await refresh.ConfigureAwait(false);
                 lock (gate)
                 {
-                    if (state.Stopping || state.Catalog.Settings != estimate) return;
+                    if (state.Stopping || editions != estimate) return;
+                    editions = [];
                     Publish(state with
                     {
                         Catalog = state.Catalog with { Settings = [] },
@@ -111,9 +123,11 @@ public sealed partial class GameSessionManager
                 return;
             }
             lock (gate)
-                if (!state.Stopping && state.Catalog.Settings == estimate &&
-                    !checkedEntries.AsSpan().SequenceEqual(estimate.AsSpan()))
-                    Publish(state with { Catalog = state.Catalog with { Settings = checkedEntries } });
+            {
+                if (state.Stopping || editions != estimate || checkedEditions.AsSpan().SequenceEqual(estimate.AsSpan())) return;
+                editions = checkedEditions;
+                Publish(state with { Catalog = state.Catalog with { Settings = CatalogEntries(state.UiLanguage) } });
+            }
         });
         return estimate;
     }

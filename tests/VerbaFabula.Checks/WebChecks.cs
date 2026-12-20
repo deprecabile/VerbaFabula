@@ -267,17 +267,20 @@ internal static class WebChecks
             "scelta narrativa del PC e avviso di traduzione");
         session.SetLanguages("eng", new("ara"));
         var translated = await JsonAsync(await tab.GetAsync("/api/state?since=" + narrative.GetProperty("content").GetGuid()));
+        var englishEdition = SettingPackage.OpenVariant(Path.Combine(settings, "high_fantasy", "eng"), "eng");
         Check(translated.GetProperty("uiLanguage").GetString() == "en" &&
             translated.GetProperty("catalog").GetProperty("campaignLanguage").GetString() == "Arabic" &&
             translated.GetProperty("catalog").GetProperty("settings").EnumerateArray().Single(a =>
                 a.GetProperty("id").GetString() == "high_fantasy").GetProperty("description").GetString() ==
-                WebLocalization.For("eng").Text("setting.high_fantasy.description") &&
+                englishEdition.Description &&
             !translated.GetProperty("catalog").TryGetProperty("campaigns", out _), "anteprima ambientazione localizzata via delta");
         session.SetLanguages("ita", new("fra"));
         var french = await JsonAsync(await tab.GetAsync("/api/state"));
         var edition = french.GetProperty("catalog").GetProperty("settings").EnumerateArray()
             .Single(a => a.GetProperty("id").GetString() == "high_fantasy");
-        Check(edition.GetProperty("title").GetString() == WebLocalization.For("ita").Text("setting.high_fantasy.title") &&
+        var italianEdition = SettingPackage.OpenVariant(Path.Combine(settings, "high_fantasy", "ita"), "ita");
+        Check(edition.GetProperty("title").GetString() == italianEdition.Title &&
+            edition.GetProperty("description").GetString() == italianEdition.Description &&
             !edition.GetProperty("translationNeeded").GetBoolean() &&
             session.Current.Catalog.Settings.Single(a => a.Id == "high_fantasy").Language == "fra",
             "anteprima italiana e campagna francese già disponibile");

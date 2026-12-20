@@ -52,6 +52,14 @@ public sealed record SettingInfo(string Id, string Title, string Description, st
 {
     [JsonIgnore]
     internal SettingCatalog? Catalog { get; init; }
+
+    public (string Title, string Description) Preview(string uiLanguage)
+    {
+        // Installed editions are ordered by code. Only translation sources prefer English.
+        var edition = Catalog is null ? this :
+            Catalog.Variants.FirstOrDefault(v => v.Language == uiLanguage) ?? Catalog.Variants[0];
+        return (edition.Title, edition.Description);
+    }
 }
 public sealed record SceneState(string LocationId, string LocationName, int Day, string Month, int Year,
     string Time, int TemperatureC, string Weather);

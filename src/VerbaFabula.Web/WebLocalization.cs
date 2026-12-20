@@ -2,9 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using VerbaFabula.Application;
 using VerbaFabula.Core;
-using VerbaFabula.Localization;
 
 namespace VerbaFabula.Web;
 
@@ -18,8 +16,6 @@ internal sealed partial class WebLocalization(
     internal CultureInfo Culture { get; } = CultureInfo.GetCultureInfo(LanguageCode.Locale(code));
     public static WebLocalization For(string code) =>
         Catalogs.Value.GetValueOrDefault(code) ?? Catalogs.Value["eng"];
-
-    internal SettingEntry Preview(SettingEntry entry) => NarrativePresentation.Preview(entry, text);
 
     public string Text(string key) => text.GetValueOrDefault(key) ?? fallback.GetValueOrDefault(key) ?? key;
 

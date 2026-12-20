@@ -30,7 +30,7 @@ public sealed class TranslationPreviewChecks : CheckFixture
             var saved = session.Current.Catalog.Campaigns.Single();
             Assert.AreEqual(campaign.Setting.Title, saved.SettingTitle);
             session.SetLanguages("ita", new("eng"));
-            Assert.AreEqual("Port", session.Current.Catalog.Settings.Single().Title);
+            Assert.AreEqual("Porto", session.Current.Catalog.Settings.Single().Title);
             Assert.IsNull(session.Current.Status);
             var before = session.Current.Version;
             var failed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -72,9 +72,11 @@ public sealed class TranslationPreviewChecks : CheckFixture
             Assert.AreEqual(CommandOutcome.Completed, (await session.RefreshCatalogAsync()).Outcome);
             CheckEdition("ita", "Porto", "Ada", false);
             session.SetLanguages("ita", new("eng"));
+            CheckEdition("eng", "Porto", "Mira", false);
+            session.SetLanguages("eng", new("eng"));
             CheckEdition("eng", "Port", "Mira", false);
             session.SetLanguages("ita", new("eng-gb"));
-            CheckEdition("eng", "Port", "Mira", true);
+            CheckEdition("eng", "Porto", "Mira", true);
             session.SetLanguages("ita", new("ita"));
             CheckEdition("ita", "Porto", "Ada", false);
             Assert.IsEmpty(runner.Calls);
@@ -93,11 +95,49 @@ public sealed class TranslationPreviewChecks : CheckFixture
     }
 
     [TestMethod]
+    public async Task RefreshDiscoversPersonalSettingAndKeepsSavedTitleAsync()
+    {
+        var catalog = Path.Combine(Scratch, "catalog");
+        var port = Path.Combine(catalog, "porto");
+        var store = new CampaignStore(catalog, Path.Combine(Scratch, "saves"));
+        var runner = new TranslationWorkspaceRunner();
+        var session = new GameSessionManager(store, runner);
+        try
+        {
+            session.SetLanguages("ita", new("eng"));
+            await session.RefreshCatalogAsync();
+            Assert.IsEmpty(session.Current.Catalog.Settings);
+            TestSetting.Create(port, "Port", "porto", "Mira", "Boats", language: "eng", description: "At sea");
+            await session.RefreshCatalogAsync();
+            var english = session.Current.Catalog.Settings.Single();
+            Assert.AreEqual(new SettingEntry("porto", "Port", "At sea", "Mira", "eng", false), english);
+            store.Create(store.ListSettings().Single(), null);
+
+            TestSetting.Create(port, "Hafen", "porto", "Ada", "Boote", language: "deu", description: "Am Meer");
+            Directory.CreateDirectory(Path.Combine(catalog, "incompleto"));
+            var result = await session.RefreshCatalogAsync();
+            Assert.IsTrue(result.Message?.HasCode("failure.catalogItem"));
+            var german = english with { Title = "Hafen", Description = "Am Meer" };
+            Assert.AreEqual(german, session.Current.Catalog.Settings.Single());
+            session.SetLanguages("eng", new("eng"));
+            Assert.AreEqual(english, session.Current.Catalog.Settings.Single());
+            TestSetting.Create(port, "New Port", "porto", "Mira", "Boats", language: "eng", description: "New coast");
+            await session.RefreshCatalogAsync();
+            Assert.AreEqual(english with { Title = "New Port", Description = "New coast" },
+                session.Current.Catalog.Settings.Single());
+            Assert.AreEqual("Port", session.Current.Catalog.Campaigns.Single().SettingTitle);
+            Assert.IsEmpty(runner.Calls);
+        }
+        finally { await session.ShutdownAsync(); }
+    }
+
+    [TestMethod]
     public async Task RechecksCacheAfterLanguageChangesAndCatalogRefreshAsync()
     {
         var catalog = Path.Combine(Scratch, "catalog");
         foreach (var id in new[] { "porto", "bosco" })
             TestSetting.Create(Path.Combine(catalog, id), id, "porto", "Mira", "Barche");
+        TestSetting.Create(Path.Combine(catalog, "porto"), "Port", "porto", "Mira", "Bateaux", language: "fra");
         var store = new CampaignStore(catalog, Path.Combine(Scratch, "saves"));
         var runner = new TranslationWorkspaceRunner();
         var engine = new GameEngine(store, runner);
@@ -127,12 +167,15 @@ public sealed class TranslationPreviewChecks : CheckFixture
             var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             session.StateChanged += s =>
             {
-                if (s.UiLanguage == "fra" && s.CampaignLanguage.Code == "vie" &&
+                if (s.UiLanguage == "ita" && s.CampaignLanguage.Code == "vie" &&
                     s.Catalog.Settings.Any(entry => entry.Id == "porto" && !entry.TranslationNeeded))
                     ready.TrySetResult();
             };
             session.SetLanguages("fra", new("vie"));
+            Assert.AreEqual("Port", session.Current.Catalog.Settings.Single(s => s.Id == "porto").Title);
+            session.SetLanguages("ita", new("vie"));
             await ready.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.AreEqual("porto", session.Current.Catalog.Settings.Single(s => s.Id == "porto").Title);
             Assert.IsFalse(NeedsTranslation(session.ReadUpdate(), "porto"));
 
             var cursor = session.ReadUpdate().Cursor;
