@@ -47,7 +47,7 @@ I tre profili distribuiti specificano modello e livello di ragionamento per cias
 
 ## CI e release su GitHub
 
-Su ogni push e pull request, il [workflow CI](../.github/workflows/ci.yml) parte da un checkout pulito su `windows-latest` con .NET 11 stabile. Il job **Build e controlli offline** ripristina le dipendenze con la cache NuGet, compila in Release trattando gli avvisi come errori ed esegue la suite offline escludendo esplicitamente le prove `Live`. Il job verifica subito che `git ls-files --deleted` sia vuoto e pubblica il report TRX come artefatto `controlli-offline` anche in caso di test falliti. Le prove live e il benchmark restano manuali. Se `git status --porcelain --untracked-files=all` segnala modifiche, eliminazioni o file non tracciati, il job elenca i percorsi e fallisce.
+Su ogni push a un ramo e su ogni pull request, il [workflow CI](../.github/workflows/ci.yml) parte da un checkout pulito su `windows-latest` con .NET 11 stabile. Il job **Build e controlli offline** ripristina le dipendenze con la cache NuGet, compila in Release trattando gli avvisi come errori ed esegue la suite offline escludendo esplicitamente le prove `Live`. Il job verifica subito che `git ls-files --deleted` sia vuoto e pubblica il report TRX come artefatto `controlli-offline` anche in caso di test falliti. Le prove live e il benchmark restano manuali. Se `git status --porcelain --untracked-files=all` segnala modifiche, eliminazioni o file non tracciati, il job elenca i percorsi e fallisce.
 
 Per integrare modifiche in `main`, i collaboratori devono aprire una pull request, aggiornare il ramo rispetto a `main` e superare **Build e controlli offline**. Gli amministratori possono continuare a fare push diretti su `main`. In quel caso la CI verifica il commit dopo il push.
 
@@ -58,7 +58,9 @@ git tag -a 0.1.0 -m "VerbaFabula 0.1.0"
 git push origin refs/tags/0.1.0
 ```
 
-Su ogni tag, **Pacchetto Windows** parte solo se **Build e controlli offline** ha superato i controlli sullo stesso commit. Esegue `.\build_release.ps1 --publicOnly --skipOfflineTests` per evitare di ripetere la compilazione della soluzione e la suite offline. Lo script pubblica comunque l'applicazione per Windows x64, controlla i contenuti, estrae lo ZIP e avvia `VerbaFabula.exe --verify-install` dalla cartella estratta. In locale usa `--publicOnly` da solo per eseguire anche i test offline.
+Al push di un tag, **Verifica CI su main** cerca tramite l’API di GitHub Actions un’esecuzione di `ci.yml` conclusa con successo per un push su `main` con lo stesso SHA del commit. Se la trova, registra il collegamento nel log e salta **Build e controlli offline** sul tag. Se manca una conferma, anche in caso di errore dell’API, il workflow esegue i controlli completi sul tag e procede solo se superati.
+
+In entrambi i casi **Pacchetto Windows** esegue `.\build_release.ps1 --publicOnly --skipOfflineTests`. Lo script pubblica l'applicazione per Windows x64, controlla i contenuti, estrae lo ZIP e avvia `VerbaFabula.exe --verify-install` dalla cartella estratta. In locale usa `--publicOnly` da solo per eseguire anche i test offline.
 
 Il job allega `verba_fabula.zip` a una release in bozza. Una nuova esecuzione può sostituire lo ZIP della bozza. Se la release è già pubblicata, il job si ferma. Confronta l'hash SHA-256 dello ZIP con quello nel log del job e pubblica la bozza manualmente da GitHub Releases.
 

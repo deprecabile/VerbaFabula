@@ -6,8 +6,43 @@ permissions:
   contents: read
 
 jobs:
+  main_ci:
+    name: Verifica CI su main
+    if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      verified: ${{ steps.lookup.outputs.verified }}
+    steps:
+      - name: Cerca un push verificato dello stesso commit
+        id: lookup
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $endpoint = "repos/$env:GITHUB_REPOSITORY/actions/workflows/ci.yml/runs"
+          try {
+            $response = gh api "${endpoint}?branch=main&event=push&head_sha=$env:GITHUB_SHA&status=success&per_page=1"
+            if ($LASTEXITCODE -ne 0) { throw 'API Actions non disponibile.' }
+            $run = ($response | ConvertFrom-Json).workflow_runs | Select-Object -First 1
+          } catch {
+            Write-Warning 'Impossibile verificare la CI su main. Eseguo i controlli sul tag.'
+            exit 0
+          }
+          if ($run -and $run.head_sha -ceq $env:GITHUB_SHA -and $run.head_branch -ceq 'main' -and
+              $run.event -eq 'push' -and $run.status -eq 'completed' -and $run.conclusion -eq 'success') {
+            Write-Host "Controlli già superati su main: $($run.html_url)"
+            'verified=true' >> $env:GITHUB_OUTPUT
+          } else {
+            Write-Host 'Nessuna CI positiva su main per questo commit. Eseguo i controlli sul tag.'
+          }
+
   checks:
     name: Build e controlli offline
+    needs: main_ci
+    # Su rami e pull request main_ci viene saltato. I controlli restano obbligatori.
+    if: ${{ !cancelled() && needs.main_ci.outputs.verified != 'true' }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -75,8 +110,11 @@ jobs:
 
   package:
     name: Pacchetto Windows
-    needs: checks
-    if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
+    needs: [main_ci, checks]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted &&
+      (needs.checks.result == 'success' ||
+       (needs.checks.result == 'skipped' && needs.main_ci.result == 'success' && needs.main_ci.outputs.verified == 'true')) }}
     runs-on: windows-latest
     permissions:
       contents: write
