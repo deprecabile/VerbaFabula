@@ -2,6 +2,7 @@ using VerbaFabula.Agents;
 
 internal static class LiveConditions
 {
+    public static bool GitHub => Environment.GetEnvironmentVariable("VERBAFABULA_LIVE") == "GitHub";
     public static bool Codex => Environment.GetEnvironmentVariable("VERBAFABULA_LIVE") == "Codex";
     public static bool SelectedLanguage => Codex &&
         !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("VERBAFABULA_LIVE_LANGUAGE"));

@@ -44,6 +44,7 @@ internal static class Program
     private static async Task RunAsync(string temp, bool longCampaign)
     {
         CheckLanguagePreference(temp);
+        await UpdatePanelChecks.RunAsync(temp);
         await RemoteNetworkChecks.RunAsync(temp);
         RemoteNoteChecks.Run();
         var settings = RepositoryPaths.Current.Settings;
@@ -148,6 +149,7 @@ internal static class Program
         window.Height = window.MinHeight;
         window.Show();
         await UntilAsync(() => session.Current.InMenu && session.Current.Catalog.Settings.Length > 0 && window.BannerSettings.IsEnabled);
+        await UpdatePanelChecks.CheckPopupAsync(window.UpdatesPanel);
         window.UpdateLayout();
         if (window.CreateButton.IsEnabled || !window.AgentBanner.IsVisible || !window.BannerText.Text.Contains("PATH") ||
             window.CreateButton.TranslatePoint(new Point(0, window.CreateButton.ActualHeight), window).Y > window.ActualHeight)
@@ -184,6 +186,11 @@ internal static class Program
             panel.LanguageChoice.SelectedValue = tag;
             Click(panel.SaveLanguage);
             await UntilAsync(() => Equals(window.SettingsButton.Content, text));
+            window.UpdateLayout();
+            if (window.UpdatesPanel.ActualWidth < 38 ||
+                AutomationProperties.GetName(window.UpdatesPanel.Indicator) != Text("desktop.updates.title") ||
+                !window.UpdatesPanel.Installed.Text.Contains(BuildInfo.Current.Display, StringComparison.Ordinal))
+                throw new InvalidOperationException($"Icona aggiornamenti non disponibile o non tradotta ({tag}).");
             if (!Equals(window.CreateButton.Content, Text("desktop.catalog.create")))
                 throw new InvalidOperationException($"Lingua precedente sul pulsante della campagna ({tag}).");
             window.Custom.IsChecked = true;

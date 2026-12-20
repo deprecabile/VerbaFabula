@@ -597,5 +597,18 @@
   "pg.leaveConfirm": "未保存の文章を破棄して戻りますか？ 残しておく場合は先にコピーしてください。",
   "pg.localChanges": "未保存の文章は表示されたままです。ゲームを閉じる前にコピーしてください。",
   "pg.role": "伝記作家",
-  "pg.roleHint": "キャラクターの説明を書くときや書き直すときに手伝います。公開ウィキを参照して、ゲームの世界設定についての質問に答えます。"
+  "pg.roleHint": "キャラクターの説明を書くときや書き直すときに手伝います。公開ウィキを参照して、ゲームの世界設定についての質問に答えます。",
+  "desktop.updates.title": "更新",
+  "desktop.updates.installed": "インストール済みバージョン {version}",
+  "desktop.updates.available": "VerbaFabula {version} を利用できます",
+  "desktop.updates.current": "更新はありません",
+  "desktop.updates.checking": "確認中…",
+  "desktop.updates.unavailable": "更新を確認できません",
+  "desktop.updates.download": "更新をダウンロード",
+  "desktop.updates.notes": "更新内容",
+  "desktop.updates.ignore": "このバージョンを無視",
+  "desktop.updates.automatic": "起動時に確認",
+  "desktop.updates.check": "今すぐ確認",
+  "desktop.updates.saveError": "設定を保存できません",
+  "desktop.updates.browserError": "ブラウザーを開けません"
 }

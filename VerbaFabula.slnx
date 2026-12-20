@@ -1,4 +1,5 @@
 <Solution>
+  <Project Path="src/VerbaFabula.Updates/VerbaFabula.Updates.csproj" />
   <Project Path="src/VerbaFabula.Core/VerbaFabula.Core.csproj" />
   <Project Path="src/VerbaFabula.Application/VerbaFabula.Application.csproj" />
   <Project Path="src/VerbaFabula.Web/VerbaFabula.Web.csproj" />

@@ -8,11 +8,16 @@ La soluzione `VerbaFabula.slnx` separa il motore narrativo, la sessione applicat
 | `src/VerbaFabula.Application/` | Sessione condivisa, cataloghi, comandi di gioco, avanzamento e coordinamento delle note. Dipende solo da Core. |
 | `src/VerbaFabula.Agents/` | Avvio delle CLI Codex, Antigravity e Claude Code e caricamento dei profili per ruolo. |
 | `src/VerbaFabula.Desktop/` | Applicazione WPF, finestre, impostazioni, rete Windows, certificati e conversione RTF. Stili e palette in `Theme/`. |
+| `src/VerbaFabula.Updates/` | Libreria indipendente net11.0 per versione, controllo release e preferenze. Referenziata solo da Desktop e Checks. |
 | `src/VerbaFabula.Web/` | Server HTTPS, associazione dei dispositivi, API della sessione e interfaccia per il browser. Dipende da Application e dal framework ASP.NET Core. |
 | `tests/VerbaFabula.Checks/` | Test MSTest su Microsoft.Testing.Platform con fixture isolate e prove live facoltative. |
 | `tests/VerbaFabula.FakeCli/` | Processo simulato avviato dai runner Codex, Antigravity e Claude Code nei test offline. |
 | `tests/VerbaFabula.SyncBenchmark/` | Console per la misura manuale della sincronizzazione. |
 | `tests/VerbaFabula.WpfChecks/` | Prove di reattività della finestra Windows con agenti simulati. |
+
+## Aggiornamenti
+
+Updates consulta senza autenticazione le release più recenti di `deprecabile/VerbaFabula` tramite GitHub. Le release ufficiali effettuano un controllo all’avvio con timeout di cinque secondi. Gli errori sono discreti. Desktop presenta il pannello e apre il browser solo su richiesta. Le preferenze risiedono in `%LOCALAPPDATA%\VerbaFabula\aggiornamenti.json` e l’esclusione riguarda una sola versione. Le build DEV riportano il commit se disponibile e non abilitano controlli o azioni. Nessun file viene aggiornato automaticamente.
 
 ## Sessione applicativa
 

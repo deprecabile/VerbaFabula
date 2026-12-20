@@ -8,6 +8,7 @@
     <Using Include="Microsoft.VisualStudio.TestTools.UnitTesting" />
     <Compile Include="../Shared/*.cs" Link="Shared/%(Filename)%(Extension)" />
     <ProjectReference Include="../../src/VerbaFabula.Core/VerbaFabula.Core.csproj" />
+    <ProjectReference Include="../../src/VerbaFabula.Updates/VerbaFabula.Updates.csproj" />
     <ProjectReference Include="../../src/VerbaFabula.Application/VerbaFabula.Application.csproj" />
     <ProjectReference Include="../../src/VerbaFabula.Web/VerbaFabula.Web.csproj" />
     <ProjectReference Include="../../src/VerbaFabula.Agents/VerbaFabula.Agents.csproj" />

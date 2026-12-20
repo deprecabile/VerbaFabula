@@ -11,6 +11,7 @@
             <DockPanel>
                 <Button x:Name="SettingsButton" DockPanel.Dock="Right" Content="{local:Tr desktop.nav.settings}"
                         Style="{StaticResource NavButton}" Click="SettingsClick" Margin="4,0,0,0"/>
+                <local:UpdatePanel x:Name="UpdatesPanel" DockPanel.Dock="Right" Margin="4,0,0,0"/>
                 <Button x:Name="RemoteAccessButton" DockPanel.Dock="Right" Content="{local:Tr desktop.nav.remote}"
                         Style="{StaticResource NavButton}" Click="RemoteAccessClick" Margin="4,0,0,0"/>
                 <StackPanel x:Name="GameNav" Orientation="Horizontal" DockPanel.Dock="Right" Visibility="Collapsed">

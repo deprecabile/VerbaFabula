@@ -46,7 +46,7 @@ public sealed class LocalizationChecks : CheckFixture
             }
         }
 
-        foreach (var project in new[] { "Core", "Agents", "Application", "Desktop", "Web" })
+        foreach (var project in new[] { "Core", "Agents", "Application", "Desktop", "Web", "Updates" })
         {
             var path = Path.Combine(Repo, "src", "VerbaFabula." + project);
             foreach (var file in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories)
@@ -54,7 +54,7 @@ public sealed class LocalizationChecks : CheckFixture
                     && Path.GetExtension(f) is ".cs" or ".xaml" or ".html"))
             {
                 var source = File.ReadAllText(file);
-                if (project is "Core" or "Agents" or "Application")
+                if (project is "Core" or "Agents" or "Application" or "Updates")
                     Assert.IsFalse(Regex.IsMatch(source, @"\b(CurrentUICulture|ResourceManager|WebLocalization|Loc\.T)\b"), file);
 
                 foreach (Match match in Regex.Matches(source,

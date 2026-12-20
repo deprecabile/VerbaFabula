@@ -17,6 +17,8 @@ if ($Options -contains '--help') {
   --skipZip           Prepara soltanto la cartella giocabile.
   --publicOnly        Distribuisce solo le ambientazioni ufficiali del progetto.
   --help              Mostra questa guida.
+  Senza VERBAFABULA_RELEASE_VERSION il pacchetto è DEV, anche sul commit di un tag.
+  Imposta VERBAFABULA_RELEASE_VERSION a X.Y.Z per un pacchetto con versione.
 '@
     return
 }
@@ -25,6 +27,19 @@ if (@($Options | Where-Object { $_ -in '--testOnly', '--skipOfflineTests', '--sk
 }
 
 $projectRoot = [IO.Path]::GetFullPath($PSScriptRoot)
+$releaseVersion = $env:VERBAFABULA_RELEASE_VERSION
+$versionArguments = @()
+if ($null -ne $releaseVersion) {
+    if ($releaseVersion -cnotmatch '\A(?:0|[1-9][0-9]{0,4})(?:\.(?:0|[1-9][0-9]{0,4})){2}\z' -or
+        ($releaseVersion.Split('.') | Where-Object { [int]$_ -gt 65534 })) {
+        throw 'VERBAFABULA_RELEASE_VERSION deve essere X.Y.Z con componenti da 0 a 65534.'
+    }
+    $releaseCommit = git -C $projectRoot rev-parse --verify HEAD
+    if ($LASTEXITCODE -ne 0 -or $releaseCommit -cnotmatch '\A(?:[0-9a-f]{40}|[0-9a-f]{64})\z') {
+        throw 'Impossibile determinare il commit del pacchetto con versione.'
+    }
+    $versionArguments = @("-p:VerbaFabulaReleaseVersion=$releaseVersion", "-p:VerbaFabulaReleaseCommit=$releaseCommit")
+}
 $outputRoot = Join-Path $projectRoot 'release'
 $desktop = Join-Path $projectRoot 'src\VerbaFabula.Desktop\VerbaFabula.Desktop.csproj'
 $project = [xml][IO.File]::ReadAllText($desktop)
@@ -206,9 +221,9 @@ try {
     [IO.Directory]::CreateDirectory($stage) | Out-Null
     $allSettings = $Options -notcontains '--publicOnly'
     # Il progetto Desktop lascia su disco il componente misto di WPF e le sue dipendenze.
-    Invoke-Dotnet @('publish', $desktop, '-c', 'Release', '-r', 'win-x64', '--self-contained', 'true',
+    Invoke-Dotnet (@('publish', $desktop, '-c', 'Release', '-r', 'win-x64', '--self-contained', 'true',
         '-p:PublishSingleFile=true', '-p:IncludeNativeLibrariesForSelfExtract=true',
-        "-p:StageAllSettings=$allSettings", '--nologo', '-o', $stage)
+        "-p:StageAllSettings=$allSettings", '--nologo', '-o', $stage) + $versionArguments)
     if ($allSettings) { Invoke-Package $stage @('--stage-settings', (Join-Path $projectRoot 'ambientazioni')) }
     Assert-GameContent $stage
 
@@ -226,6 +241,13 @@ try {
     if ($Options -notcontains '--skipTest') {
         Assert-GameContent $checkFolder
         Invoke-Package $checkFolder @('--verify-install')
+    }
+    if ($releaseVersion) {
+        $exeVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $checkFolder 'VerbaFabula.exe'))
+        if ($exeVersion.FileVersion -cne "$releaseVersion.0" -or
+            $exeVersion.ProductVersion -cne "$releaseVersion+$releaseCommit") {
+            throw "Metadati versione non corrispondenti al pacchetto $releaseVersion."
+        }
     }
     $generated = @(Get-ChildItem -LiteralPath $stagedRelease -Force -File -Recurse | ForEach-Object {
         $_.FullName.Substring($stagedRelease.Length + 1)

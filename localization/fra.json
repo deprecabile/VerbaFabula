@@ -597,5 +597,18 @@
   "pg.leaveConfirm": "Quitter et perdre le texte non enregistré ? Copie-le avant de quitter pour le conserver.",
   "pg.localChanges": "Le texte non enregistré reste visible. Copie-le avant de fermer le jeu.",
   "pg.role": "Biographe",
-  "pg.roleHint": "T’aide à rédiger ou à modifier la description de ton personnage. Consulte le wiki public pour répondre à tes questions sur l’univers du jeu."
+  "pg.roleHint": "T’aide à rédiger ou à modifier la description de ton personnage. Consulte le wiki public pour répondre à tes questions sur l’univers du jeu.",
+  "desktop.updates.title": "Mises à jour",
+  "desktop.updates.installed": "Version installée {version}",
+  "desktop.updates.available": "VerbaFabula {version} est disponible",
+  "desktop.updates.current": "Aucune mise à jour disponible",
+  "desktop.updates.checking": "Vérification en cours…",
+  "desktop.updates.unavailable": "Impossible de vérifier les mises à jour",
+  "desktop.updates.download": "Télécharger la mise à jour",
+  "desktop.updates.notes": "Nouveautés",
+  "desktop.updates.ignore": "Ignorer cette version",
+  "desktop.updates.automatic": "Vérifier au démarrage",
+  "desktop.updates.check": "Vérifier maintenant",
+  "desktop.updates.saveError": "Impossible d’enregistrer les préférences",
+  "desktop.updates.browserError": "Impossible d’ouvrir le navigateur"
 }

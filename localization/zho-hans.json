@@ -597,5 +597,18 @@
   "pg.leaveConfirm": "退出并放弃未保存的文本？如需保留，请先复制。",
   "pg.localChanges": "未保存的文本仍然可见。关闭游戏前请先复制。",
   "pg.role": "传记作家",
-  "pg.roleHint": "帮你撰写或修改角色描述，并查阅公开维基，解答你对游戏世界的疑问。"
+  "pg.roleHint": "帮你撰写或修改角色描述，并查阅公开维基，解答你对游戏世界的疑问。",
+  "desktop.updates.title": "更新",
+  "desktop.updates.installed": "已安装版本 {version}",
+  "desktop.updates.available": "VerbaFabula {version} 已发布",
+  "desktop.updates.current": "没有可用更新",
+  "desktop.updates.checking": "正在检查…",
+  "desktop.updates.unavailable": "无法检查更新",
+  "desktop.updates.download": "下载更新",
+  "desktop.updates.notes": "更新内容",
+  "desktop.updates.ignore": "忽略此版本",
+  "desktop.updates.automatic": "启动时检查",
+  "desktop.updates.check": "立即检查",
+  "desktop.updates.saveError": "无法保存首选项",
+  "desktop.updates.browserError": "无法打开浏览器"
 }

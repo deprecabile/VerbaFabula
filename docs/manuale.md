@@ -2,6 +2,12 @@
 
 VerbaFabula è un gioco di ruolo narrativo. Scrivi al Game Master per agire nel mondo e al Consulente per ragionare a tempo fermo. Il Consulente non fa avanzare il turno. Una campagna si salva automaticamente e mantiene la propria scheda, il diario, le conversazioni e la wiki.
 
+## Aggiornamenti
+
+Nelle versioni ufficiali il gioco controlla una volta all’avvio se è disponibile una nuova release. Apri il pannello **Aggiornamenti** dall’icona tra **Accesso remoto** e **Impostazioni** per vedere la versione installata e usare **Controlla adesso**. Puoi disattivare **Controlla all’avvio**. **Ignora questa versione** nasconde l’avviso solo per quella release, che resta consultabile nel pannello. Se GitHub non risponde, puoi riprovare dal pannello.
+
+**Scarica aggiornamento** e **Novità** aprono il browser quando li selezioni. Estrai lo ZIP in una nuova cartella e conserva ambientazioni, prompt e altri contenuti personalizzati prima di passare alla nuova versione. Il gioco non sostituisce automaticamente i file. Le versioni locali mostrano DEV e non eseguono controlli aggiornamenti.
+
 ## Lingua dell’interfaccia
 
 Al primo avvio il gioco usa la lingua di visualizzazione di Windows, se disponibile, oppure l’inglese. In **Impostazioni → Lingua** sul PC puoi scegliere inglese, italiano, spagnolo, francese, tedesco, turco, cinese semplificato o giapponese. Anche i dispositivi collegati seguono questa scelta.

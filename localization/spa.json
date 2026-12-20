@@ -597,5 +597,18 @@
   "pg.leaveConfirm": "¿Salir y descartar el texto sin guardar? Cópialo antes de salir si quieres conservarlo.",
   "pg.localChanges": "El texto sin guardar sigue visible. Cópialo antes de cerrar el juego.",
   "pg.role": "Biógrafo",
-  "pg.roleHint": "Te ayuda a escribir o modificar la descripción de tu personaje. Consulta la wiki pública para responder a tus preguntas sobre la ambientación."
+  "pg.roleHint": "Te ayuda a escribir o modificar la descripción de tu personaje. Consulta la wiki pública para responder a tus preguntas sobre la ambientación.",
+  "desktop.updates.title": "Actualizaciones",
+  "desktop.updates.installed": "Versión instalada {version}",
+  "desktop.updates.available": "VerbaFabula {version} está disponible",
+  "desktop.updates.current": "No hay actualizaciones disponibles",
+  "desktop.updates.checking": "Comprobando…",
+  "desktop.updates.unavailable": "No se pueden comprobar las actualizaciones",
+  "desktop.updates.download": "Descargar actualización",
+  "desktop.updates.notes": "Novedades",
+  "desktop.updates.ignore": "Ignorar esta versión",
+  "desktop.updates.automatic": "Comprobar al iniciar",
+  "desktop.updates.check": "Comprobar ahora",
+  "desktop.updates.saveError": "No se pueden guardar las preferencias",
+  "desktop.updates.browserError": "No se puede abrir el navegador"
 }

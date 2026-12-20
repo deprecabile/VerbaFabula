@@ -9,6 +9,15 @@
     <ApplicationIcon>Theme/VerbaFabula.ico</ApplicationIcon>
     <RootNamespace>VerbaFabula.Desktop</RootNamespace>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(VerbaFabulaReleaseVersion)' != ''">
+    <Version>$(VerbaFabulaReleaseVersion)</Version>
+    <FileVersion>$(VerbaFabulaReleaseVersion).0</FileVersion>
+    <InformationalVersion>$(VerbaFabulaReleaseVersion)+$(VerbaFabulaReleaseCommit)</InformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(VerbaFabulaReleaseVersion)' != ''">
+    <AssemblyMetadata Include="ReleaseVersion" Value="$(VerbaFabulaReleaseVersion)" />
+  </ItemGroup>
   <ItemGroup>
     <Compile Include="../../localization/NarrativePresentation.cs" Link="Localization/NarrativePresentation.cs" />
     <Compile Include="../../localization/ModelCheckPresentation.cs" Link="Localization/ModelCheckPresentation.cs" />
@@ -19,6 +28,7 @@
     <!-- Consente ai TextBox di disegnare le lettere selezionate con SelectionTextBrush. -->
     <RuntimeHostConfigurationOption Include="Switch.System.Windows.Controls.Text.UseAdornerForTextboxSelectionRendering" Value="false" />
     <ProjectReference Include="../VerbaFabula.Core/VerbaFabula.Core.csproj" />
+    <ProjectReference Include="../VerbaFabula.Updates/VerbaFabula.Updates.csproj" />
     <ProjectReference Include="../VerbaFabula.Application/VerbaFabula.Application.csproj" />
     <ProjectReference Include="../VerbaFabula.Web/VerbaFabula.Web.csproj" />
     <PackageReference Include="QRCoder" Version="1.9.0" GeneratePathProperty="true" />

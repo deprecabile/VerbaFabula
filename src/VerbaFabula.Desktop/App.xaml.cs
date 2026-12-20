@@ -29,7 +29,9 @@ public partial class App : System.Windows.Application
                 return;
             }
             base.OnStartup(e);
-            CreateMainWindow().Show();
+            var window = CreateMainWindow();
+            window.ContentRendered += StartUpdates;
+            window.Show();
             return;
         }
 
@@ -40,6 +42,9 @@ public partial class App : System.Windows.Application
             if (e.Args.Length == 2) SettingDistribution.CopyPackages(e.Args[1], settings);
             else
             {
+                if (Environment.GetEnvironmentVariable("VERBAFABULA_RELEASE_VERSION") is { } expected &&
+                    BuildInfo.Current.Release?.ToString() != expected)
+                    throw new InvalidDataException("La versione del gioco non corrisponde al tag del pacchetto.");
                 SettingDistribution.Validate(settings);
                 RemoteServer.VerifyAssets();
                 RemoteAccessWindow.VerifyQrCode();
@@ -78,6 +83,16 @@ public partial class App : System.Windows.Application
         }
     }
 
+    private static void StartUpdates(object? sender, EventArgs e)
+    {
+        var window = (MainWindow)sender!;
+        window.ContentRendered -= StartUpdates;
+        window.UpdatesPanel.Start(UserDirectory);
+    }
+
+    private static string UserDirectory => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VerbaFabula");
+
     protected override void OnExit(ExitEventArgs e)
     {
         singleInstance?.Dispose();
@@ -98,8 +113,7 @@ public partial class App : System.Windows.Application
     {
         var root = FindContentRoot();
         var settings = Path.Combine(root, "ambientazioni");
-        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        var userDirectory = Path.Combine(local, "VerbaFabula");
+        var userDirectory = UserDirectory;
         Loc.Initialize(userDirectory, persist: saveDetectedLanguage);
         var store = new CampaignStore(settings, Path.Combine(userDirectory, "campagne"));
         var preferences = new AgentPreferencesStore(root, userDirectory);

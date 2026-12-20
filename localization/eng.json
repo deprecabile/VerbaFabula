@@ -597,5 +597,18 @@
   "pg.leaveConfirm": "Leave and discard unsaved text? Copy it before leaving if you want to keep it.",
   "pg.localChanges": "Your unsaved text is still visible. Copy it before closing the game.",
   "pg.role": "Biographer",
-  "pg.roleHint": "Helps you write or edit your character’s description. Uses the public wiki to answer your questions about the setting."
+  "pg.roleHint": "Helps you write or edit your character’s description. Uses the public wiki to answer your questions about the setting.",
+  "desktop.updates.title": "Updates",
+  "desktop.updates.installed": "Installed version {version}",
+  "desktop.updates.available": "VerbaFabula {version} is available",
+  "desktop.updates.current": "No updates available",
+  "desktop.updates.checking": "Checking…",
+  "desktop.updates.unavailable": "Unable to check for updates",
+  "desktop.updates.download": "Download update",
+  "desktop.updates.notes": "Release notes",
+  "desktop.updates.ignore": "Ignore this version",
+  "desktop.updates.automatic": "Check at startup",
+  "desktop.updates.check": "Check now",
+  "desktop.updates.saveError": "Unable to save preferences",
+  "desktop.updates.browserError": "Unable to open the browser"
 }

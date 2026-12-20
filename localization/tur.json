@@ -597,5 +597,18 @@
   "pg.leaveConfirm": "Kaydedilmemiş metin silinsin ve çıkılsın mı? Metni saklamak için çıkmadan önce kopyala.",
   "pg.localChanges": "Kaydedilmemiş metin hâlâ görünür. Oyunu kapatmadan önce kopyala.",
   "pg.role": "Biyografi Yazarı",
-  "pg.roleHint": "Karakterinin açıklamasını yazmana veya düzenlemene yardımcı olur. Oyun dünyasıyla ilgili sorularını yanıtlamak için herkese açık wikiye başvurur."
+  "pg.roleHint": "Karakterinin açıklamasını yazmana veya düzenlemene yardımcı olur. Oyun dünyasıyla ilgili sorularını yanıtlamak için herkese açık wikiye başvurur.",
+  "desktop.updates.title": "Güncellemeler",
+  "desktop.updates.installed": "Yüklü sürüm {version}",
+  "desktop.updates.available": "VerbaFabula {version} kullanılabilir",
+  "desktop.updates.current": "Güncelleme yok",
+  "desktop.updates.checking": "Kontrol ediliyor…",
+  "desktop.updates.unavailable": "Güncellemeler kontrol edilemiyor",
+  "desktop.updates.download": "Güncellemeyi indir",
+  "desktop.updates.notes": "Yenilikler",
+  "desktop.updates.ignore": "Bu sürümü yoksay",
+  "desktop.updates.automatic": "Başlangıçta kontrol et",
+  "desktop.updates.check": "Şimdi kontrol et",
+  "desktop.updates.saveError": "Tercihler kaydedilemiyor",
+  "desktop.updates.browserError": "Tarayıcı açılamıyor"
 }

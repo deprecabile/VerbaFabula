@@ -1,0 +1,55 @@
+<UserControl x:Class="VerbaFabula.Desktop.UpdatePanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="clr-namespace:VerbaFabula.Desktop" Focusable="False">
+    <Grid>
+        <Button x:Name="Indicator" Width="38" Padding="6" Click="TogglePanel"
+                AutomationProperties.Name="{local:Tr desktop.updates.title}">
+            <Button.Style>
+                <Style TargetType="Button" BasedOn="{StaticResource NavButton}">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsOpen, ElementName=Flyout}" Value="True">
+                            <Setter Property="IsHitTestVisible" Value="False"/>
+                            <Setter Property="Background" Value="{StaticResource Raised}"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Button.Style>
+            <Canvas Width="22" Height="22">
+                <Path Data="M11,3 V14 M6,9 L11,14 16,9 M3,15 V19 H19 V15"
+                      Stroke="{Binding Foreground, ElementName=Indicator}" StrokeThickness="1.8"
+                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                <Ellipse x:Name="Badge" Width="6" Height="6" Canvas.Left="16" Canvas.Top="0"
+                         Fill="{StaticResource Accent}" Visibility="Collapsed"/>
+            </Canvas>
+        </Button>
+        <Popup x:Name="Flyout" PlacementTarget="{Binding ElementName=Indicator}" Placement="Bottom"
+               HorizontalOffset="-266" VerticalOffset="5" AllowsTransparency="True" StaysOpen="False"
+               Opened="PanelOpened">
+            <Border x:Name="Card" Width="304" Padding="16" CornerRadius="6" Background="{StaticResource Surface}"
+                    BorderBrush="{StaticResource ControlBorder}" BorderThickness="1" TextElement.Foreground="{StaticResource Ink}"
+                    Focusable="True" KeyboardNavigation.TabNavigation="Cycle" PreviewKeyDown="PanelKeyDown">
+                <StackPanel>
+                    <TextBlock Text="{local:Tr desktop.updates.title}" Style="{StaticResource Heading}" FontSize="23"/>
+                    <TextBlock x:Name="Installed" Style="{StaticResource Hint}" Margin="0,4,0,0"/>
+                    <StackPanel x:Name="Controls" Visibility="Collapsed">
+                        <TextBlock x:Name="Status" Margin="0,12,0,0" FontWeight="SemiBold"
+                                   AutomationProperties.LiveSetting="Polite"/>
+                        <StackPanel x:Name="Actions" Visibility="Collapsed">
+                            <Button x:Name="Download" Style="{StaticResource Primary}" Margin="0,12,0,0"
+                                    Content="{local:Tr desktop.updates.download}" Click="DownloadClick"/>
+                            <Button x:Name="Notes" Content="{local:Tr desktop.updates.notes}" Margin="0,6,0,0" Click="NotesClick"/>
+                            <Button x:Name="Ignore" Style="{StaticResource NavButton}" Margin="0,4,0,0"
+                                    Content="{local:Tr desktop.updates.ignore}" Click="IgnoreClick"/>
+                        </StackPanel>
+                        <Border Height="1" Background="{StaticResource Rule}" Margin="0,12,0,8"/>
+                        <CheckBox x:Name="Automatic" Content="{local:Tr desktop.updates.automatic}" Click="AutomaticClick"/>
+                        <Button x:Name="Check" Content="{local:Tr desktop.updates.check}" Margin="0,8,0,0" Click="CheckClick"/>
+                        <TextBlock x:Name="Error" Margin="0,8,0,0" Foreground="{StaticResource Accent}"
+                                   Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Popup>
+    </Grid>
+</UserControl>

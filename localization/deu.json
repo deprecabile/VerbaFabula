@@ -597,5 +597,18 @@
   "pg.leaveConfirm": "Verlassen und ungespeicherten Text verwerfen? Kopiere ihn vorher, um ihn zu behalten.",
   "pg.localChanges": "Der ungespeicherte Text ist noch sichtbar. Kopiere ihn, bevor du das Spiel schließt.",
   "pg.role": "Biograf",
-  "pg.roleHint": "Hilft dir, die Beschreibung deines Charakters zu schreiben oder zu überarbeiten. Beantwortet deine Fragen zur Spielwelt anhand des öffentlichen Wikis."
+  "pg.roleHint": "Hilft dir, die Beschreibung deines Charakters zu schreiben oder zu überarbeiten. Beantwortet deine Fragen zur Spielwelt anhand des öffentlichen Wikis.",
+  "desktop.updates.title": "Aktualisierungen",
+  "desktop.updates.installed": "Installierte Version {version}",
+  "desktop.updates.available": "VerbaFabula {version} ist verfügbar",
+  "desktop.updates.current": "Keine Aktualisierung verfügbar",
+  "desktop.updates.checking": "Überprüfung läuft…",
+  "desktop.updates.unavailable": "Aktualisierungen konnten nicht überprüft werden",
+  "desktop.updates.download": "Aktualisierung herunterladen",
+  "desktop.updates.notes": "Neuerungen",
+  "desktop.updates.ignore": "Diese Version ignorieren",
+  "desktop.updates.automatic": "Beim Start überprüfen",
+  "desktop.updates.check": "Jetzt überprüfen",
+  "desktop.updates.saveError": "Einstellungen konnten nicht gespeichert werden",
+  "desktop.updates.browserError": "Browser konnte nicht geöffnet werden"
 }

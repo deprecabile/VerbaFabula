@@ -64,6 +64,12 @@ In entrambi i casi **Pacchetto Windows** esegue `.\build_release.ps1 --publicOnl
 
 Il job allega `verba_fabula.zip` a una release in bozza. Una nuova esecuzione può sostituire lo ZIP della bozza. Se la release è già pubblicata, il job si ferma. Confronta l'hash SHA-256 dello ZIP con quello nel log del job e pubblica la bozza manualmente da GitHub Releases.
 
+## Versione e aggiornamenti
+
+La libreria `VerbaFabula.Updates` è indipendente e viene referenziata solo da Desktop e Checks. In locale la versione è DEV con il commit, se disponibile. Anche `.\build_release.ps1 --skipTest --skipZip` produce una build DEV senza controlli o azioni aggiornamento.
+
+Nel workflow di release, solo lo step di creazione del pacchetto riceve il tag X.Y.Z tramite `VERBAFABULA_RELEASE_VERSION`. Il workflow verifica l’eseguibile prima di creare la bozza. Lo script non richiede nuovi parametri. Il controllo anonimo di `deprecabile/VerbaFabula` usa l’endpoint delle release latest con timeout di cinque secondi.
+
 ## Controlli
 
 Il progetto `VerbaFabula.Checks` usa MSTest 4.5.3. Il file `global.json` seleziona Microsoft.Testing.Platform per `dotnet test`. Esegui i comandi dalla radice del repository. Senza `VERBAFABULA_LIVE` si eseguono soltanto i test offline.
@@ -168,9 +174,26 @@ Il collaudo locale su Windows con 16 processori logici ha dato i seguenti tempi 
 
 Il limite scelto è **4**. Il tempo relativo complessivo è del 39,1% rispetto al sequenziale, contro il 60,0% con due operazioni e il 42,5% con otto.
 
+### Verifica degli aggiornamenti
+
+Esegui `dotnet test --filter "TestCategory=Updates"` per i casi offline. Un gestore HTTP simulato restituisce risposte preparate in memoria, comprese le variazioni di major, minor e patch. Anche i controlli WPF simulano GitHub e l’apertura del browser.
+
+Per interrogare davvero GitHub avvia dalla radice le due prove manuali della categoria `GitHub`. Sono anche marcate `Live`, quindi il filtro offline le esclude anche se la variabile è impostata.
+
+```powershell
+$env:VERBAFABULA_LIVE = "GitHub"
+try {
+    dotnet test --filter "TestCategory=GitHub" --minimum-expected-tests 2
+} finally {
+    Remove-Item Env:VERBAFABULA_LIVE
+}
+```
+
+`LatestGitHubReleaseAsync` verifica che la release pubblicata risulti più recente di `0.0.0` e che la stessa versione installata risulti aggiornata. `GitHubReleaseLinksAsync` verifica con richieste HEAD la pagina delle novità e il collegamento allo ZIP, senza seguire il reindirizzamento del download. Le prove usano l’API pubblica senza credenziali e possono fallire se GitHub è irraggiungibile o limita le richieste. Non avviano le CLI.
+
 ### Prove con le CLI
 
-Le prove della categoria `Live` usano campagne sintetiche temporanee e **consumano quota**. Autentica la CLI interessata. Imposta `VERBAFABULA_LIVE` esattamente a `Codex`, `Antigravity` o `ClaudeCode`. Qualunque altro valore lascia le prove saltate. Senza filtro, la variabile abilita tutte le prove del provider selezionato. Per eseguire una sola prova usa il nome completo del metodo.
+Le prove `Live` delle CLI usano campagne sintetiche temporanee e **consumano quota**. Autentica la CLI interessata. Imposta `VERBAFABULA_LIVE` esattamente a `Codex`, `Antigravity` o `ClaudeCode`. Gli altri valori lasciano disattivate le prove delle CLI. Senza filtro, la variabile abilita tutte le prove del provider selezionato. Per eseguire una sola prova usa il nome completo del metodo.
 
 ```powershell
 $env:VERBAFABULA_LIVE = "Codex"

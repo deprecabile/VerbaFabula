@@ -146,6 +146,7 @@ public partial class MainWindow : Window
         preferences.Restored -= PreferencesRestored;
         session.StateChanged -= SessionStateChanged;
         Loc.Changed -= LanguageChanged;
+        UpdatesPanel.Stop();
         base.OnClosed(e);
     }
 
@@ -250,6 +251,7 @@ public partial class MainWindow : Window
         Language = XmlLanguage.GetLanguage(Loc.Culture.IetfLanguageTag);
         session.SetLanguages(Loc.Language, Loc.PreferredCampaignLanguage);
         SettingsArea.RefreshLanguage();
+        UpdatesPanel.RefreshLanguage();
         GameMaster.RefreshLanguage();
         Advisor.RefreshLanguage();
         Render();
@@ -568,6 +570,7 @@ public partial class MainWindow : Window
         if (!initialized) return;
         MenuArea.IsEnabled = rendered.InMenu && !IsDeleteDialogOpen;
         RemoteAccessButton.IsEnabled = !closing && !rendered.Stopping && !IsDeleteDialogOpen;
+        UpdatesPanel.IsEnabled = RemoteAccessButton.IsEnabled;
         if (remote is not null) remote.Server.Paused = closing || editingSettings || IsDeleteDialogOpen;
         SettingsButton.IsEnabled = !closing && !rendered.Stopping && !IsDeleteDialogOpen && !editingCreator;
         BannerSettings.IsEnabled = SettingsButton.IsEnabled && rendered.Idle;
