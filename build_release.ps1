@@ -110,24 +110,29 @@ function Get-OfficialMaterials {
 }
 
 function Assert-GameContent([string]$Folder) {
+    $manuals = @('manual.md', 'manual.it.md')
     $rootFiles = @('VerbaFabula.exe', 'DirectWriteForwarder.dll', 'ijwhost.dll', 'vcruntime140_cor3.dll',
-        'gioco.settings.json', 'agenti.settings.json', 'MANUALE.md', 'LICENSE', 'Unicode-LICENSE.txt')
+        'gioco.settings.json', 'agenti.settings.json', 'LICENSE', 'Unicode-LICENSE.txt') + $manuals
     $allowed = $rootFiles + @('ambientazioni', 'prompts', 'immagini')
     foreach ($entry in Get-ChildItem -LiteralPath $Folder -Force) {
         if ($entry.Name -notin $allowed) { throw "Elemento inatteso nella radice del pacchetto: $($entry.Name)" }
     }
-    $required = $rootFiles + $officialMaterials + @('immagini\pg-creator.png')
+    $required = $rootFiles + $officialMaterials + @(
+        'immagini\ita\pg-creator.png', 'immagini\ita\impostazioni-ia.png',
+        'immagini\eng\pg-creator.png', 'immagini\eng\impostazioni-ia.png')
     foreach ($name in $required) {
         $file = Join-Path $Folder $name
         if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "File mancante nel pacchetto: $name" }
     }
-    $manual = [IO.File]::ReadAllText((Join-Path $Folder 'MANUALE.md'))
-    foreach ($link in [regex]::Matches($manual, '\[[^\]]*\]\(<?([^\s)>]+)')) {
-        $target = $link.Groups[1].Value.Split([char[]]'#?')[0]
-        if (-not $target -or $target -match '^https?://|^mailto:') { continue }
-        $resource = Join-Path $Folder ([Uri]::UnescapeDataString($target))
-        Assert-Child $Folder $resource
-        if (-not (Test-Path -LiteralPath $resource)) { throw "Collegamento del manuale non valido: $target" }
+    foreach ($name in $manuals) {
+        $manual = [IO.File]::ReadAllText((Join-Path $Folder $name))
+        foreach ($link in [regex]::Matches($manual, '\[[^\]]*\]\(<?([^\s)>]+)')) {
+            $target = $link.Groups[1].Value.Split([char[]]'#?')[0]
+            if (-not $target -or $target -match '^https?://|^mailto:') { continue }
+            $resource = Join-Path $Folder ([Uri]::UnescapeDataString($target))
+            Assert-Child $Folder $resource
+            if (-not (Test-Path -LiteralPath $resource)) { throw "Collegamento del manuale non valido in ${name}: $target" }
+        }
     }
     $forbidden = @(Get-ChildItem -LiteralPath $Folder -Force -File -Recurse | Where-Object {
         $relative = $_.FullName.Substring($Folder.Length + 1).Replace('/', '\')

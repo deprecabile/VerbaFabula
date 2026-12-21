@@ -1,74 +1,76 @@
 # VerbaFabula
 
-VerbaFabula è un gioco di ruolo narrativo per Windows. Scrivi cosa vuoi fare e il **Game Master** racconta come reagisce il mondo. Puoi chiedere consiglio al **Consulente** senza far passare il tempo nella storia.
+**English** · [Italiano](README.it.md)
 
-Nelle *Terre delle Sette Maree* inizi al guado di Veyra, nell’anno 6541. Vesti i panni di Iria, una corriera che sogna di imbarcarsi per le Isole di Rame, oppure inventa il tuo protagonista.
+VerbaFabula is a narrative role-playing game for Windows. Write what you want to do, and the **Game Master** describes how the world responds. Ask the **Advisor** for guidance without advancing time in the story.
 
-In *2099 – Vita su licenza* dieci multinazionali governano la Terra e trattano con intelligenze artificiali autonome. A Siracusa, il camionista Dario Caruso attende la sentenza che potrebbe condannarlo al lavoro forzato per debiti. Puoi giocare la sua storia o creare un personaggio e partire da qualsiasi città del mondo.
+In *The Lands of the Seven Tides*, your story begins at the ford of Veyra in the year 6541. Play as Iria, a courier who dreams of sailing to the Isole di Rame, or create your own protagonist.
 
-![Iria riconosce un sigillo sul pontile di Veyra e chiede consiglio prima della partenza](docs/immagini/partita.png)
+In *2099 – Life Under License*, ten multinationals govern Earth and bargain with autonomous AIs. In Siracusa, truck driver Dario Caruso awaits a sentence that could condemn him to forced labor for debt. Play his story or create a character and start in any city in the world.
 
-## Caratteristiche
+![The Game Master opens Carlos White’s story in Los Angeles, with the Advisor panel beside the scene](docs/immagini/eng/partita.png)
 
-- Scegli liberamente le azioni del protagonista e segui le conseguenze nel diario.
-- Consulta scheda, inventario e conversazioni. Le note personali sono escluse dalle richieste IA.
-- Continua la stessa partita nel browser di un altro dispositivo tramite [Accesso remoto](docs/manuale.md#giocare-da-un-altro-dispositivo). Il PC deve restare acceso sulla stessa rete privata.
-- Riprendi una campagna salvata automaticamente, con la sua storia e la sua wiki.
-- Scegli tra OpenAI Codex, Google Antigravity e Claude Code e configura i modelli per ciascun ruolo.
-- Scegli fra otto lingue per l’interfaccia. Per le nuove campagne puoi indicare anche una lingua diversa, ad esempio il vietnamita, in **Impostazioni → Lingua**.
+## Features
+
+- Choose your character’s actions freely and follow the consequences in the journal.
+- Review your character sheet, inventory, and conversations. Personal notes are kept out of AI requests.
+- Continue the same game in a browser on another device with [Remote access](docs/manual.md#play-from-another-device). Keep the PC running on the same private network.
+- Resume an automatically saved campaign with its story and wiki.
+- Choose from OpenAI Codex, Google Antigravity, and Claude Code, and configure the model for each role.
+- Choose from eight interface languages. For new campaigns, you can also choose a different language, such as Vietnamese, under **Settings → Language**.
 
 <details>
-<summary>Guarda la scheda del personaggio</summary>
+<summary>View the character sheet</summary>
 
-![Scheda di Iria del Guado con anagrafica, aspetto e biografia](docs/immagini/personaggio.png)
+![Carlos White’s character sheet showing his personal details and physical appearance](docs/immagini/eng/personaggio.png)
 
 </details>
 
-## Requisiti
+## Requirements
 
-- Windows x64 e PowerShell.
-- .NET 11 SDK per compilare il gioco. La release include i runtime desktop e ASP.NET Core.
-- Una delle tre CLI installata e autenticata per giocare. Le richieste usano la quota del tuo account.
-- Se usi Codex su Windows, la CLI deve supportare la sandbox MXC. Claude Code richiede la versione 2.1.352 o successiva e un abbonamento personale compatibile.
+- Windows x64 and PowerShell.
+- The .NET 11 SDK to build the game. The release includes the desktop and ASP.NET Core runtimes.
+- One of the three CLIs installed and signed in to play. Requests count toward your account quota.
+- The Codex CLI must support the MXC sandbox on Windows. Claude Code requires version 2.1.352 or later and a compatible personal subscription.
 
-## Creare la release
+## Build the release
 
-Scarica ed estrai i sorgenti. Apri PowerShell nella cartella che contiene `VerbaFabula.slnx` ed esegui
+Download and extract the source code. Open PowerShell in the folder containing `VerbaFabula.slnx` and run the following command.
 
 ```powershell
 .\build_release.ps1 --publicOnly
 ```
 
-Lo script compila il gioco, esegue i controlli offline e verifica il pacchetto Windows con le sole ambientazioni ufficiali. Trovi il gioco in `release\verba_fabula\` e l’archivio da distribuire in `release\verba_fabula.zip`.
+The script builds the game, runs the offline checks, and verifies the Windows package, which contains only the official settings. The game is in `release\verba_fabula\` and the distributable archive is at `release\verba_fabula.zip`.
 
-## Configurare l’intelligenza artificiale
+## Set up the AI provider
 
-Installa una CLI e accedi al tuo account. Al primo avvio VerbaFabula cerca prima **Google Antigravity**, poi **OpenAI Codex** e infine **Claude Code**. Salva automaticamente la prima CLI che trova. Puoi cambiare scelta in **Impostazioni → IA** e premere **Salva**. Se il salvataggio iniziale fallisce, il gioco mostra un avviso e riprova al prossimo avvio.
+Install a CLI and sign in to your account. On first launch, VerbaFabula looks for **Google Antigravity**, **OpenAI Codex**, and **Claude Code**, in that order. It automatically saves the first CLI it finds. To change it, go to **Settings → AI**, select a provider, and click **Save**. If saving the initial selection fails, the game shows a warning and tries again the next time it starts.
 
-Il gioco cerca gli eseguibili nel PATH di Windows e nelle cartelle di installazione predefinite. Se **Crea campagna** è disabilitato perché manca una CLI, apri **Impostazioni → IA** per ripetere la ricerca. Riapri il pannello anche dopo aver modificato il PATH.
+The game looks for executables in the Windows PATH and in the default installation folders. If **Create campaign** is disabled because a CLI is missing, open **Settings → AI** to search again. Reopen this panel after changing the PATH as well.
 
-- **Codex** — esegui `codex login` e controlla l’accesso con `codex login status`.
-- **Antigravity** — esegui `agy` e completa l’accesso.
-- **Claude Code** — accedi con il tuo account personale tramite `claude`. Verifica l’accesso con `claude auth status --json`. Il gioco richiede un abbonamento Pro, Max o Ultra riconosciuto dalla CLI.
+- **Codex**. Run `codex login` and verify your sign-in with `codex login status`.
+- **Antigravity**. Run `agy` and follow the sign-in instructions.
+- **Claude Code**. Run `claude` and sign in with your personal account. Verify your sign-in with `claude auth status --json`. The game requires a Pro, Max, or Ultra subscription recognized by the CLI.
 
-## Avviare il gioco
+## Launch the game
 
-Dalla stessa finestra di PowerShell esegui
+Run the following command in the same PowerShell window.
 
 ```powershell
 .\release\verba_fabula\VerbaFabula.exe
 ```
 
-Se usi lo ZIP, estrai l’intero archivio e apri `VerbaFabula.exe` nella cartella estratta.
+If you’re using the ZIP, extract the entire archive and open `VerbaFabula.exe` in the extracted folder.
 
-Apri **Impostazioni → IA**, scegli la CLI a cui hai effettuato l’accesso e salva. In **Nuova campagna** scegli l’ambientazione e il protagonista, poi premi **Crea campagna**. Se il Game Master chiede chiarimenti, rispondi nella chat per completare la scheda.
+Open **Settings → AI**, select the CLI you signed in to, and save. Under **New campaign**, choose a setting and a protagonist, then click **Create campaign**. If the Game Master asks for clarification, reply in the chat to complete the character sheet.
 
-## Documentazione
+## Documentation
 
-- [Manuale di gioco](docs/manuale.md)
-- [Creare ambientazioni](docs/ambientazioni.md) e [personalizzare i prompt](docs/prompt.md)
-- [Architettura](docs/architettura.md) e [sviluppo e verifiche](docs/sviluppo.md)
+- [Player manual](docs/manual.md)
+- [Creating settings](docs/ambientazioni.md) and [customizing prompts](docs/prompt.md) (in Italian)
+- [Architecture](docs/architettura.md) and [development and testing](docs/sviluppo.md) (in Italian)
 
-## Licenza
+## License
 
-Copyright © 2026 deprecabile. VerbaFabula è distribuito sotto [GNU GPL versione 3](LICENSE) (`GPL-3.0-only`).
+Copyright © 2026 deprecabile. VerbaFabula is licensed under the [GNU GPL version 3](LICENSE) (`GPL-3.0-only`).

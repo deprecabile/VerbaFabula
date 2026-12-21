@@ -17,7 +17,7 @@ Per creare la release Windows x64 con le sole ambientazioni ufficiali usa lo scr
 .\build_release.ps1 --publicOnly
 ```
 
-Lo script crea la cartella giocabile `release\verba_fabula\` e l'archivio `release\verba_fabula.zip`. Il pacchetto include il runtime .NET. Accanto a `VerbaFabula.exe` trovi tre DLL di supporto per WPF, le cartelle `ambientazioni\` e `prompts\`, i file `agenti.settings.json` e `gioco.settings.json`, il manuale `MANUALE.md` e la licenza `LICENSE`. Estrai l'intero ZIP per avviare il gioco con questi contenuti.
+Lo script crea la cartella giocabile `release\verba_fabula\` e l'archivio `release\verba_fabula.zip`. Il pacchetto include il runtime .NET. Accanto a `VerbaFabula.exe` trovi tre DLL di supporto per WPF, le cartelle `ambientazioni\` e `prompts\`, i file `agenti.settings.json` e `gioco.settings.json`, il manuale in inglese (`manual.md`) e in italiano (`manual.it.md`) e la licenza `LICENSE`. Estrai l'intero ZIP per avviare il gioco con questi contenuti.
 
 Con `IncludeNativeLibrariesForSelfExtract` il runtime carica in memoria gli assembly gestiti incorporati ed estrae nella cache solo le librerie native incluse nel pacchetto eseguibile. Windows deve caricare da disco il componente misto `DirectWriteForwarder.dll` insieme a `ijwhost.dll` e `vcruntime140_cor3.dll`. Il progetto Desktop pubblica questi tre file accanto all’eseguibile e lo script ne verifica la presenza.
 
@@ -122,7 +122,7 @@ Il programma [WpfChecks](#reattività-wpf) aggiunge i controlli sulla finestra *
 
 La suite WPF misura il tempo di lettura dei profili COM e delle schede, poi confronta una verifica singola con otto verifiche parallele indipendenti e otto richieste che condividono le verifiche in corso. I tempi dipendono dal PC e non determinano l’esito della prova. Un controllo separato con profili simulati verifica che una nuova richiesta riesamini sempre la rete dopo il completamento della verifica precedente.
 
-Le [impostazioni sul PC](immagini/accesso-remoto.png), la [vista verticale](immagini/tablet.png) e la [vista orizzontale](immagini/tablet-orizzontale.png) mostrano dati sintetici. Sono riferimenti visivi per il collaudo. La verifica su un tablet fisico va eseguita separatamente.
+Le [impostazioni sul PC](immagini/ita/accesso-remoto.png), la [vista verticale](immagini/ita/tablet.png) e la [vista orizzontale](immagini/ita/tablet-orizzontale.png) mostrano dati sintetici. Sono riferimenti visivi per il collaudo. La verifica su un tablet fisico va eseguita separatamente.
 
 #### Collaudo tra il PC Windows e un altro dispositivo
 
@@ -219,7 +219,7 @@ Per Claude Code le prove tecniche che invocano il modello impostano `haiku` per 
 
 Per esempio imposta `VERBAFABULA_LIVE=ClaudeCode` e filtra con `Name=OpeningClaudeCodeAsync`. Per confrontare un problema di schema sullo stesso scenario imposta anche `VERBAFABULA_CLAUDE_SCHEMA_COMPARISON=Sonnet` solo per questa prova e rimuovila subito dopo. Il Game Master usa Sonnet e gli altri ruoli mantengono Haiku. Questa opzione non interviene nelle partite.
 
-![Impostazioni IA con un catalogo simulato e la scelta dell’alias Fable](immagini/claude-code.png)
+![Impostazioni IA con un catalogo simulato e la scelta dell’alias Fable](immagini/ita/claude-code.png)
 
 Le prove di apertura usano `gpt-6-luna` per Codex e `gemini-4-hydrogen` per Antigravity, con ragionamento `low`. Su Windows Codex richiede la sandbox MXC.
 
@@ -310,7 +310,7 @@ Il Core, Application e Agents comunicano con le viste tramite `AppMessage`. Ogni
 
 WPF risolve le chiavi con `Loc` e l’estensione XAML `Tr`. Il server Web rende l’HTML nella lingua del PC e fornisce al browser solo i testi della lingua attiva necessari alla pagina. Per una nuova lingua aggiungi il codice ISO a tre lettere (con suffisso per le varianti) a `localization/languages.json` e allinea il catalogo con `eng.json`. Rigenera `names.json` con `node localization/build-names.mjs` usando Node con ICU completo. Il catalogo iniziale usa CLDR 47.0. La distribuzione include la [licenza Unicode](../localization/Unicode-LICENSE.txt). Il gioco usa i nomi incorporati senza dipendere da Node o da una connessione a Internet. Per i nomi mancanti usa l’autonimo o il nome inglese. Controlla segnaposto, accessibilità, scorciatoie e dimensioni delle finestre.
 
-![Impostazioni della lingua in WPF](immagini/impostazioni.png)
+![Impostazioni della lingua in WPF](immagini/ita/impostazioni.png)
 
 ## Verifica del Biografo
 

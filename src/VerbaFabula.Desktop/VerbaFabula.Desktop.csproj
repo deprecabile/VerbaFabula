@@ -35,8 +35,11 @@
     <EmbeddedResource Include="$(PkgQRCoder)/LICENSE.txt" LogicalName="Licenses/QRCoder.txt" />
     <ProjectReference Include="../VerbaFabula.Agents/VerbaFabula.Agents.csproj" />
     <Content Include="../../agenti.settings.json;../../LICENSE;../../localization/Unicode-LICENSE.txt" Link="%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
-    <Content Include="../../docs/manuale.md" Link="MANUALE.md" CopyToPublishDirectory="PreserveNewest" />
-    <Content Include="../../docs/immagini/pg-creator.png" Link="immagini/pg-creator.png" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../docs/manual.md;../../docs/manual.it.md" Link="%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../docs/immagini/ita/pg-creator.png;../../docs/immagini/ita/impostazioni-ia.png"
+             Link="immagini/ita/%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../docs/immagini/eng/pg-creator.png;../../docs/immagini/eng/impostazioni-ia.png"
+             Link="immagini/eng/%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <!-- The Windows loader needs this mixed-mode WPF assembly and its two imports together. -->

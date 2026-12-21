@@ -10,6 +10,7 @@ internal static class DocumentationChecks
     {
         var root = Path.GetFullPath(repo);
         var markdownFiles = Directory.EnumerateFiles(Path.Combine(root, "docs"), "*.md", SearchOption.AllDirectories)
+            .Prepend(Path.Combine(root, "README.it.md"))
             .Prepend(Path.Combine(root, "README.md"));
 
         foreach (var markdown in markdownFiles)

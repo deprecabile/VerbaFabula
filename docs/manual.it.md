@@ -1,5 +1,7 @@
 # Manuale di gioco
 
+[English](manual.md) · **Italiano**
+
 VerbaFabula è un gioco di ruolo narrativo. Scrivi al Game Master per agire nel mondo e al Consulente per ragionare a tempo fermo. Il Consulente non fa avanzare il turno. Una campagna si salva automaticamente e mantiene la propria scheda, il diario, le conversazioni e la wiki.
 
 ## Aggiornamenti
@@ -46,6 +48,8 @@ Il gioco invia le richieste alla CLI attiva. Con OpenAI Codex, installa la CLI, 
 
 Nel gioco scegli il provider, quindi modello e livello di ragionamento per Game Master, Consulente, Autore, Curatore, Traduttore e Biografo. Puoi cambiare provider anche durante una campagna. Le modifiche valgono dalle richieste successive.
 
+![Impostazioni IA con il menu delle CLI aperto e le opzioni per ciascun ruolo](immagini/ita/impostazioni-ia.png)
+
 Il gioco propone un modello e un livello di ragionamento per ciascun ruolo. Se preferisci lasciare la scelta al provider, seleziona **Predefinito della CLI**. Con Claude Code puoi scegliere un alias che segue gli aggiornamenti o una versione esplicita. Per esempio, se la CLI associa `fable` a Fable 5.2, puoi selezionare l’alias oppure fissare la versione 5.2. Controlla le condizioni del tuo piano. [Anthropic avverte](https://code.claude.com/docs/en/model-config#fable-and-usage-credits) che in modalità non interattiva Fable può consumare crediti aggiuntivi senza chiedere conferma.
 
 Se una scelta è **fuori catalogo**, il gioco la conserva e blocca le richieste che la usano. Premi **Aggiorna modelli** per ricontrollare. Se la voce manca ancora, scegli un’altra opzione o il predefinito della CLI e premi **Salva**. Se il catalogo è temporaneamente irraggiungibile, le scelte salvate restano visibili come configurate.
@@ -76,7 +80,7 @@ Il catalogo mostra titolo e descrizione nella lingua dei menu. Se manca, usa la 
 
 In **Nuova campagna** seleziona un’ambientazione e controlla la lingua narrativa. Puoi usare il personaggio predefinito oppure scegliere **Crea il tuo personaggio**. Se mancano materiali nella lingua scelta, il gioco li traduce e li salva prima di aprire l’editor. Se il salvataggio fallisce, libera spazio o controlla i permessi e scegli **Riprova salvataggio**. Finché il gioco conserva i risultati e le fonti sono invariate, il tentativo non consuma altra quota di traduzione.
 
-![La pagina di creazione del personaggio con il Biografo](immagini/pg-creator.png)
+![La descrizione di Bertox e i commenti del Biografo nell’editor del personaggio](immagini/ita/pg-creator.png)
 
 Scrivi o incolla la descrizione e premi **Crea campagna** in basso a destra. La chat è facoltativa. Puoi partire da una pagina vuota e chiedere al **Biografo** di inventare una maga, oppure chiedergli di arricchire un particolare della tua bozza. Una domanda sui luoghi o sulle usanze riceve risposta in chat. Il Biografo consulta la wiki pubblica e usa la lingua narrativa sia in chat sia nella descrizione.
 
